@@ -23,3 +23,16 @@ private struct ConstituentFixture: Decodable {
         }
     }
 }
+
+@Test func replacementKeepsAliasAndFormulaOrder() throws {
+    let original = Catalog.shared
+    let sigma = original.entries[try #require(original.index["sigma1"])]
+    let replacement = ConstituentDefinition(name: "local-sigma", speed: sigma.speed,
+                                            coefficients: sigma.coefficients, aliases: ["σ1", "local-alias"])
+    let catalog = try original.with([replacement])
+    let entry = catalog.entries[try #require(catalog.index["local-sigma"])]
+    #expect(entry.formulaNames == ["local-sigma", "σ1", "local-alias", "SGM", "SIGMA1", "sigma1"])
+    for name in entry.formulaNames {
+        #expect(catalog.canonical(name) == "local-sigma")
+    }
+}
