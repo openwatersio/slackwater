@@ -135,4 +135,43 @@ class ForemanTest {
         val sakv = Station(listOf(HarmonicConstituent("SA_KV", 0.1, 0.0)), nodeCorrections = foreman(60.0))
         assertEquals(sakv.heights(t, t)[0].heightMetres, own.heights(t, t)[0].heightMetres, 1e-12)
     }
+    @Test fun checksTheEffectiveForemanArgument() {
+        val fixture = fixture("foreman-definition-compatibility")
+        val time = fixture.instant("time")
+        val corrections = foreman(fixture.number("latitude"))
+        for (raw in fixture.array("cases")) {
+            val entry = raw.obj()
+            val name = entry.string("name")
+            fun harmonics(amplitude: Double) = listOf(HarmonicConstituent(name, amplitude, 0.0))
+            val definitions = entry.array("definitions").map { item ->
+                val line = item.obj()
+                ConstituentDefinition(
+                    line.string("name"), line.number("speed"),
+                    (line["coefficients"] as? JsonArray)?.map { it.jsonPrimitive.int },
+                    (line["aliases"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content },
+                    (line["members"] as? JsonArray).orEmpty().map {
+                        val member = it.obj()
+                        ConstituentDefinition.Member(member.string("name"), member.number("factor"))
+                    },
+                )
+            }
+            val refused = entry["refused"]?.jsonPrimitive?.content
+            fun tide(amplitude: Double) = Station(harmonics(amplitude), definitions = definitions, nodeCorrections = corrections)
+            fun current(amplitude: Double) = CurrentStation(emptyList(), minorConstituents = harmonics(amplitude),
+                definitions = definitions, nodeCorrections = corrections)
+            if (refused != null) {
+                for (amplitude in listOf(0.0, 0.1)) {
+                    for (create in listOf(::tide, ::current)) {
+                        val error = assertFailsWith<NodeCorrectionsException.NotForemanLine> { create(amplitude) }
+                        assertEquals(name, error.name)
+                        assertEquals(refused, error.line)
+                    }
+                }
+            } else {
+                assertEquals(entry.number("height"), tide(0.1).heights(time, time).single().heightMetres, 1e-6)
+                assertEquals(0.0, tide(0.0).heights(time, time).single().heightMetres)
+                current(0.1)
+            }
+        }
+    }
 }

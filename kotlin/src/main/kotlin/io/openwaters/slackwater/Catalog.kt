@@ -2,6 +2,7 @@ package io.openwaters.slackwater
 
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.round
 
 /**
  * A constituent as data: its speed, astronomical argument and nodal correction. Pass definitions
@@ -179,9 +180,31 @@ internal class Catalog private constructor(
         }
         return e.members.sumOf { it.factor * v0(it.index, a) }
     }
+    private fun argumentCoefficients(i: Int): DoubleArray {
+        val entry = entries[i]
+        entry.coefficients?.let { coefficients -> return DoubleArray(coefficients.size) { coefficients[it].toDouble() } }
+        val result = DoubleArray(7)
+        for (member in entry.members) {
+            val coefficients = argumentCoefficients(member.index)
+            for (j in coefficients.indices) result[j] += coefficients[j] * member.factor
+        }
+        return result
+    }
+
+    private fun sameArgument(i: Int, original: Int): Boolean {
+        val candidate = argumentCoefficients(i)
+        val catalog = shared.argumentCoefficients(original)
+        return catalog.indices.all { j ->
+            val difference = candidate[j] - catalog[j]
+            // The last coefficient counts quarter turns, and compound weights can round in floating point.
+            val delta = if (j == 6) difference - 4 * round(difference / 4) else difference
+            abs(delta) < 1e-12
+        }
+    }
+
     /**
-     * This catalog correcting with [corrections]. With Foreman's, a catalog line in [names] that
-     * t_tide knows by another name throws, as the engine's `fit` does; a caller's own definition is its own.
+     * This catalog correcting with [corrections]. Foreman's set refuses the catalog arguments
+     * for Sa, S1 and OQ2, which differ from t_tide's by those names.
      */
     fun correctedWith(corrections: NodeCorrections, names: List<String>): Catalog {
         val foreman = when (corrections) {
@@ -192,8 +215,9 @@ internal class Catalog private constructor(
         for (name in names) {
             // t_tide's H1 and H2 aren't catalog names; they're refused with the line they mean, not dropped.
             val i = index[name] ?: foremanLines[name]?.let { throw NodeCorrectionsException.NotForemanLine(name, it) } ?: continue
-            val line = foremanLines[entries[i].name]
-            if (line != null && i < shared.entries.size) throw NodeCorrectionsException.NotForemanLine(name, line)
+            val original = entries[i].formulaNames.firstNotNullOfOrNull { shared.index[it] } ?: continue
+            val line = foremanLines[shared.entries[original].name] ?: continue
+            if (i == original || sameArgument(i, original)) throw NodeCorrectionsException.NotForemanLine(name, line)
         }
         return Catalog(entries, index, foreman::correction)
     }

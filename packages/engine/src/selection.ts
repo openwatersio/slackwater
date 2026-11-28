@@ -165,9 +165,9 @@ export function selectConstituents(
           { name: onForemanLine(name), comparison: comparison && onForemanLine(comparison) },
         ])
       : foremanCandidates);
-  // An explicit list is checked before selection drops anything, so the answer doesn't depend on the record.
-  if (given && options.nodeCorrections === "foreman")
-    for (const { name } of given) {
+  // Check before selection drops anything, so the answer doesn't depend on the record.
+  if (options.nodeCorrections === "foreman")
+    for (const { name } of candidates) {
       const model = lookup(name);
       if (model) checkForemanLine(name, model);
     }

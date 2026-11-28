@@ -6,9 +6,12 @@ import {
   createTidePredictor,
   fit,
   foremanLines,
+  selectConstituents,
+  type ConstituentDefinition,
   type HarmonicSample,
 } from "../src/index.js";
 import { foreman } from "../src/node-corrections/index.js";
+import compatibility from "../../../fixtures/foreman-definition-compatibility.json";
 
 const latitude = 59.9;
 // Kartverket fits on t_tide's lines: SA_KV for Sa, and M1, K1, MS4 and S1_KV, whose corrections
@@ -192,6 +195,46 @@ describe("Foreman's nodal corrections in prediction", () => {
           definitions: [{ name, speed, coefficients, aliases }],
         }),
       ).toThrow(`notForemanLine: ${name}`);
+    },
+  );
+
+  test.each(compatibility.cases)(
+    "checks the effective Foreman argument of $name",
+    ({ name, definitions: lines, refused, height }) => {
+      const definitions = lines.map((line): ConstituentDefinition => ({
+        ...line,
+        coefficients: line.coefficients as ConstituentDefinition["coefficients"],
+        members:
+          "members" in line ? line.members?.map(({ name, factor }) => [name, factor]) : undefined,
+      }));
+      const options = {
+        nodeCorrections: "foreman",
+        latitude: compatibility.latitude,
+        definitions,
+      } as const;
+      const time = new Date(compatibility.time);
+      const harmonics = (amplitude: number) => [{ name, amplitude, phase: 0 }];
+      const tide = (amplitude: number) => createTidePredictor(harmonics(amplitude), options);
+      const current = (amplitude: number) =>
+        createCurrentPredictor([], { ...options, minorConstituents: harmonics(amplitude) });
+      const fitting = () => fit(samples.slice(0, 13), [name], options);
+      const selection = () =>
+        selectConstituents(samples.slice(0, 13), { ...options, candidates: [{ name }] });
+      if (refused) {
+        const message = `notForemanLine: ${name} (t_tide's is ${refused})`;
+        for (const amplitude of [0, 0.1]) {
+          expect(() => tide(amplitude)).toThrow(message);
+          expect(() => current(amplitude)).toThrow(message);
+        }
+        expect(fitting).toThrow(message);
+        expect(selection).toThrow(message);
+      } else {
+        expect(tide(0.1).getWaterLevelAtTime({ time }).level).toBeCloseTo(height!, 6);
+        expect(tide(0).getWaterLevelAtTime({ time }).level).toBe(0);
+        expect(current(0.1)).toBeDefined();
+        expect(fitting().constituents[0].name).toBe(name);
+        expect(selection().selection[0].name).toBe(name);
+      }
     },
   );
 

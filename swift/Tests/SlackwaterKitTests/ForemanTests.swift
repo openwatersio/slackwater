@@ -156,3 +156,64 @@ func foremanRejectsAnInvalidLatitude(_ latitude: Double) {
                          nodeCorrections: .foreman(latitude: 60))
     #expect(abs(own.heights(from: t, to: t)[0].height - kv.heights(from: t, to: t)[0].height) < 1e-12)
 }
+
+private struct ForemanDefinitionCompatibility: Decodable {
+    let cases: [Case]
+    let time: String
+    let latitude: Double
+
+    struct Case: Decodable {
+        let name: String
+        let definitions: [Definition]
+        let refused: String?
+        let height: Double?
+    }
+
+    struct Definition: Decodable {
+        let name: String
+        let speed: Double
+        let coefficients: [Int]?
+        let aliases: [String]?
+        let members: [Member]?
+
+        struct Member: Decodable {
+            let name: String
+            let factor: Double
+        }
+
+        var model: ConstituentDefinition {
+            ConstituentDefinition(name: name, speed: speed, coefficients: coefficients, aliases: aliases ?? [],
+                                  members: (members ?? []).map { .init(name: $0.name, factor: $0.factor) })
+        }
+    }
+}
+
+@Test func foremanChecksTheEffectiveArgument() throws {
+    let fixture = try loadFixture("foreman-definition-compatibility", as: ForemanDefinitionCompatibility.self)
+    let time = parseISO(fixture.time)
+    let corrections = NodeCorrections.foreman(latitude: fixture.latitude)
+    for entry in fixture.cases {
+        let definitions = entry.definitions.map(\.model)
+        func tide(_ amplitude: Double) throws -> Station {
+            let harmonics = [HarmonicConstituent(name: entry.name, amplitude: amplitude, phase: 0)]
+            return try Station(constituents: harmonics, definitions: definitions, nodeCorrections: corrections)
+        }
+        func current(_ amplitude: Double) throws -> CurrentStation {
+            let harmonics = [HarmonicConstituent(name: entry.name, amplitude: amplitude, phase: 0)]
+            return try CurrentStation(constituents: [], minorConstituents: harmonics,
+                                      definitions: definitions, nodeCorrections: corrections)
+        }
+        if let refused = entry.refused {
+            let error = NodeCorrectionsError.notForemanLine(entry.name, line: refused)
+            for amplitude in [0, 0.1] {
+                #expect(throws: error) { _ = try tide(amplitude) }
+                #expect(throws: error) { _ = try current(amplitude) }
+            }
+        } else {
+            let expected = try #require(entry.height)
+            #expect(abs(try tide(0.1).heights(from: time, to: time)[0].height - expected) < 1e-6)
+            #expect(try tide(0).heights(from: time, to: time)[0].height == 0)
+            _ = try current(0.1)
+        }
+    }
+}

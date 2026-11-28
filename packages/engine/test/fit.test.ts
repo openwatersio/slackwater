@@ -182,7 +182,7 @@ describe("fit", () => {
       {
         name: "S1",
         speed: 15,
-        coefficients: [1, 1, -1, 0, 0, 0, 0] as [
+        coefficients: [1, 1, -1, 0, 0, 0, 1] as [
           number,
           number,
           number,
