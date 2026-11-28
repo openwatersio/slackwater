@@ -31,7 +31,7 @@
     "dist"
   ],
   "devDependencies": {
-    "@slackwater/database": "^1.0.1-beta.20261107"
+    "@slackwater/database": "1.0.4-beta.20261128"
   },
   "scripts": {
     "build": "tsdown",
