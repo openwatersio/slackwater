@@ -138,6 +138,7 @@ struct Catalog: Sendable {
     func with(_ definitions: [ConstituentDefinition]) throws -> Catalog {
         var catalog = self
         var built = Set<Int>()
+        let aliasesByEntry = Dictionary(grouping: index.sorted { $0.key < $1.key }, by: { $0.value })
         // Stations add datum offsets and mean flows as a Z0 term, so Z0 must stay a constant.
         let offset = index["Z0"]
         for definition in definitions {
@@ -154,7 +155,8 @@ struct Catalog: Sendable {
             if let offset, replaced.contains(offset) { throw ConstituentDefinitionError.invalidDefinition(definition.name) }
             let added = catalog.entries.count
             var formulaNames = keys
-            for (key, i) in catalog.index.sorted(by: { $0.key < $1.key }) where replaced.contains(i) {
+            // An entry added in this call cannot be replaced, so only original names can be inherited.
+            for (key, _) in replaced.first.flatMap({ aliasesByEntry[$0] }) ?? [] {
                 catalog.index[key] = added
                 if !formulaNames.contains(key) { formulaNames.append(key) }
             }
