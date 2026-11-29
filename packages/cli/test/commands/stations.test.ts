@@ -127,9 +127,10 @@ describe("slackwater stations", () => {
     expect(stdout).toContain("km");
   });
 
-  test("--all without query lists all stations", async () => {
+  test("--all without query lists all tide stations", async () => {
     const data = await listAllStations([]);
-    expect(data.length).toBeGreaterThan(10);
+    const tideIds = dbStations.filter((station) => station.kind === "tide").map(({ id }) => id);
+    expect(data.map(({ id }) => id)).toEqual(tideIds);
   });
 
   test("--all --near removes limit", async () => {
@@ -147,9 +148,15 @@ describe("slackwater stations", () => {
     expect(allData.length).toBeGreaterThan(limitedData.length);
   });
 
-  test("--all --near returns more than the database's default of 10", async () => {
+  test("--all --near lists all tide stations in order of distance", async () => {
     const data = await listAllStations(["--near", "37.8,-122.5"]);
-    expect(data.length).toBeGreaterThan(10);
+    const nearby = near({
+      latitude: 37.8,
+      longitude: -122.5,
+      maxResults: Infinity,
+      filter: (station) => station.kind === "tide",
+    });
+    expect(data.map(({ id }) => id)).toEqual(nearby.map(([station]) => station.id));
   });
 
   test("--all with a query returns more than the database's default of 20", async () => {
