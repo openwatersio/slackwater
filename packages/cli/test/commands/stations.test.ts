@@ -1,9 +1,23 @@
-import { describe, test, expect, afterEach } from "vitest";
+import { describe, test, expect, afterEach, vi } from "vitest";
 import nock from "nock";
 import { loadStations, type Station } from "@slackwater/database";
+import { formatters, type Formatter } from "../../src/formatters/index.js";
 import { run } from "../helpers.js";
 
 const { accepted: dbStations, near, search } = await loadStations();
+
+async function listAllStations(args: string[]) {
+  // Assert on every match without serializing the catalog's harmonic data.
+  const formatter = formatters.json();
+  const listStations = vi.fn<Formatter["listStations"]>();
+  using json = vi.spyOn(formatters, "json");
+  json.mockReturnValue({ ...formatter, listStations });
+
+  const { error } = await run(["stations", "--all", "--format", "json", ...args]);
+  expect(error).toBeNull();
+  expect(listStations).toHaveBeenCalledTimes(1);
+  return listStations.mock.calls[0][0];
+}
 
 afterEach(() => {
   nock.cleanAll();
@@ -113,10 +127,10 @@ describe("slackwater stations", () => {
     expect(stdout).toContain("km");
   });
 
-  test("--all without query lists all stations", async () => {
-    const { stdout } = await run(["stations", "--all", "--format", "json"]);
-    const data = JSON.parse(stdout);
-    expect(data.length).toBeGreaterThan(10);
+  test("--all without query lists all tide stations", async () => {
+    const data = await listAllStations([]);
+    const tideIds = dbStations.filter((station) => station.kind === "tide").map(({ id }) => id);
+    expect(data.map(({ id }) => id)).toEqual(tideIds);
   });
 
   test("--all --near removes limit", async () => {
@@ -129,29 +143,20 @@ describe("slackwater stations", () => {
       "--format",
       "json",
     ]);
-    const { stdout: all } = await run([
-      "stations",
-      "--near",
-      "37.8,-122.5",
-      "--all",
-      "--format",
-      "json",
-    ]);
+    const allData = await listAllStations(["--near", "37.8,-122.5"]);
     const limitedData = JSON.parse(limited);
-    const allData = JSON.parse(all);
     expect(allData.length).toBeGreaterThan(limitedData.length);
   });
 
-  test("--all --near returns more than the database's default of 10", async () => {
-    const { stdout } = await run([
-      "stations",
-      "--near",
-      "37.8,-122.5",
-      "--all",
-      "--format",
-      "json",
-    ]);
-    expect(JSON.parse(stdout).length).toBeGreaterThan(10);
+  test("--all --near lists all tide stations in order of distance", async () => {
+    const data = await listAllStations(["--near", "37.8,-122.5"]);
+    const nearby = near({
+      latitude: 37.8,
+      longitude: -122.5,
+      maxResults: Infinity,
+      filter: (station) => station.kind === "tide",
+    });
+    expect(data.map(({ id }) => id)).toEqual(nearby.map(([station]) => station.id));
   });
 
   test("--all with a query returns more than the database's default of 20", async () => {
@@ -208,8 +213,7 @@ describe("slackwater stations", () => {
     const hasCurrent = (data: { id: string }[]) => data.some((s) => currentIds.has(s.id));
 
     test("from the unfiltered list", async () => {
-      const { stdout } = await run(["stations", "--all", "--format", "json"]);
-      const data = JSON.parse(stdout);
+      const data = await listAllStations([]);
       expect(data.length).toBeGreaterThan(0);
       expect(hasCurrent(data)).toBe(false);
     });
