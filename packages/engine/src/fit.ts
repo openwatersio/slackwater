@@ -80,12 +80,15 @@ export interface FitOptions {
 }
 
 /**
- * The version of what `fit` and `selectConstituents` return. It is raised by
- * any change that can move a fit's constants, offset, RMS, intervals, SNR or
- * dropped names, or a selection's verdicts, past the tolerances in
- * `fixtures/fit-version.json`, and by no other, so a consumer that stores
- * fits refits when it changes and needn't on any other release.
- * `test/fit-version.test.ts` fails when results move and it wasn't raised.
+ * The version of what `fit` and `selectConstituents` return. It is raised by a
+ * change that moves a fit's constants, offset, RMS, intervals, SNR or dropped
+ * names, or a selection's verdicts, past the tolerances in
+ * `fixtures/fit-version.json` on its cases, or that is meant to change fits
+ * elsewhere, and by no other, so a consumer that stores fits refits when it
+ * changes and needn't on any other release. A change within the tolerances can
+ * still flip a decision made at a threshold, such as an SNR at the cut or a
+ * robust fit's stopping test, for a fit that sits within rounding of it.
+ * `test/fit-version.test.ts` fails when the cases move and it wasn't raised.
  */
 export const fitVersion = 1;
 
@@ -282,19 +285,28 @@ export function fit(
   // The constituents whose normal equations failed, so later passes go straight to the QR.
   let refused: typeof fitted | null = null;
   const solve = (w: Float64Array): { solver: Solver; solution: number[] } => {
+    // A set the normal equations refused for its inflated variance stays with the QR as it
+    // drops columns, since dropping exact dependents seldom cures that. One refused for
+    // another reason, such as a pivot near the QR's threshold for a dependent column or
+    // values out of range, tries them again after each drop.
+    let tried = false;
     for (;;) {
       const width = 1 + 2 * fitted.length;
       // The normal equations hand back nothing where they can't promise the QR's answer,
       // which is then taken instead, for this set of constituents from then on.
-      if (normalWork(width) && refused !== fitted) {
+      if (normalWork(width) && refused !== fitted && !tried) {
         const normal = new NormalEquations(width);
         for (let i = 0; i < count; i++) {
           const scale = Math.sqrt(w[i]);
           if (scale > 0) normal.add(rowOf(i), rowOffset, scale, samples[i].value * scale);
         }
         const fast = normal.solve();
-        if (fast) return { solver: normal, solution: fast };
+        if (fast) {
+          fitLimits.solved?.("normal");
+          return { solver: normal, solution: fast };
+        }
         refused = fitted;
+        tried = normal.inflated;
       }
       const solver = new LeastSquares(width);
       for (let i = 0; i < count; i++) {
@@ -308,7 +320,10 @@ export function fit(
         }
       }
       const dependent = solver.dependentColumns();
-      if (dependent.length === 0) return { solver, solution: solver.solve() };
+      if (dependent.length === 0) {
+        fitLimits.solved?.("qr");
+        return { solver, solution: solver.solve() };
+      }
       // The offset can't be dropped: a record it can't fit is invalid input.
       if (!dropDependent || dependent[0] === 0) throw new RangeError("rankDeficient");
       const out = new Set(dependent.map((column) => (column - 1) >> 1));
@@ -350,7 +365,8 @@ export function fit(
     if (solver instanceof NormalEquations && solver.nearlyExact()) {
       refused = fitted;
       ({ solver, solution } = solve(w));
-      residuals = all ? residualsOf(solution, solver, w) : undefined;
+      residuals =
+        all || solver instanceof NormalEquations ? residualsOf(solution, solver, w) : undefined;
     }
     return { solver, solution, residuals };
   };
@@ -560,10 +576,13 @@ const ROW_CACHE_BYTES = 256 * 2 ** 20;
  * Not exported from the package; tests change them to reach each path.
  * `normalLeastWork` is the work, rows times columns squared, from which a fit
  * tries the normal equations before the QR. `allocate` makes a row cache.
+ * `solved`, where set, hears which solver answered each solve.
  */
 export const fitLimits = {
   normalLeastWork: 2 ** 24,
   allocate: (length: number) => new Float64Array(length),
+  /** Told which solver answered each solve. */
+  solved: undefined as ((solver: "normal" | "qr") => void) | undefined,
 };
 
 // Free a row buffer now rather than when the collector next runs, so the fits a selection
@@ -585,10 +604,10 @@ function rowBuffer(length: number): Float64Array {
 // Rows the normal equations take at a time: enough to amortize the loops, few enough to stay in cache.
 const NORMAL_BLOCK = 32;
 // The most a column's variance may be inflated by the others, (XᵀWX)ᵢᵢ · ((XᵀWX)⁻¹)ᵢᵢ, for
-// the normal equations to answer. Their constants then differ from the QR's by about 1e-15
-// of the values' scale times the inflation, 1e-11 at most. Past it the columns are near enough to dependent that the
-// QR is asked instead: it decides which columns to drop, and the normal equations, which
-// square the condition number, would lose digits it keeps.
+// the normal equations to answer. Past it the columns are near enough to dependent that the
+// normal equations, which square the condition number, would lose digits the QR keeps, and
+// the QR answers. Measured on records near the limit, their constants differed from the
+// QR's by about 1e-15 of the values' scale times the largest inflation; that is not a bound.
 const NORMAL_INFLATION = 1e4;
 // Squares of values past these could overflow or underflow, which the QR avoids.
 const NORMAL_LARGEST = 1e100;
@@ -596,12 +615,16 @@ const NORMAL_SMALLEST = 1e-100;
 // A residual norm under this share of the largest value's, over as many samples, leaves the
 // normal equations' rounding as large as what the fit left, so the QR answers instead.
 const NORMAL_EXACT = 1e-10;
+// How far above the QR's own threshold for a dependent column (machine epsilon times the
+// samples times the largest diagonal entry of R) each of the factor's pivots must stay.
+const NORMAL_MARGIN = 1e4;
 
 /**
  * Least squares by the normal equations XᵀWX β = XᵀWy and their Cholesky
  * factor. A tidal record's columns are close to orthogonal, so squaring the
- * condition number costs few digits, and the factor's pivots say where it
- * would cost more: `solve` returns nothing there, and the caller takes the QR.
+ * condition number costs few digits. Where a column's variance is inflated or
+ * its pivot is near the QR's threshold for a dependent column, it would cost
+ * more: `solve` returns nothing there, and the caller takes the QR.
  */
 class NormalEquations implements Solver {
   // XᵀWX, row-major; its upper triangle holds the sums and then the Cholesky factor U, XᵀWX = UᵀU.
@@ -615,6 +638,8 @@ class NormalEquations implements Solver {
   private count = 0;
   private largest = 0;
   private inverse: Float64Array[] = [];
+  /** Whether `solve` refused for a column's inflated variance. */
+  inflated = false;
   /** Measured from the residuals after the solve, which the subtraction yᵀy − zᵀz would lose digits of. */
   residualNorm = Number.NaN;
 
@@ -729,13 +754,22 @@ class NormalEquations implements Solver {
         for (let l = j; l < width; l++) g[row + l] -= x * g[i * width + l];
       }
     }
+    // A column the QR would find dependent, as one of rounding noise is, by its own
+    // threshold with room to spare: its inflation can be small, since it's scale-free.
+    let largest = 0;
+    for (let i = 0; i < width; i++) largest = Math.max(largest, g[i * width + i]);
+    const least = NORMAL_MARGIN * Number.EPSILON * this.count * largest;
+    for (let i = 0; i < width; i++) if (!(g[i * width + i] > least)) return undefined;
     // Each column's variance inflation, (XᵀWX)ᵢᵢ · ((XᵀWX)⁻¹)ᵢᵢ: how far the other columns
     // explain it. It bounds how many digits the normal equations lose against the QR.
     const inverse = this.inverseOf();
     for (let i = 0; i < width; i++) {
       let sum = 0;
       for (let k = i; k < width; k++) sum += inverse[k][i] * inverse[k][i];
-      if (!(diagonal[i] * sum <= NORMAL_INFLATION)) return undefined;
+      if (!(diagonal[i] * sum <= NORMAL_INFLATION)) {
+        this.inflated = true;
+        return undefined;
+      }
     }
     this.inverse = inverse;
     // Forward: z = U⁻ᵀb.

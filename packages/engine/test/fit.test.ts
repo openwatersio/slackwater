@@ -352,6 +352,21 @@ describe("fit", () => {
       60_000,
     );
 
+    test("leave a column of rounding noise to the QR, which finds it dependent", () => {
+      // Six-hourly values at 00, 06, 12 and 18 UTC: S2's argument is a multiple of 180° at
+      // each, so its sine column is rounding noise, and its variance isn't inflated.
+      const sixHourly = Array.from({ length: 7 * 365 * 4 }, (_, i) => {
+        const time = new Date(Date.UTC(2015, 0, 1) + i * 6 * 3600000);
+        return { time, value: record[i % record.length].value };
+      });
+      expect(() => fit(sixHourly, names)).toThrow("rankDeficient");
+      const qr = withLimits({ normalLeastWork: Infinity }, () =>
+        fit(sixHourly, names, { dropDependent: true }),
+      );
+      expect(qr.dropped).toEqual(["S2"]);
+      expect(fit(sixHourly, names, { dropDependent: true })).toEqual(qr);
+    });
+
     test("leave a column the record can't tell from another to the QR", () => {
       // M2 again under another name: a column equal to M2's, which the QR drops.
       const definitions = [
@@ -436,6 +451,34 @@ describe("fit", () => {
       expect(fit(record, names, { ...options, rowCacheBytes: 0 })).toEqual(cached);
     }, 60_000);
 
+    test("free the rows when the fit returns, and when it throws", () => {
+      const buffers: Float64Array[] = [];
+      const allocate = (length: number) => {
+        const rows = new Float64Array(length);
+        buffers.push(rows);
+        return rows;
+      };
+      withLimits({ allocate }, () => fit(record, names, { robust: true }));
+      expect(buffers.length).toBeGreaterThan(0);
+      expect(buffers.every((rows) => rows.buffer.byteLength === 0)).toBe(true);
+      buffers.length = 0;
+      const definitions = [
+        {
+          name: "M2_AGAIN",
+          speed: constituents.M2.speed,
+          coefficients: constituents.M2.coefficients,
+          members: [["M2", 1]] as [string, number][],
+        },
+      ];
+      expect(() =>
+        withLimits({ allocate }, () =>
+          fit(record, [...names, "M2_AGAIN"], { definitions, robust: true }),
+        ),
+      ).toThrow("rankDeficient");
+      expect(buffers.length).toBeGreaterThan(0);
+      expect(buffers.every((rows) => rows.buffer.byteLength === 0)).toBe(true);
+    }, 60_000);
+
     test("keep no rows where the runtime won't give the memory", () => {
       const options = { robust: true, confidence: true };
       const cached = fit(record, names, options);
@@ -485,6 +528,35 @@ describe("fit", () => {
       expect(astronomy.calls).toBe(weights.filter((w) => w > 0).length);
     });
 
+    test("fit 150 lines over a year as the QR does, within fitVersion's tolerances", () => {
+      // Every catalog line below the Nyquist frequency that a year separates from the rest.
+      const step = 360 / 8760;
+      const wide: string[] = [];
+      for (const c of [...new Set(Object.values(constituents))].sort((a, b) => a.speed - b.speed))
+        if (
+          wide.length < 150 &&
+          c.speed >= step &&
+          c.speed < 180 &&
+          wide.every((name) => Math.abs(constituents[name].speed - c.speed) >= step)
+        )
+          wide.push(c.name);
+      const year = record.slice(0, 8760);
+      const options = { robust: true, confidence: true };
+      const qr = withLimits({ normalLeastWork: Infinity }, () => fit(year, wide, options));
+      const solvers = new Set<string>();
+      const normal = withLimits({ solved: (solver) => solvers.add(solver) }, () =>
+        fit(year, wide, options),
+      );
+      expect([...solvers]).toEqual(["normal"]);
+      expect(normal.constituents.map((c) => c.name)).toEqual(qr.constituents.map((c) => c.name));
+      normal.constituents.forEach((c, i) => {
+        const d = qr.constituents[i];
+        expect(Math.abs(c.amplitude - d.amplitude)).toBeLessThan(1e-9);
+        expect(angleDiff(c.phase, d.phase)).toBeLessThan(1e-6);
+        expect(Math.abs(c.snr! / d.snr! - 1)).toBeLessThan(1e-6);
+      });
+    }, 120_000);
+
     test("solve as an independent SVD does", () => {
       // ml-matrix's SVD of the same columns, as fixtures/generate/gen-fit.mjs builds them.
       const part = record.slice(0, 10_000);
@@ -503,8 +575,11 @@ describe("fit", () => {
       const beta = new SingularValueDecomposition(new Matrix(rows))
         .solve(Matrix.columnVector(part.map(({ value }) => value)))
         .getColumn(0);
-      const result = fit(part, names);
-      expect(10_000 * 41 * 41).toBeGreaterThanOrEqual(fitLimits.normalLeastWork);
+      const solvers = new Set<string>();
+      const result = withLimits({ solved: (solver) => solvers.add(solver) }, () =>
+        fit(part, names),
+      );
+      expect([...solvers]).toEqual(["normal"]);
       expect(Math.abs(result.offset - beta[0])).toBeLessThan(1e-11);
       result.constituents.forEach((c, j) => {
         expect(Math.abs(c.amplitude - Math.hypot(beta[1 + 2 * j], beta[2 + 2 * j]))).toBeLessThan(
