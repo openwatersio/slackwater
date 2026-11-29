@@ -325,4 +325,15 @@ describe("camera boxes", () => {
     // A view from 178°E to 174°W, padded by half its span the way the map lists it.
     expect(listingBbox(padBox(boxFromBounds(178, 50, 186, 60), 0.5))).toBe("174,45,-170,65");
   });
+
+  test("asks for every longitude when rounding closes a wrapped box's gap", () => {
+    // Padded to just under 360°, west and east both round to 0, which would list one meridian.
+    const box = padBox(boxFromBounds(90.00001, -30, 269.99999, 30), 0.5);
+    expect(box.west).toBeGreaterThan(box.east);
+    expect(listingBbox(box)).toBe("-180,-60,180,60");
+  });
+
+  test("keeps a view whose east edge is 180° wrapped", () => {
+    expect(listingBbox(boxFromBounds(170, 50, 180, 60))).toBe("170,50,-180,60");
+  });
 });

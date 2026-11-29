@@ -322,6 +322,40 @@ describe("StationsMap", () => {
     }
   });
 
+  test("lists the stations on both sides of the dateline across 180°", async () => {
+    const ref = createRef<MapRef>();
+    const fetches = vi.spyOn(window, "fetch");
+    try {
+      // Fiji's Lau and Koro seas: Moala Island at 179.97°E, Totoya Island at 179.81°W.
+      render(
+        <StationsMap
+          ref={ref}
+          mapStyle={style}
+          now={NOW}
+          initialViewState={{ longitude: 180, latitude: -18.6, zoom: 7 }}
+        />,
+        { wrapper: mapWrapper() },
+      );
+      const map = await loadedMap(ref);
+      const pinned = () => sourcePins(map).map((f) => String(f.properties!.key));
+      await waitFor(
+        () => {
+          expect(pinned()).toContain("tide:noaa/TPT2879");
+          expect(pinned()).toContain("tide:noaa/TPT2877");
+        },
+        { timeout: 10000 },
+      );
+      const boxes = fetches.mock.calls
+        .map(([url]) => new URL(String(url)).searchParams.get("bbox"))
+        .filter((bbox): bbox is string => !!bbox)
+        .map((bbox) => bbox.split(",").map(Number));
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const [west, , east] of boxes) expect(west).toBeGreaterThan(east);
+    } finally {
+      fetches.mockRestore();
+    }
+  });
+
   describe("credits", () => {
     const bergen = { longitude: 5.320487, latitude: 60.398046 };
 
