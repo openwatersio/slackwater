@@ -80,15 +80,18 @@ export interface FitOptions {
 }
 
 /**
- * The version of what `fit` and `selectConstituents` return. It is raised by a
- * change that moves a fit's constants, offset, RMS, intervals, SNR or dropped
- * names, or a selection's verdicts, past the tolerances in
- * `fixtures/fit-version.json` on its cases, or that is meant to change fits
- * elsewhere, and by no other, so a consumer that stores fits refits when it
- * changes and needn't on any other release. A change within the tolerances can
- * still flip a decision made at a threshold, such as an SNR at the cut or a
- * robust fit's stopping test, for a fit that sits within rounding of it.
- * `test/fit-version.test.ts` fails when the cases move and it wasn't raised.
+ * The version of what `fit` and `selectConstituents` return, and of what the
+ * predictors give from fitted constants, which a consumer stores scores and
+ * datums from beside them. It is raised by a change that moves a fit's
+ * constants, offset, RMS, intervals, SNR or dropped names, a selection's
+ * verdicts, or a prediction's levels or extremes, past the tolerances in
+ * `fixtures/fit-version.json` on its cases, or that is meant to change any of
+ * them elsewhere, and by no other, so a consumer that stores fits refits when
+ * it changes and needn't on any other release. A change within the
+ * tolerances can still flip a decision made at a threshold, such as an SNR at
+ * the cut or a robust fit's stopping test, for a fit that sits within
+ * rounding of it. `test/fit-version.test.ts` fails when the cases move and it
+ * wasn't raised.
  */
 export const fitVersion = 1;
 

@@ -1,7 +1,8 @@
 // What `fixtures/fit-version.json` holds, built the same way by its generator and by the
-// engine's test, so the test sees when `fit` or `selectConstituents` moves: the fit's columns
-// for every catalog line under each set of nodal corrections, and fits of records that take
-// each path the fit has. The QR answers a small fit, exact data, near-dependent columns and a
+// engine's test, so the test sees when `fit`, `selectConstituents` or the predictions from
+// fitted constants move: the fit's columns for every catalog line under each set of nodal
+// corrections, levels and extremes predicted from a set of constants, and fits of records
+// that take each path the fit has. The QR answers a small fit, exact data, near-dependent columns and a
 // column of rounding noise; the normal equations answer long fits, plain, robust, weighted
 // and wide. A copy of a constituent is dropped, the selections' verdicts include every
 // reason, and Foreman's corrections run with yearly nodal terms. Each case says which solver
@@ -98,6 +99,39 @@ function catalogColumns({ constituents, createTidePredictor }) {
   );
 }
 
+
+/**
+ * What the predictor gives from constants such as a fit's, under each set of nodal
+ * corrections: hourly levels over a day, and a fortnight's highs and lows, their times in
+ * hours from its start. Consumers store scores and datums from these beside the constants.
+ */
+function predictions({ createTidePredictor }) {
+  const constants = TIDE.map(([name, amplitude, phase]) => ({ name, amplitude, phase }));
+  const start = new Date(Date.UTC(2015, 6, 1));
+  const day = new Date(Date.UTC(2015, 6, 2));
+  const fortnight = new Date(Date.UTC(2015, 6, 15));
+  const sets = [
+    ["iho", {}],
+    ["schureman", { nodeCorrections: "schureman" }],
+    ["foreman", { nodeCorrections: "foreman", latitude: 48 }],
+  ];
+  return Object.fromEntries(
+    sets.map(([set, options]) => {
+      const predictor = createTidePredictor(constants, { offset: false, ...options });
+      return [
+        set,
+        {
+          levels: predictor
+            .getTimelinePrediction({ start, end: day, timeFidelity: 3600 })
+            .map((p) => p.level),
+          extremes: predictor
+            .getExtremesPrediction({ start, end: fortnight })
+            .map((e) => ({ hours: (e.time.getTime() - start.getTime()) / HOUR, level: e.level, high: e.high })),
+        },
+      ];
+    }),
+  );
+}
 
 /**
  * Each case: its name, the solvers it expects to answer its solves, and what it returns,
@@ -201,6 +235,11 @@ export function fitVersionCases(engine) {
       name: "450 days with Schureman's corrections and M1, yearly",
       solvers: ["qr"],
       run: () => plain(fit(long, ["M1", ...NAMES.slice(0, 18)], { nodeCorrections: "schureman", nodal: "yearly" })),
+    },
+    {
+      name: "predictions from fitted constants",
+      solvers: [],
+      run: () => predictions(engine),
     },
     {
       name: "a selection at the defaults",
