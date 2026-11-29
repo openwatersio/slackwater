@@ -68,36 +68,36 @@ const verdicts = (selection) =>
   }));
 
 /**
- * Each catalog line's columns, f·cos(V + u) and f·sin(V + u), at two times under each set
- * of nodal corrections, through the predictor at phases 0° and 90°: a change to a line's
- * argument or correction moves them. Null where the set refuses the line.
+ * Each catalog line's columns under each set of nodal corrections, through the predictor:
+ * f·cos(V + u) at one time and f·sin(V + u) at another, which move with any change to the
+ * line's argument, factor or phase correction. Null where the set refuses the line.
  */
 function catalogColumns({ constituents, createTidePredictor }) {
-  const times = [new Date(Date.UTC(1995, 3, 7, 5)), new Date(Date.UTC(2031, 9, 19, 17))];
+  const [first, second] = [new Date(Date.UTC(1995, 3, 7, 5)), new Date(Date.UTC(2031, 9, 19, 17))];
   const sets = [
     ["iho", {}],
     ["schureman", { nodeCorrections: "schureman" }],
     ["foreman", { nodeCorrections: "foreman", latitude: 48 }],
   ];
   const lines = [...new Set(Object.values(constituents))].map((c) => c.name).sort();
-  return sets.map(([set, options]) => ({
-    name: set,
-    lines: Object.fromEntries(lines.map((name) => {
-      const at = (phase) => {
-        try {
-          const predictor = createTidePredictor([{ name, amplitude: 1, phase }], {
-            offset: false,
-            ...options,
-          });
-          return times.map((time) => predictor.getWaterLevelAtTime({ time }).level);
-        } catch {
-          return null;
-        }
-      };
-      return [name, { cos: at(0), sin: at(90) }];
-    })),
-  }));
+  const level = (name, phase, time, options) => {
+    try {
+      return createTidePredictor([{ name, amplitude: 1, phase }], { offset: false, ...options })
+        .getWaterLevelAtTime({ time }).level;
+    } catch {
+      return null;
+    }
+  };
+  return Object.fromEntries(
+    sets.map(([set, options]) => [
+      set,
+      Object.fromEntries(
+        lines.map((name) => [name, [level(name, 0, first, options), level(name, 90, second, options)]]),
+      ),
+    ]),
+  );
 }
+
 
 /**
  * Each case: its name, the solvers it expects to answer its solves, and what it returns,

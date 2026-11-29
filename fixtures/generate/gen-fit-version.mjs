@@ -13,7 +13,7 @@ import {
   mergeRecorded,
   tolerances,
 } from "./fit-version-cases.mjs";
-import { writeJSON } from "./write.mjs";
+import { writeGenerated } from "./write.mjs";
 
 const path = fileURLToPath(new URL("../fit-version.json", import.meta.url));
 // Through JSON, as the stored results are.
@@ -34,10 +34,14 @@ if (stored?.fitVersion === engine.fitVersion) {
     result: before.has(name) ? mergeRecorded(before.get(name), result) : result,
   }));
 }
-writeJSON(path, {
+// One case to a line, so a raise rewrites a line a case rather than every number on its own.
+const header = {
   source:
     "fit-version-cases.mjs, fitted by the engine; packages/engine/test/fit-version.test.ts compares within the tolerances",
   fitVersion: engine.fitVersion,
   tolerances,
-  cases,
-});
+};
+writeGenerated(
+  path,
+  `${JSON.stringify(header).slice(0, -1)},"cases":[\n${cases.map((c) => JSON.stringify(c)).join(",\n")}\n]}\n`,
+);
