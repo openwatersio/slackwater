@@ -198,10 +198,9 @@ export function boxCovers(outer: PinBox, inner: PinBox): boolean {
   return start + lonSpan(inner) <= lonSpan(outer);
 }
 
-/** The listing's `bbox`: a box across the antimeridian asks for its whole latitude band, since the API's boxes don't wrap. */
+/** The listing's `bbox`: a box across the antimeridian keeps west past east, which the API lists on both sides of 180°. */
 export function listingBbox(box: PinBox): string {
-  const [west, east] = box.west <= box.east ? [box.west, box.east] : [-180, 180];
-  return [west, box.south, east, box.north].map((n) => Number(n.toFixed(4))).join(",");
+  return [box.west, box.south, box.east, box.north].map((n) => Number(n.toFixed(4))).join(",");
 }
 
 /**

@@ -315,8 +315,14 @@ describe("camera boxes", () => {
     expect(boxCovers(outer, { south: 0, west: 100, north: 1, east: -100 })).toBe(false);
   });
 
-  test("asks for the whole latitude band when the box wraps", () => {
+  test("lists the box in west,south,east,north order", () => {
     expect(listingBbox({ south: 47, west: -123, north: 48, east: -122 })).toBe("-123,47,-122,48");
-    expect(listingBbox({ south: 50, west: 175, north: 60, east: -170 })).toBe("-180,50,180,60");
+    expect(listingBbox(boxFromBounds(-200, -10, 200, 10))).toBe("-180,-10,180,10");
+  });
+
+  test("keeps a box across the antimeridian wrapped, west past east", () => {
+    expect(listingBbox({ south: 50, west: 175, north: 60, east: -170 })).toBe("175,50,-170,60");
+    // A view from 178°E to 174°W, padded by half its span the way the map lists it.
+    expect(listingBbox(padBox(boxFromBounds(178, 50, 186, 60), 0.5))).toBe("174,45,-170,65");
   });
 });

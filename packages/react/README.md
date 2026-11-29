@@ -65,7 +65,7 @@ function App() {
 
 ## Local and precomputed data
 
-Pass a `SlackwaterDataSource` to use your own station catalogue and predictions. The React package depends on `@slackwater/engine` for its readings but not on the station database or a prediction catalogue, so predictions still come from your data source. Your adapter implements all eight methods: tide station lookup, listing, timeline and extremes, plus current station lookup, listing, events and timeline. The exported interface uses the same request and response types as the HTTP client.
+Pass a `SlackwaterDataSource` to use your own station catalogue and predictions. The React package depends on `@slackwater/engine` for its readings but not on the station database or a prediction catalogue, so predictions still come from your data source. Your adapter implements all eight methods: tide station lookup, listing, timeline and extremes, plus current station lookup, listing, events and timeline. The exported interface uses the same request and response types as the HTTP client. When the map's view crosses the antimeridian, `<StationsMap>` asks for its stations with one `bbox` whose `minLon` is greater than its `maxLon`, so your station listings must return the stations on both sides of 180° for such a box.
 
 ```tsx
 import { SlackwaterProvider, TideStation, type SlackwaterDataSource } from "@slackwater/react";
@@ -433,7 +433,7 @@ Commercial hosts must use a source that excludes records with `license.commercia
 All hooks must be used within a `<SlackwaterProvider>`.
 
 - `useStation(id)` — fetch a single tide station
-- `useStations({ query?, bbox?, latitude?, longitude? })` — search or list stations (a bounding box is `"minLon,minLat,maxLon,maxLat"`)
+- `useStations({ query?, bbox?, latitude?, longitude? })` — search or list stations (a bounding box is `"minLon,minLat,maxLon,maxLat"`; `minLon` greater than `maxLon` crosses the antimeridian)
 - `useNearbyStations({ latitude, longitude, maxResults? })` — fetch the stations nearest a position
 - `useTimeline({ id, start?, end?, units? }, options?)` — fetch a tide height timeline
 - `useExtremes({ id, start?, end?, units? }, options?)` — fetch highs and lows
