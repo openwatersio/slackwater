@@ -1,6 +1,7 @@
 import astro, { type AstroData } from "./astronomy/index.js";
 import { constituentModels } from "./constituents/index.js";
 import type { Constituent, ConstituentDefinition } from "./constituents/types.js";
+import type { NodalCorrection } from "./node-corrections/types.js";
 import type { HarmonicConstituent } from "./harmonics/index.js";
 import {
   checkForemanLine,
@@ -68,7 +69,25 @@ export interface FitOptions {
    * observations (Parker 2007, Tidal Analysis and Prediction, pp. 41 and 94).
    */
   nodal?: "exact" | "yearly";
+  /**
+   * The most a fit keeps of its design rows between passes, in bytes, so
+   * later passes don't compute them again: a fit with `robust` or
+   * `confidence`, or one large enough for the normal equations, keeps them.
+   * Rows past it are computed on each pass. The memory is outside the
+   * JavaScript heap. Defaults to 256 MiB; 0 keeps none.
+   */
+  rowCacheBytes?: number;
 }
+
+/**
+ * The version of what `fit` and `selectConstituents` return. It is raised by
+ * any change that can move a fit's constants, offset, RMS, intervals, SNR or
+ * dropped names, or a selection's verdicts, past the tolerances in
+ * `fixtures/fit-version.json`, and by no other, so a consumer that stores
+ * fits refits when it changes and needn't on any other release.
+ * `test/fit-version.test.ts` fails when results move and it wasn't raised.
+ */
+export const fitVersion = 1;
 
 const radians = Math.PI / 180;
 // UTide's defaults for its Cauchy weight function and for stopping (robustfit.py).
@@ -103,10 +122,13 @@ export function fit(
     nodeCorrections,
     latitude,
     nodal = "exact",
+    rowCacheBytes = ROW_CACHE_BYTES,
   }: FitOptions = {},
 ): HarmonicFit {
   const fundamentals = correctionsFor(nodeCorrections, latitude);
   if (nodal !== "exact" && nodal !== "yearly") throw new RangeError(`invalidNodal: ${nodal}`);
+  if (typeof rowCacheBytes !== "number" || !(rowCacheBytes >= 0))
+    throw new RangeError(`invalidRowCacheBytes: ${rowCacheBytes}`);
   const count = samples.length;
   if (
     count < Math.max(2, 1 + 2 * names.length) ||
@@ -174,12 +196,14 @@ export function fit(
     return term;
   };
 
-  // The argument v and nodal terms f and u of each constituent at `time`.
+  // The argument v and nodal terms f and u of each constituent at `time`. A sample's
+  // constituents share members, so their corrections are computed once per sample.
   const termsAt = (time: Date) => {
     if (nodal === "exact") {
       const state = astro(time);
+      const memo = new Map<Constituent, NodalCorrection>();
       return (model: Constituent) => ({
-        ...model.correction(state, fundamentals),
+        ...model.correction(state, fundamentals, undefined, memo),
         v: model.value(state),
       });
     }
@@ -191,29 +215,98 @@ export function fit(
     };
   };
 
-  const rowAt = (time: Date) => {
+  // Writes the design row at `time` into `row` from `offset`.
+  const rowAt = (time: Date, row: Float64Array, offset: number) => {
     const terms = termsAt(time);
-    return [
-      1,
-      ...fitted.flatMap(({ model }) => {
-        const { f, u, v } = terms(model);
-        const angle = (v + u) * radians;
-        return [f * Math.cos(angle), f * Math.sin(angle)];
-      }),
-    ];
+    row[offset] = 1;
+    for (let j = 0; j < fitted.length; j++) {
+      const { f, u, v } = terms(fitted[j].model);
+      const angle = (v + u) * radians;
+      row[offset + 1 + 2 * j] = f * Math.cos(angle);
+      row[offset + 2 + 2 * j] = f * Math.sin(angle);
+    }
   };
 
-  const solve = (w: Float64Array) => {
+  // The normal equations solve a fit whose weighted samples times columns squared reach
+  // `normalLeastWork`, with less than half the arithmetic of this QR. Below it the QR costs
+  // little, and it fits exact data exactly.
+  const normalWork = (width: number) => active.length * width * width >= fitLimits.normalLeastWork;
+  // Every row is read again by each pass of a robust fit, by the residuals of one with
+  // intervals, and by the residual a fit by the normal equations measures, so the first
+  // samples' rows are kept, as many as `rowCacheBytes` holds. A fit that reads its rows once
+  // keeps none. The buffer is the fit's own, and holds the same bytes whatever the width, so
+  // a dropped constituent never needs another.
+  const all = robust || confidence;
+  const keep = all || normalWork(1 + 2 * fitted.length) ? rowCacheBytes : 0;
+  let held: Float64Array = new Float64Array(0);
+  let design: {
+    columns: typeof fitted;
+    width: number;
+    rows: Float64Array;
+    kept: Uint8Array;
+    scratch: Float64Array;
+  } | null = null;
+  // Where `rowOf`'s row starts in the array it returns.
+  let rowOffset = 0;
+  const rowOf = (i: number): Float64Array => {
+    if (design?.columns !== fitted) {
+      const width = 1 + 2 * fitted.length;
+      const length = Math.min(count * width, Math.floor(keep / 8));
+      if (held.length < length) {
+        release(held);
+        held = new Float64Array(0);
+        held = rowBuffer(length);
+      }
+      const cached = Math.min(count, Math.floor(held.length / width));
+      design = {
+        columns: fitted,
+        width,
+        rows: held.subarray(0, cached * width),
+        kept: new Uint8Array(cached),
+        scratch: new Float64Array(width),
+      };
+    }
+    if (i < design.kept.length) {
+      rowOffset = i * design.width;
+      if (!design.kept[i]) {
+        rowAt(samples[i].time, design.rows, rowOffset);
+        design.kept[i] = 1;
+      }
+      return design.rows;
+    }
+    rowOffset = 0;
+    rowAt(samples[i].time, design.scratch, 0);
+    return design.scratch;
+  };
+
+  // The constituents whose normal equations failed, so later passes go straight to the QR.
+  let refused: typeof fitted | null = null;
+  const solve = (w: Float64Array): { solver: Solver; solution: number[] } => {
     for (;;) {
-      const solver = new LeastSquares(1 + 2 * fitted.length);
-      samples.forEach(({ time, value }, i) => {
+      const width = 1 + 2 * fitted.length;
+      // The normal equations hand back nothing where they can't promise the QR's answer,
+      // which is then taken instead, for this set of constituents from then on.
+      if (normalWork(width) && refused !== fitted) {
+        const normal = new NormalEquations(width);
+        for (let i = 0; i < count; i++) {
+          const scale = Math.sqrt(w[i]);
+          if (scale > 0) normal.add(rowOf(i), rowOffset, scale, samples[i].value * scale);
+        }
+        const fast = normal.solve();
+        if (fast) return { solver: normal, solution: fast };
+        refused = fitted;
+      }
+      const solver = new LeastSquares(width);
+      for (let i = 0; i < count; i++) {
         const scale = Math.sqrt(w[i]);
-        if (scale > 0)
+        if (scale > 0) {
+          const row = rowOf(i);
           solver.add(
-            rowAt(time).map((x) => x * scale),
-            value * scale,
+            Array.from(row.subarray(rowOffset, rowOffset + width), (x) => x * scale),
+            samples[i].value * scale,
           );
-      });
+        }
+      }
       const dependent = solver.dependentColumns();
       if (dependent.length === 0) return { solver, solution: solver.solve() };
       // The offset can't be dropped: a record it can't fit is invalid input.
@@ -223,60 +316,97 @@ export function fit(
     }
   };
 
-  const residualsOf = (solution: readonly number[]) =>
-    Float64Array.from(
-      samples,
-      ({ time, value }) => value - rowAt(time).reduce((sum, x, j) => sum + x * solution[j], 0),
-    );
-
-  let w = prior;
-  let { solver, solution } = solve(w);
-  let residuals = robust || confidence ? residualsOf(solution) : undefined;
-  if (robust && residuals) {
-    let meanSquare = solver.residualNorm ** 2 / sum(w);
-    for (let i = 0; i < ROBUST_ITERATIONS; i++) {
-      const next = robustWeights(residuals, prior);
-      if (!next) break;
-      w = next;
-      ({ solver, solution } = solve(w));
-      residuals = residualsOf(solution);
-      const nextMeanSquare = solver.residualNorm ** 2 / sum(w);
-      // Stop once the weighted mean square improves by less than the tolerance, as UTide does.
-      if (!((meanSquare - nextMeanSquare) / meanSquare >= ROBUST_TOLERANCE)) break;
-      meanSquare = nextMeanSquare;
+  // The residual of each sample, where `all` asks for them. A solver that doesn't carry
+  // the norm of the weighted residuals from its factorization takes it from them, over the
+  // samples weighted above zero, scaled as hypot scales, so squares neither overflow nor
+  // underflow.
+  const residualsOf = (solution: readonly number[], solver: Solver, w: Float64Array) => {
+    let scale = 0;
+    let squares = 1;
+    const residuals = all ? new Float64Array(count) : undefined;
+    for (let i = 0; i < count; i++) {
+      if (!residuals && !(w[i] > 0)) continue;
+      const row = rowOf(i);
+      let fitted = 0;
+      for (let j = 0; j < solution.length; j++) fitted += row[rowOffset + j] * solution[j];
+      const residual = samples[i].value - fitted;
+      if (residuals) residuals[i] = residual;
+      const x = Math.abs(Math.sqrt(w[i]) * residual);
+      if (x > scale) {
+        squares = 1 + squares * (scale / x) ** 2;
+        scale = x;
+      } else if (x > 0) squares += (x / scale) ** 2;
     }
-  }
-
-  const spanHours = (active[active.length - 1].time.getTime() - active[0].time.getTime()) / 3600000;
-  const intervals =
-    confidence && residuals
-      ? colouredIntervals(samples, residuals, w, solver, solution, fitted, spanHours)
-      : undefined;
-
-  const unseparable: HarmonicFit["unseparable"] = [];
-  fitted.forEach(({ name, model: a }, i) => {
-    for (let j = i + 1; j < fitted.length; j++) {
-      const hours = 360 / Math.abs(a.speed - fitted[j].model.speed);
-      if (hours > spanHours)
-        unseparable.push({
-          constituents: [name, fitted[j].name],
-          requiredDays: Math.ceil(hours / 24),
-        });
-    }
-  });
-  unseparable.sort((a, b) => b.requiredDays - a.requiredDays);
-  return {
-    constituents: fitted.map(({ name }, j) => ({
-      name,
-      amplitude: Math.hypot(solution[1 + 2 * j], solution[2 + 2 * j]),
-      phase: (Math.atan2(solution[2 + 2 * j], solution[1 + 2 * j]) / radians + 360) % 360,
-      ...intervals?.[j],
-    })),
-    offset: solution[0],
-    rms: solver.residualNorm / Math.sqrt(sum(w)),
-    unseparable,
-    dropped,
+    if (solver instanceof NormalEquations) solver.residualNorm = scale * Math.sqrt(squares);
+    return residuals;
   };
+
+  // Solve and measure. Where the normal equations leave almost no residual, the data are
+  // near exact, their rounding is most of what's left, and the QR solves them instead.
+  const settle = (w: Float64Array) => {
+    let { solver, solution } = solve(w);
+    let residuals =
+      all || solver instanceof NormalEquations ? residualsOf(solution, solver, w) : undefined;
+    if (solver instanceof NormalEquations && solver.nearlyExact()) {
+      refused = fitted;
+      ({ solver, solution } = solve(w));
+      residuals = all ? residualsOf(solution, solver, w) : undefined;
+    }
+    return { solver, solution, residuals };
+  };
+
+  try {
+    let w = prior;
+    let { solver, solution, residuals } = settle(w);
+    if (robust && residuals) {
+      let meanSquare = solver.residualNorm ** 2 / sum(w);
+      for (let i = 0; i < ROBUST_ITERATIONS; i++) {
+        // A robust fit asks for every residual, so `settle` gives them.
+        const next = robustWeights(residuals!, prior);
+        if (!next) break;
+        w = next;
+        ({ solver, solution, residuals } = settle(w));
+        const nextMeanSquare = solver.residualNorm ** 2 / sum(w);
+        // Stop once the weighted mean square improves by less than the tolerance, as UTide does.
+        if (!((meanSquare - nextMeanSquare) / meanSquare >= ROBUST_TOLERANCE)) break;
+        meanSquare = nextMeanSquare;
+      }
+    }
+
+    const spanHours =
+      (active[active.length - 1].time.getTime() - active[0].time.getTime()) / 3600000;
+    const intervals =
+      confidence && residuals
+        ? colouredIntervals(samples, residuals, w, solver, solution, fitted, spanHours)
+        : undefined;
+
+    const unseparable: HarmonicFit["unseparable"] = [];
+    fitted.forEach(({ name, model: a }, i) => {
+      for (let j = i + 1; j < fitted.length; j++) {
+        const hours = 360 / Math.abs(a.speed - fitted[j].model.speed);
+        if (hours > spanHours)
+          unseparable.push({
+            constituents: [name, fitted[j].name],
+            requiredDays: Math.ceil(hours / 24),
+          });
+      }
+    });
+    unseparable.sort((a, b) => b.requiredDays - a.requiredDays);
+    return {
+      constituents: fitted.map(({ name }, j) => ({
+        name,
+        amplitude: Math.hypot(solution[1 + 2 * j], solution[2 + 2 * j]),
+        phase: (Math.atan2(solution[2 + 2 * j], solution[1 + 2 * j]) / radians + 360) % 360,
+        ...intervals?.[j],
+      })),
+      offset: solution[0],
+      rms: solver.residualNorm / Math.sqrt(sum(w)),
+      unseparable,
+      dropped,
+    };
+  } finally {
+    release(held);
+  }
 }
 
 // Date.UTC reads years 0 to 99 as 1900 to 1999; setUTCFullYear doesn't.
@@ -329,7 +459,7 @@ function colouredIntervals(
   samples: readonly HarmonicSample[],
   residuals: Float64Array,
   w: Float64Array,
-  solver: LeastSquares,
+  solver: Solver,
   solution: readonly number[],
   fitted: readonly { model: Constituent }[],
   spanHours: number,
@@ -418,6 +548,243 @@ function bandLevel(
   return power / used / ((windowSquares * total) / hours.length);
 }
 
+/** What the confidence intervals read from a solve. */
+interface Solver {
+  residualNorm: number;
+  unscaledCovariance(): (p: number, q: number) => number;
+}
+
+/** `rowCacheBytes`'s default. */
+const ROW_CACHE_BYTES = 256 * 2 ** 20;
+/**
+ * Not exported from the package; tests change them to reach each path.
+ * `normalLeastWork` is the work, rows times columns squared, from which a fit
+ * tries the normal equations before the QR. `allocate` makes a row cache.
+ */
+export const fitLimits = {
+  normalLeastWork: 2 ** 24,
+  allocate: (length: number) => new Float64Array(length),
+};
+
+// Free a row buffer now rather than when the collector next runs, so the fits a selection
+// makes one after another don't hold theirs at once. A runtime without `transfer` waits.
+function release(rows: Float64Array) {
+  (rows.buffer as ArrayBuffer & { transfer?: (length: number) => ArrayBuffer }).transfer?.(0);
+}
+
+// Where the runtime won't give that much memory, as a browser may not, the fit keeps no rows.
+function rowBuffer(length: number): Float64Array {
+  try {
+    return fitLimits.allocate(length);
+  } catch (error) {
+    if (error instanceof RangeError) return new Float64Array(0);
+    throw error;
+  }
+}
+
+// Rows the normal equations take at a time: enough to amortize the loops, few enough to stay in cache.
+const NORMAL_BLOCK = 32;
+// The most a column's variance may be inflated by the others, (XᵀWX)ᵢᵢ · ((XᵀWX)⁻¹)ᵢᵢ, for
+// the normal equations to answer. Their constants then differ from the QR's by about 1e-15
+// of the values' scale times the inflation, 1e-11 at most. Past it the columns are near enough to dependent that the
+// QR is asked instead: it decides which columns to drop, and the normal equations, which
+// square the condition number, would lose digits it keeps.
+const NORMAL_INFLATION = 1e4;
+// Squares of values past these could overflow or underflow, which the QR avoids.
+const NORMAL_LARGEST = 1e100;
+const NORMAL_SMALLEST = 1e-100;
+// A residual norm under this share of the largest value's, over as many samples, leaves the
+// normal equations' rounding as large as what the fit left, so the QR answers instead.
+const NORMAL_EXACT = 1e-10;
+
+/**
+ * Least squares by the normal equations XᵀWX β = XᵀWy and their Cholesky
+ * factor. A tidal record's columns are close to orthogonal, so squaring the
+ * condition number costs few digits, and the factor's pivots say where it
+ * would cost more: `solve` returns nothing there, and the caller takes the QR.
+ */
+class NormalEquations implements Solver {
+  // XᵀWX, row-major; its upper triangle holds the sums and then the Cholesky factor U, XᵀWX = UᵀU.
+  private readonly g: Float64Array;
+  // XᵀWy, then U⁻ᵀXᵀWy.
+  private readonly b: Float64Array;
+  // The block of rows not yet added, column-major, and its values.
+  private readonly block: Float64Array;
+  private readonly values: Float64Array;
+  private rows = 0;
+  private count = 0;
+  private largest = 0;
+  private inverse: Float64Array[] = [];
+  /** Measured from the residuals after the solve, which the subtraction yᵀy − zᵀz would lose digits of. */
+  residualNorm = Number.NaN;
+
+  constructor(private readonly width: number) {
+    this.g = new Float64Array(width * width);
+    this.b = new Float64Array(width);
+    this.block = new Float64Array(width * NORMAL_BLOCK);
+    this.values = new Float64Array(NORMAL_BLOCK);
+  }
+
+  /** Add the row that starts at `offset` in `row`, scaled by `scale`, and its value, already scaled. */
+  add(row: Float64Array, offset: number, scale: number, value: number) {
+    const { block, width, rows } = this;
+    for (let j = 0; j < width; j++) block[j * NORMAL_BLOCK + rows] = row[offset + j] * scale;
+    this.values[rows] = value;
+    this.largest = Math.max(this.largest, Math.abs(value));
+    this.count++;
+    if (++this.rows === NORMAL_BLOCK) this.flush();
+  }
+
+  private flush() {
+    const { block, values, g, b, width, rows } = this;
+    const B = NORMAL_BLOCK;
+    for (let i = 0; i < width; i++) {
+      let sum = 0;
+      for (let k = 0; k < rows; k++) sum += block[i * B + k] * values[k];
+      b[i] += sum;
+    }
+    // XᵀX of the block, two rows by four columns at a time, so each load serves two or
+    // four products. The pairs' second rows also fill entries just below the diagonal,
+    // which nothing reads.
+    let i = 0;
+    for (; i + 1 < width; i += 2) {
+      const a0 = i * B;
+      const a1 = a0 + B;
+      let j = i;
+      for (; j + 3 < width; j += 4) {
+        const c = j * B;
+        let s00 = 0,
+          s01 = 0,
+          s02 = 0,
+          s03 = 0,
+          s10 = 0,
+          s11 = 0,
+          s12 = 0,
+          s13 = 0;
+        for (let k = 0; k < rows; k++) {
+          const x0 = block[a0 + k];
+          const x1 = block[a1 + k];
+          const y0 = block[c + k];
+          const y1 = block[c + B + k];
+          const y2 = block[c + 2 * B + k];
+          const y3 = block[c + 3 * B + k];
+          s00 += x0 * y0;
+          s01 += x0 * y1;
+          s02 += x0 * y2;
+          s03 += x0 * y3;
+          s10 += x1 * y0;
+          s11 += x1 * y1;
+          s12 += x1 * y2;
+          s13 += x1 * y3;
+        }
+        const o = i * width + j;
+        const q = o + width;
+        g[o] += s00;
+        g[o + 1] += s01;
+        g[o + 2] += s02;
+        g[o + 3] += s03;
+        g[q] += s10;
+        g[q + 1] += s11;
+        g[q + 2] += s12;
+        g[q + 3] += s13;
+      }
+      for (; j < width; j++) {
+        const c = j * B;
+        let s0 = 0;
+        let s1 = 0;
+        for (let k = 0; k < rows; k++) {
+          s0 += block[a0 + k] * block[c + k];
+          s1 += block[a1 + k] * block[c + k];
+        }
+        g[i * width + j] += s0;
+        g[(i + 1) * width + j] += s1;
+      }
+    }
+    for (; i < width; i++)
+      for (let j = i; j < width; j++) {
+        let sum = 0;
+        for (let k = 0; k < rows; k++) sum += block[i * B + k] * block[j * B + k];
+        g[i * width + j] += sum;
+      }
+    this.rows = 0;
+  }
+
+  /** The solution, or nothing where the QR is needed to answer as it would. */
+  solve(): number[] | undefined {
+    if (this.rows) this.flush();
+    const { g, b, width } = this;
+    if (!(this.largest <= NORMAL_LARGEST && this.largest >= NORMAL_SMALLEST)) return undefined;
+    const diagonal = Float64Array.from({ length: width }, (_, i) => g[i * width + i]);
+    // Right-looking Cholesky on the upper triangle, row by row.
+    for (let i = 0; i < width; i++) {
+      const ii = i * width + i;
+      const pivot = g[ii];
+      if (!(pivot > 0)) return undefined;
+      const d = Math.sqrt(pivot);
+      g[ii] = d;
+      for (let j = i + 1; j < width; j++) g[i * width + j] /= d;
+      for (let j = i + 1; j < width; j++) {
+        const x = g[i * width + j];
+        const row = j * width;
+        for (let l = j; l < width; l++) g[row + l] -= x * g[i * width + l];
+      }
+    }
+    // Each column's variance inflation, (XᵀWX)ᵢᵢ · ((XᵀWX)⁻¹)ᵢᵢ: how far the other columns
+    // explain it. It bounds how many digits the normal equations lose against the QR.
+    const inverse = this.inverseOf();
+    for (let i = 0; i < width; i++) {
+      let sum = 0;
+      for (let k = i; k < width; k++) sum += inverse[k][i] * inverse[k][i];
+      if (!(diagonal[i] * sum <= NORMAL_INFLATION)) return undefined;
+    }
+    this.inverse = inverse;
+    // Forward: z = U⁻ᵀb.
+    for (let i = 0; i < width; i++) {
+      let z = b[i];
+      for (let k = 0; k < i; k++) z -= g[k * width + i] * b[k];
+      b[i] = z / g[i * width + i];
+    }
+    // Back: Uβ = z.
+    const x = new Array<number>(width);
+    for (let i = width - 1; i >= 0; i--) {
+      let sum = b[i];
+      for (let j = i + 1; j < width; j++) sum -= g[i * width + j] * x[j];
+      x[i] = sum / g[i * width + i];
+    }
+    return x;
+  }
+
+  /** Whether the measured residual is so small beside the values that rounding is most of it. */
+  nearlyExact(): boolean {
+    return this.residualNorm <= NORMAL_EXACT * this.largest * Math.sqrt(this.count);
+  }
+
+  // inverse[j][i] holds (U⁻¹)ᵢⱼ, upper triangular like U.
+  private inverseOf(): Float64Array[] {
+    const { g, width } = this;
+    const inverse = Array.from({ length: width }, () => new Float64Array(width));
+    for (let j = 0; j < width; j++) {
+      inverse[j][j] = 1 / g[j * width + j];
+      for (let i = j - 1; i >= 0; i--) {
+        let sum = 0;
+        for (let k = i + 1; k <= j; k++) sum += g[i * width + k] * inverse[j][k];
+        inverse[j][i] = -sum / g[i * width + i];
+      }
+    }
+    return inverse;
+  }
+
+  /** Entries of (UᵀU)⁻¹ = (XᵀWX)⁻¹, from U⁻¹. Call after `solve`. */
+  unscaledCovariance() {
+    const { inverse, width } = this;
+    return (p: number, q: number) => {
+      let sum = 0;
+      for (let k = Math.max(p, q); k < width; k++) sum += inverse[k][p] * inverse[k][q];
+      return sum;
+    };
+  }
+}
+
 /**
  * Least squares by Householder QR of `[R; next batch]`, reduced every batch so a
  * multi-year record needs O(width²) memory. RMS comes from the leftover Qᵀb
@@ -425,7 +792,7 @@ function bandLevel(
  * kotlin/src/main/kotlin/io/openwaters/slackwater/Fit.kt; the rank and
  * covariance helpers are TypeScript only.
  */
-class LeastSquares {
+class LeastSquares implements Solver {
   private readonly capacity: number;
   // Column-major, so the reflections walk contiguous memory.
   private readonly a: Float64Array[];

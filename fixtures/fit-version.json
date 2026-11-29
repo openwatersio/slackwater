@@ -1,0 +1,2304 @@
+{
+  "source": "fit-version-cases.mjs, fitted by the engine; packages/engine/test/fit-version.test.ts compares within the tolerances",
+  "fitVersion": 1,
+  "tolerances": {
+    "amplitude": 1e-9,
+    "phase": 0.000001,
+    "snr": 0.000001
+  },
+  "cases": [
+    {
+      "name": "a month, by the QR",
+      "result": {
+        "offset": 1.4989266867346682,
+        "rms": 0.01427242478756452,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.2003944297444915,
+            "phase": 110.01137707517285
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.4028067192246962,
+            "phase": 140.24661558274192
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.2506206386013062,
+            "phase": 89.8934027173865
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.11078350342750151,
+            "phase": 136.9083697987943
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.34979834297894513,
+            "phase": 200.10504131692917
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23973044839041502,
+            "phase": 185.25390847706677
+          }
+        ]
+      }
+    },
+    {
+      "name": "450 days, by the normal equations",
+      "result": {
+        "offset": 1.5000236919653631,
+        "rms": 0.05790976686118641,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.1995261828774357,
+            "phase": 110.0470442396329
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.4006144645288768,
+            "phase": 140.21745453210644
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.2493747856922609,
+            "phase": 89.83647569364666
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10908603501463189,
+            "phase": 134.66675617967775
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.35071959125353197,
+            "phase": 200.2249234641983
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.2385753738037065,
+            "phase": 184.62003887507174
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.11053014575255016,
+            "phase": 197.8686031960026
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05185277734844949,
+            "phase": 171.51815225737732
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030190758990353547,
+            "phase": 21.36376246237228
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.018688237933967924,
+            "phase": 57.4244021970959
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.010514442063430857,
+            "phase": 299.04465391105015
+          },
+          {
+            "name": "2N2",
+            "amplitude": 0.0009172529227169312,
+            "phase": 95.5225939945193
+          },
+          {
+            "name": "mu2",
+            "amplitude": 0.0008635579395504269,
+            "phase": 206.6182292548651
+          },
+          {
+            "name": "nu2",
+            "amplitude": 0.0007737320994243323,
+            "phase": 3.2700967656791136
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.0006736786943595954,
+            "phase": 226.0793625322886
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.00047802415710693474,
+            "phase": 359.5334400556279
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.0018468705170739906,
+            "phase": 93.249614665938
+          },
+          {
+            "name": "OO1",
+            "amplitude": 0.0009340404278758409,
+            "phase": 246.1541538598994
+          },
+          {
+            "name": "M3",
+            "amplitude": 0.0009761237091788718,
+            "phase": 262.9614516719821
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.0006727163085974365,
+            "phase": 208.52074424378972
+          }
+        ]
+      }
+    },
+    {
+      "name": "450 days with robust weights and intervals, by the normal equations",
+      "result": {
+        "offset": 1.5000509557647925,
+        "rms": 0.055744517317226155,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.199979192314797,
+            "phase": 110.05064941946648,
+            "amplitudeInterval": 0.0015438511818410827,
+            "phaseInterval": 0.07377101949285565,
+            "snr": 2320858.722072549
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.40052852454158194,
+            "phase": 140.24672221682317,
+            "amplitudeInterval": 0.0016380791885820102,
+            "phaseInterval": 0.23415060799735055,
+            "snr": 229672.63804863475
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.24942387789712067,
+            "phase": 89.8234797423795,
+            "amplitudeInterval": 0.0015492387480636578,
+            "phaseInterval": 0.3559483527038753,
+            "snr": 99575.27069353728
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10907767557074144,
+            "phase": 134.63861183624465,
+            "amplitudeInterval": 0.002161591416793686,
+            "phaseInterval": 1.1361589046524205,
+            "snr": 9782.203146730191
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.35064014405257565,
+            "phase": 200.2439192036394,
+            "amplitudeInterval": 0.001691193962388516,
+            "phaseInterval": 0.27651268452875977,
+            "snr": 165138.59138939696
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.24139360772148974,
+            "phase": 184.57145345864748,
+            "amplitudeInterval": 0.0018335905286782322,
+            "phaseInterval": 0.4353471359729652,
+            "snr": 66582.325528611
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.1106638093862212,
+            "phase": 197.8185066483766,
+            "amplitudeInterval": 0.0014941692360066815,
+            "phaseInterval": 0.7731905228298165,
+            "snr": 21072.875136586987
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05276295012423214,
+            "phase": 171.63817492847988,
+            "amplitudeInterval": 0.0018333801137021463,
+            "phaseInterval": 1.9918196520438878,
+            "snr": 3181.7441214562864
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030272412248091712,
+            "phase": 21.605619630164654,
+            "amplitudeInterval": 0.0014750383665856177,
+            "phaseInterval": 2.788106143421545,
+            "snr": 1618.0784252084454
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.0185216721223144,
+            "phase": 57.322048440031324,
+            "amplitudeInterval": 0.001528877590524435,
+            "phaseInterval": 4.730842369944165,
+            "snr": 563.8026286714403
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.01063891558746877,
+            "phase": 299.26886189010554,
+            "amplitudeInterval": 0.0012837363774472132,
+            "phaseInterval": 6.91168212469462,
+            "snr": 263.84883003450824
+          },
+          {
+            "name": "2N2",
+            "amplitude": 0.0009874411304102843,
+            "phase": 100.85932526682171,
+            "amplitudeInterval": 0.0015493001591110709,
+            "phaseInterval": 89.89286653318484,
+            "snr": 1.5604987965459929
+          },
+          {
+            "name": "mu2",
+            "amplitude": 0.0010294357296317127,
+            "phase": 206.82101549038444,
+            "amplitudeInterval": 0.00154908936979009,
+            "phaseInterval": 86.2278715961129,
+            "snr": 1.6965148699388635
+          },
+          {
+            "name": "nu2",
+            "amplitude": 0.000870636375029476,
+            "phase": 2.9146651961875136,
+            "amplitudeInterval": 0.0015491937592003648,
+            "phaseInterval": 101.97779175544632,
+            "snr": 1.2133169954984389
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.0006775488376992492,
+            "phase": 227.90112584331462,
+            "amplitudeInterval": 0.0017947079945727046,
+            "phaseInterval": 151.61635734720033,
+            "snr": 0.5475272734481177
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.0005992269407394357,
+            "phase": 3.618049778693319,
+            "amplitudeInterval": 0.0016283885384483843,
+            "phaseInterval": 155.6438381326994,
+            "snr": 0.5202100405091773
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.0022301577608154124,
+            "phase": 93.50978618626459,
+            "amplitudeInterval": 0.0017880263611322444,
+            "phaseInterval": 45.92314025121818,
+            "snr": 5.976342518900805
+          },
+          {
+            "name": "OO1",
+            "amplitude": 0.0011632597041651943,
+            "phase": 253.08819001228545,
+            "amplitudeInterval": 0.0030244735438480154,
+            "phaseInterval": 149.0422751424104,
+            "snr": 0.5682846576202226
+          },
+          {
+            "name": "M3",
+            "amplitude": 0.0011582849649221247,
+            "phase": 262.85321004304376,
+            "amplitudeInterval": 0.0014427670684763025,
+            "phaseInterval": 71.35203072892357,
+            "snr": 2.4759994223581145
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.0007523359528252045,
+            "phase": 217.87635844379759,
+            "amplitudeInterval": 0.0014738736346265897,
+            "phaseInterval": 112.2663611206085,
+            "snr": 1.000956664704684
+          }
+        ]
+      }
+    },
+    {
+      "name": "450 days weighted, some samples zero",
+      "result": {
+        "offset": 1.5001935018959596,
+        "rms": 0.05493747821778285,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.199884043569593,
+            "phase": 110.06444499378364,
+            "amplitudeInterval": 0.0015301164499010472,
+            "phaseInterval": 0.07314242729215258,
+            "snr": 2362336.337628919
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.3999413256326001,
+            "phase": 140.2830375204063,
+            "amplitudeInterval": 0.0016245282828371544,
+            "phaseInterval": 0.23250856312753054,
+            "snr": 232836.01233450373
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.249035408754238,
+            "phase": 89.79902098190206,
+            "amplitudeInterval": 0.0015357261584672346,
+            "phaseInterval": 0.3534239338353555,
+            "snr": 101019.86439790814
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10868017465283565,
+            "phase": 134.47801228889,
+            "amplitudeInterval": 0.0021380511440737995,
+            "phaseInterval": 1.1278390678056671,
+            "snr": 9926.05365990138
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.3502198659356561,
+            "phase": 200.17697436346887,
+            "amplitudeInterval": 0.0017052993308285145,
+            "phaseInterval": 0.2791482313202274,
+            "snr": 162028.88907054043
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23856156953609395,
+            "phase": 184.41431277934237,
+            "amplitudeInterval": 0.0018257801785577506,
+            "phaseInterval": 0.43873611698400944,
+            "snr": 65586.75344326367
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.11039620688407316,
+            "phase": 197.98328765692045,
+            "amplitudeInterval": 0.0015256949381285028,
+            "phaseInterval": 0.7911176048439148,
+            "snr": 20113.378915997764
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05231249177878198,
+            "phase": 171.42456180438012,
+            "amplitudeInterval": 0.0018252267899893438,
+            "phaseInterval": 2.000613476167763,
+            "snr": 3155.653335926467
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030844864897446048,
+            "phase": 21.148779243849788,
+            "amplitudeInterval": 0.0014278283243655972,
+            "phaseInterval": 2.647887193789599,
+            "snr": 1792.7754708851899
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.018686802964760583,
+            "phase": 58.56905252149363,
+            "amplitudeInterval": 0.0014799629767339021,
+            "phaseInterval": 4.539851249470267,
+            "snr": 612.4638405384619
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.01095684438145298,
+            "phase": 297.9961719858967,
+            "amplitudeInterval": 0.001266781699034095,
+            "phaseInterval": 6.620885276739218,
+            "snr": 287.3952384620708
+          },
+          {
+            "name": "2N2",
+            "amplitude": 0.001190964227070693,
+            "phase": 96.81929059434083,
+            "amplitudeInterval": 0.001535155108868309,
+            "phaseInterval": 73.90949684106972,
+            "snr": 2.3120916849078044
+          },
+          {
+            "name": "mu2",
+            "amplitude": 0.0007421904879129416,
+            "phase": 205.82007415072619,
+            "amplitudeInterval": 0.0015351191494498847,
+            "phaseInterval": 118.58799041827037,
+            "snr": 0.8979635998705282
+          },
+          {
+            "name": "nu2",
+            "amplitude": 0.0012145701463657785,
+            "phase": 350.5214616955992,
+            "amplitudeInterval": 0.0015501397525093388,
+            "phaseInterval": 73.16017570888485,
+            "snr": 2.358390081321892
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.0010564958776390326,
+            "phase": 203.30702328773248,
+            "amplitudeInterval": 0.0017702698733142908,
+            "phaseInterval": 95.91519158547634,
+            "snr": 1.3682605304267517
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.0011958937269547594,
+            "phase": 7.473363771809147,
+            "amplitudeInterval": 0.001615055051182963,
+            "phaseInterval": 77.30953169329452,
+            "snr": 2.1063117843331147
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.001969503673556912,
+            "phase": 87.6011491662644,
+            "amplitudeInterval": 0.00162458109132711,
+            "phaseInterval": 47.32516755946529,
+            "snr": 5.646026924498488
+          },
+          {
+            "name": "OO1",
+            "amplitude": 0.0015489168173699595,
+            "phase": 207.81883181197136,
+            "amplitudeInterval": 0.0024354546906499336,
+            "phaseInterval": 89.9917694198461,
+            "snr": 1.5538468951187274
+          },
+          {
+            "name": "M3",
+            "amplitude": 0.0006533571636014064,
+            "phase": 262.1137983036756,
+            "amplitudeInterval": 0.001418577306879583,
+            "phaseInterval": 124.32600792494326,
+            "snr": 0.8149058600712686
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.000505662456911458,
+            "phase": 214.70227653758192,
+            "amplitudeInterval": 0.0014263232970639964,
+            "phaseInterval": 161.62661489692286,
+            "snr": 0.4828337414612167
+          }
+        ]
+      }
+    },
+    {
+      "name": "450 days of exact data, by the QR",
+      "result": {
+        "offset": 1.5000000000000067,
+        "rms": 1.0590518402723366e-14,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.2000000000000026,
+            "phase": 110.00000000000006
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.3999999999999994,
+            "phase": 139.99999999999955
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.25000000000000205,
+            "phase": 90
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10999999999999997,
+            "phase": 134.99999999999977
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.3499999999999992,
+            "phase": 199.9999999999997
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23999999999999683,
+            "phase": 185.00000000000009
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.10999999999999967,
+            "phase": 197.9999999999999
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.0499999999999995,
+            "phase": 169.99999999999977
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.0299999999999998,
+            "phase": 20.000000000000057
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.01999999999999994,
+            "phase": 60.00000000000017
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.009999999999999967,
+            "phase": 300.0000000000004
+          },
+          {
+            "name": "2N2",
+            "amplitude": 3.659749325300369e-17,
+            "phase": 172.06690604894584
+          },
+          {
+            "name": "mu2",
+            "amplitude": 6.178502481129126e-17,
+            "phase": 153.87744363838908
+          },
+          {
+            "name": "nu2",
+            "amplitude": 7.043196125249994e-16,
+            "phase": 128.61110275569865
+          },
+          {
+            "name": "L2",
+            "amplitude": 2.089420169519659e-16,
+            "phase": 69.39339645013206
+          },
+          {
+            "name": "T2",
+            "amplitude": 6.954038920615669e-16,
+            "phase": 109.80883628234744
+          },
+          {
+            "name": "J1",
+            "amplitude": 2.6317621820887576e-17,
+            "phase": 82.10656938445317
+          },
+          {
+            "name": "OO1",
+            "amplitude": 4.436464821221432e-17,
+            "phase": 202.1781500544467
+          },
+          {
+            "name": "M3",
+            "amplitude": 2.254776500035247e-17,
+            "phase": 257.2287763795332
+          },
+          {
+            "name": "MN4",
+            "amplitude": 2.1048813222061463e-17,
+            "phase": 145.49270942858038
+          }
+        ]
+      }
+    },
+    {
+      "name": "40 days of lines the record can't separate, by the QR",
+      "result": {
+        "offset": -12.941724759244817,
+        "rms": 0.021931945366813484,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.199973641536928,
+            "phase": 110.00931640404349,
+            "amplitudeInterval": 0.00031510709079338823,
+            "phaseInterval": 0.015039920460648198,
+            "snr": 55710775.43886925
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.26444276425871144,
+            "phase": 152.87477585521265,
+            "amplitudeInterval": 0.15398139483085332,
+            "phaseInterval": 33.06942947567396,
+            "snr": 11.330237684582409
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.16631331816487976,
+            "phase": 153.75248834209992,
+            "amplitudeInterval": 0.07032980222384569,
+            "phaseInterval": 24.56719353262578,
+            "snr": 21.48262795484488
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.2499762836962041,
+            "phase": 90.0051185487925,
+            "amplitudeInterval": 0.0002966759828431763,
+            "phaseInterval": 0.06813505735927211,
+            "snr": 2727375.7685851655
+          },
+          {
+            "name": "K1",
+            "amplitude": 14.267537911714523,
+            "phase": 83.84288640730642,
+            "amplitudeInterval": 14.311036304599257,
+            "phaseInterval": 58.05197473906358,
+            "snr": 3.818282405503785
+          },
+          {
+            "name": "P1",
+            "amplitude": 6.945323815815874,
+            "phase": 20.65717394025154,
+            "amplitudeInterval": 6.417438804179745,
+            "phaseInterval": 53.44612370879595,
+            "snr": 4.499597517983437
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23992062318153334,
+            "phase": 184.98682494113493,
+            "amplitudeInterval": 0.00031210447733514077,
+            "phaseInterval": 0.07471833827516651,
+            "snr": 2270112.1152526066
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.050173954980171916,
+            "phase": 169.88561176923452,
+            "amplitudeInterval": 0.0002959124306959492,
+            "phaseInterval": 0.33840305269092086,
+            "snr": 110444.06821118521
+          },
+          {
+            "name": "S1",
+            "amplitude": 13.43427050666494,
+            "phase": 50.466933823120485,
+            "amplitudeInterval": 12.735281437790393,
+            "phaseInterval": 54.79899639775723,
+            "snr": 4.274873093587258
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.051565080537549275,
+            "phase": 100.6135144399455,
+            "amplitudeInterval": 0.05217028359526286,
+            "phaseInterval": 58.45396259903035,
+            "snr": 3.752987763696135
+          },
+          {
+            "name": "R2",
+            "amplitude": 0.1561480856981553,
+            "phase": 314.7929339218497,
+            "amplitudeInterval": 0.1537768616873682,
+            "phaseInterval": 56.88092888252278,
+            "snr": 3.9609876148464784
+          },
+          {
+            "name": "pi1",
+            "amplitude": 1.5017189842787984,
+            "phase": 183.93068922052808,
+            "amplitudeInterval": 1.316962952402657,
+            "phaseInterval": 50.74043641915819,
+            "snr": 4.995079087494208
+          },
+          {
+            "name": "psi1",
+            "amplitude": 6.115717174139092,
+            "phase": 276.4034327201628,
+            "amplitudeInterval": 6.410550345484848,
+            "phaseInterval": 60.48849973275969,
+            "snr": 3.4963612475182098
+          },
+          {
+            "name": "phi1",
+            "amplitude": 1.3130994101301752,
+            "phase": 323.21761027561257,
+            "amplitudeInterval": 1.4626292872697253,
+            "phaseInterval": 64.20173645960178,
+            "snr": 3.0962699970498226
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.03176700055808892,
+            "phase": 21.24064549076695,
+            "amplitudeInterval": 0.007089536276020321,
+            "phaseInterval": 12.790954155524437,
+            "snr": 77.13099003251482
+          },
+          {
+            "name": "Sa",
+            "amplitude": 19.485144929895693,
+            "phase": 301.0225705967878,
+            "amplitudeInterval": 6.638608185685759,
+            "phaseInterval": 0.43235451852584145,
+            "snr": 33.095225861994216
+          },
+          {
+            "name": "Ssa",
+            "amplitude": 5.048862526381881,
+            "phase": 62.04689488815751,
+            "amplitudeInterval": 1.7177289932744426,
+            "phaseInterval": 0.8643837565913437,
+            "snr": 33.18867709606901
+          },
+          {
+            "name": "Mm",
+            "amplitude": 0.005458436796905511,
+            "phase": 345.836259608223,
+            "amplitudeInterval": 0.0017071896618828092,
+            "phaseInterval": 5.443697110916472,
+            "snr": 39.27219453413911
+          },
+          {
+            "name": "MSf",
+            "amplitude": 0.003227480848418827,
+            "phase": 220.35357740083606,
+            "amplitudeInterval": 0.0009033993164953645,
+            "phaseInterval": 9.548247698122672,
+            "snr": 49.03204141736424
+          },
+          {
+            "name": "Mf",
+            "amplitude": 0.003712573469986871,
+            "phase": 289.9435587588795,
+            "amplitudeInterval": 0.0009716359040768143,
+            "phaseInterval": 9.854122202269606,
+            "snr": 56.08608777927115
+          }
+        ]
+      }
+    },
+    {
+      "name": "a copy of M2, dropped",
+      "result": {
+        "offset": 1.5000236919653631,
+        "rms": 0.05790976686118641,
+        "dropped": [
+          "M2_AGAIN"
+        ],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.1995261828774357,
+            "phase": 110.0470442396329
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.4006144645288768,
+            "phase": 140.21745453210644
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.2493747856922609,
+            "phase": 89.83647569364666
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10908603501463189,
+            "phase": 134.66675617967775
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.35071959125353197,
+            "phase": 200.2249234641983
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.2385753738037065,
+            "phase": 184.62003887507174
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.11053014575255016,
+            "phase": 197.8686031960026
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05185277734844949,
+            "phase": 171.51815225737732
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030190758990353547,
+            "phase": 21.36376246237228
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.018688237933967924,
+            "phase": 57.4244021970959
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.010514442063430857,
+            "phase": 299.04465391105015
+          },
+          {
+            "name": "2N2",
+            "amplitude": 0.0009172529227169312,
+            "phase": 95.5225939945193
+          },
+          {
+            "name": "mu2",
+            "amplitude": 0.0008635579395504269,
+            "phase": 206.6182292548651
+          },
+          {
+            "name": "nu2",
+            "amplitude": 0.0007737320994243323,
+            "phase": 3.2700967656791136
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.0006736786943595954,
+            "phase": 226.0793625322886
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.00047802415710693474,
+            "phase": 359.5334400556279
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.0018468705170739906,
+            "phase": 93.249614665938
+          },
+          {
+            "name": "OO1",
+            "amplitude": 0.0009340404278758409,
+            "phase": 246.1541538598994
+          },
+          {
+            "name": "M3",
+            "amplitude": 0.0009761237091788718,
+            "phase": 262.9614516719821
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.0006727163085974365,
+            "phase": 208.52074424378972
+          }
+        ]
+      }
+    },
+    {
+      "name": "a selection from Foreman's candidates over 450 days",
+      "result": {
+        "offset": 1.5000231110923223,
+        "rms": 0.055603546148961104,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "Mm",
+            "amplitude": 0.0013827265631389102,
+            "phase": 202.84192528809203,
+            "amplitudeInterval": 0.0014764900648983857,
+            "phaseInterval": 60.74129126827428,
+            "snr": 3.3691759874289615
+          },
+          {
+            "name": "ALP1",
+            "amplitude": 0.0012807972841331527,
+            "phase": 85.75993119509195,
+            "amplitudeInterval": 0.001481709403321408,
+            "phaseInterval": 66.25545454783247,
+            "snr": 2.8704293674158268
+          },
+          {
+            "name": "sigma1",
+            "amplitude": 0.0013754526982218268,
+            "phase": 197.24401457916983,
+            "amplitudeInterval": 0.0018120701820374375,
+            "phaseInterval": 75.43618933569172,
+            "snr": 2.2133670167860653
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05224596944193653,
+            "phase": 171.77926726547435,
+            "amplitudeInterval": 0.0018169689450436624,
+            "phaseInterval": 1.9935873304016498,
+            "snr": 3176.3087992516016
+          },
+          {
+            "name": "rho1",
+            "amplitude": 0.0016499373183145095,
+            "phase": 313.74338427410817,
+            "amplitudeInterval": 0.0018184282592586122,
+            "phaseInterval": 63.07992879042637,
+            "snr": 3.162675905314023
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23837198697256265,
+            "phase": 184.58675241625983,
+            "amplitudeInterval": 0.0018114517333067126,
+            "phaseInterval": 0.43551627243649926,
+            "snr": 66522.57359795952
+          },
+          {
+            "name": "NO1",
+            "amplitude": 0.0013256857524144901,
+            "phase": 82.81527149951171,
+            "amplitudeInterval": 0.0017463433488608944,
+            "phaseInterval": 75.44154392073445,
+            "snr": 2.213777919177489
+          },
+          {
+            "name": "pi1",
+            "amplitude": 0.0010192804875760308,
+            "phase": 261.8731373031793,
+            "amplitudeInterval": 0.0015059631246802235,
+            "phaseInterval": 84.63426455612202,
+            "snr": 1.7598306936370278
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.1106905126826359,
+            "phase": 197.74461864094286,
+            "amplitudeInterval": 0.0015145495624932683,
+            "phaseInterval": 0.7836665325114002,
+            "snr": 20519.461579402203
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.3507058995902944,
+            "phase": 200.2455044330753,
+            "amplitudeInterval": 0.0016938549901545387,
+            "phaseInterval": 0.27694402227705955,
+            "snr": 164681.88530065733
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.002033491916618083,
+            "phase": 94.220789296286,
+            "amplitudeInterval": 0.0016124990096976464,
+            "phaseInterval": 45.42084797783202,
+            "snr": 6.1093939468179395
+          },
+          {
+            "name": "eps2",
+            "amplitude": 0.0016962553530239087,
+            "phase": 91.38845612951343,
+            "amplitudeInterval": 0.0015296857722665233,
+            "phaseInterval": 51.65505161027334,
+            "snr": 4.723785302176486
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.24935668381401652,
+            "phase": 89.81765655759062,
+            "amplitudeInterval": 0.0015298550802349629,
+            "phaseInterval": 0.35152117553793705,
+            "snr": 102059.53468864046
+          },
+          {
+            "name": "M2",
+            "amplitude": 1.1996078677699866,
+            "phase": 110.04406209205945,
+            "amplitudeInterval": 0.0015423242783250586,
+            "phaseInterval": 0.07370997496876615,
+            "snr": 2324017.337200286
+          },
+          {
+            "name": "MKS2",
+            "amplitude": 0.0020307332718696135,
+            "phase": 140.41273004025618,
+            "amplitudeInterval": 0.0020567602768509887,
+            "phaseInterval": 58.034271328263685,
+            "snr": 3.7449891137337574
+          },
+          {
+            "name": "lambda2",
+            "amplitude": 0.002277546097150479,
+            "phase": 319.56595806244815,
+            "amplitudeInterval": 0.0015296647041926222,
+            "phaseInterval": 38.51207747919555,
+            "snr": 8.516359827578357
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.4005871125058307,
+            "phase": 140.23283645504034,
+            "amplitudeInterval": 0.0016022387813843914,
+            "phaseInterval": 0.2289337470508329,
+            "snr": 240132.86943452997
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10875844109953275,
+            "phase": 134.64802453573748,
+            "amplitudeInterval": 0.0021336978781147744,
+            "phaseInterval": 1.1249674133394592,
+            "snr": 9980.958273445196
+          },
+          {
+            "name": "MSN2",
+            "amplitude": 0.0014630705897344936,
+            "phase": 127.58139753560312,
+            "amplitudeInterval": 0.0014862917926076052,
+            "phaseInterval": 58.23078059014469,
+            "snr": 3.7224986091983747
+          },
+          {
+            "name": "eta2",
+            "amplitude": 0.0021798521174784032,
+            "phase": 118.10983294894453,
+            "amplitudeInterval": 0.0028187394977210066,
+            "phaseInterval": 74.19810600138807,
+            "snr": 2.2975042536025923
+          },
+          {
+            "name": "M3",
+            "amplitude": 0.0011369033250183782,
+            "phase": 262.11686731534525,
+            "amplitudeInterval": 0.0014482071611134114,
+            "phaseInterval": 72.95363150865823,
+            "snr": 2.3675427772765283
+          },
+          {
+            "name": "SO3",
+            "amplitude": 0.0014900265308392267,
+            "phase": 314.71580558564955,
+            "amplitudeInterval": 0.0018725106789984163,
+            "phaseInterval": 71.94605953268751,
+            "snr": 2.432492663453554
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030269000288299,
+            "phase": 21.58344092243766,
+            "amplitudeInterval": 0.0014664695186648914,
+            "phaseInterval": 2.7721369354773286,
+            "snr": 1636.674126795299
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.018523679580499976,
+            "phase": 57.32373225664719,
+            "amplitudeInterval": 0.0015207615726675477,
+            "phaseInterval": 4.705291418772507,
+            "snr": 569.9600326959436
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.010638584189174427,
+            "phase": 299.34584863268657,
+            "amplitudeInterval": 0.0012945360806676076,
+            "phaseInterval": 6.9702267230467,
+            "snr": 259.4486967163879
+          },
+          {
+            "name": "2MS6",
+            "amplitude": 0.0015712000229773971,
+            "phase": 103.45475262269997,
+            "amplitudeInterval": 0.001343533519499838,
+            "phaseInterval": 48.987671838994146,
+            "snr": 5.253855020023781
+          },
+          {
+            "name": "2SM6",
+            "amplitude": 0.0010410947597889412,
+            "phase": 54.48805435283009,
+            "amplitudeInterval": 0.001406609880742216,
+            "phaseInterval": 77.35679952912729,
+            "snr": 2.1044825846989172
+          },
+          {
+            "name": "MSK6",
+            "amplitude": 0.0017016657424626905,
+            "phase": 109.56828473591656,
+            "amplitudeInterval": 0.0018749892092025987,
+            "phaseInterval": 63.08880832702966,
+            "snr": 3.1641940465227227
+          }
+        ],
+        "selection": [
+          {
+            "name": "Sa",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.3578232064215305
+          },
+          {
+            "name": "Ssa",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.9889200687396738
+          },
+          {
+            "name": "MSm",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.16150744586246787
+          },
+          {
+            "name": "Mm",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.3691759874289615
+          },
+          {
+            "name": "MSf",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.027407082701126
+          },
+          {
+            "name": "Mf",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.970792432644621
+          },
+          {
+            "name": "ALP1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.8704293674158268
+          },
+          {
+            "name": "2Q1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.28551873726106664
+          },
+          {
+            "name": "sigma1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.2133670167860653
+          },
+          {
+            "name": "Q1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3176.3087992516016
+          },
+          {
+            "name": "rho1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.162675905314023
+          },
+          {
+            "name": "O1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 66522.57359795952
+          },
+          {
+            "name": "tau1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.1798622654465636
+          },
+          {
+            "name": "BET1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.009697280131404576
+          },
+          {
+            "name": "NO1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.213777919177489
+          },
+          {
+            "name": "chi1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.7418477687334426
+          },
+          {
+            "name": "pi1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 1.7598306936370278
+          },
+          {
+            "name": "P1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 20519.461579402203
+          },
+          {
+            "name": "S1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.981456132339304
+          },
+          {
+            "name": "K1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 164681.88530065733
+          },
+          {
+            "name": "psi1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.8512957727366794
+          },
+          {
+            "name": "phi1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.0317715595850154
+          },
+          {
+            "name": "theta1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.8598063357230339
+          },
+          {
+            "name": "J1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 6.1093939468179395
+          },
+          {
+            "name": "SO1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.4256214339599205
+          },
+          {
+            "name": "OO1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.6804418239845291
+          },
+          {
+            "name": "ups1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.8707045767058859
+          },
+          {
+            "name": "eps2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 4.723785302176486
+          },
+          {
+            "name": "2N2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.6356753095085197
+          },
+          {
+            "name": "mu2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.7064326922284925
+          },
+          {
+            "name": "N2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 102059.53468864046
+          },
+          {
+            "name": "nu2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.163174073937991
+          },
+          {
+            "name": "gamma2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.7752827642086647
+          },
+          {
+            "name": "H1",
+            "kept": false,
+            "reason": "unknown",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "M2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2324017.337200286
+          },
+          {
+            "name": "H2",
+            "kept": false,
+            "reason": "unknown",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "MKS2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.7449891137337574
+          },
+          {
+            "name": "lambda2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 8.516359827578357
+          },
+          {
+            "name": "L2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.3045510794081518
+          },
+          {
+            "name": "T2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.6442378751999279
+          },
+          {
+            "name": "S2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 240132.86943452997
+          },
+          {
+            "name": "R2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.759040801652866
+          },
+          {
+            "name": "K2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 9980.958273445196
+          },
+          {
+            "name": "MSN2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.7224986091983747
+          },
+          {
+            "name": "eta2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.2975042536025923
+          },
+          {
+            "name": "MO3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.22112074015255392
+          },
+          {
+            "name": "M3",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.3675427772765283
+          },
+          {
+            "name": "SO3",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.432492663453554
+          },
+          {
+            "name": "MK3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.29932423330155045
+          },
+          {
+            "name": "SK3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.06403848651497186
+          },
+          {
+            "name": "MN4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.0387508259902074
+          },
+          {
+            "name": "M4",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 1636.674126795299
+          },
+          {
+            "name": "SN4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.0115359834781692
+          },
+          {
+            "name": "MS4",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 569.9600326959436
+          },
+          {
+            "name": "MK4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.3916894084681009
+          },
+          {
+            "name": "S4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.21204092176671432
+          },
+          {
+            "name": "SK4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.19211432886995972
+          },
+          {
+            "name": "2MK5",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.10224997775583586
+          },
+          {
+            "name": "2SK5",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.21963645718885727
+          },
+          {
+            "name": "2MN6",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.5031998136679598
+          },
+          {
+            "name": "M6",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 259.4486967163879
+          },
+          {
+            "name": "2MS6",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 5.253855020023781
+          },
+          {
+            "name": "2MK6",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.0417158712501056
+          },
+          {
+            "name": "2SM6",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.1044825846989172
+          },
+          {
+            "name": "MSK6",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.1641940465227227
+          },
+          {
+            "name": "3MK7",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.4545220937009603
+          },
+          {
+            "name": "M8",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.22129924543296012
+          }
+        ]
+      }
+    },
+    {
+      "name": "a selection over 60 days of three-hourly values",
+      "result": {
+        "offset": 1.4978303894833562,
+        "rms": 0.07747595417302677,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "MSf",
+            "amplitude": 0.0055485566436218985,
+            "phase": 46.98905994504668,
+            "amplitudeInterval": 0.005091006993030561,
+            "phaseInterval": 52.9119031674958,
+            "snr": 4.56315061313071
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05171557271283517,
+            "phase": 169.15983590501867,
+            "amplitudeInterval": 0.016938902549300517,
+            "phaseInterval": 18.77366709892915,
+            "snr": 35.8083476114554
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.23972262586304516,
+            "phase": 183.42181168022742,
+            "amplitudeInterval": 0.017003948205258246,
+            "phaseInterval": 4.059540470688143,
+            "snr": 763.5379863824128
+          },
+          {
+            "name": "NO1",
+            "amplitude": 0.026385705700353295,
+            "phase": 3.5758028966843085,
+            "amplitudeInterval": 0.016398679576816597,
+            "phaseInterval": 35.61434157942441,
+            "snr": 9.945618834548752
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.385951741636261,
+            "phase": 216.32445732827765,
+            "amplitudeInterval": 0.01575162871174106,
+            "phaseInterval": 2.3425964746949948,
+            "snr": 2306.360652538785
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.019382382676494593,
+            "phase": 16.67322847431575,
+            "amplitudeInterval": 0.015097732248713575,
+            "phaseInterval": 44.5666482916504,
+            "snr": 6.3314478220602055
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.24977589686006402,
+            "phase": 89.32961009551008,
+            "amplitudeInterval": 0.010042581487844593,
+            "phaseInterval": 2.3035056359827375,
+            "snr": 2376.4160016338606
+          },
+          {
+            "name": "M2",
+            "amplitude": 1.1944999113990094,
+            "phase": 110.01507293387613,
+            "amplitudeInterval": 0.010049653077128776,
+            "phaseInterval": 0.48215621061975944,
+            "snr": 54272.80236728087
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.01696121404164141,
+            "phase": 264.3722334526417,
+            "amplitudeInterval": 0.011365445967934684,
+            "phaseInterval": 38.34745087814386,
+            "snr": 8.555650769587874
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.4054604803206912,
+            "phase": 150.78057377218022,
+            "amplitudeInterval": 0.010474495892925095,
+            "phaseInterval": 1.4797436054184876,
+            "snr": 5756.29366755849
+          },
+          {
+            "name": "eta2",
+            "amplitude": 0.015612619040985161,
+            "phase": 71.31973429845385,
+            "amplitudeInterval": 0.01800701554778834,
+            "phaseInterval": 66.14644090643866,
+            "snr": 2.8878869558154245
+          },
+          {
+            "name": "MO3",
+            "amplitude": 0.008526020096979166,
+            "phase": 312.49357221266706,
+            "amplitudeInterval": 0.010406682977834208,
+            "phaseInterval": 69.91416568992196,
+            "snr": 2.57857755045062
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.008578238145876847,
+            "phase": 254.8710475627804,
+            "amplitudeInterval": 0.008474428375648487,
+            "phaseInterval": 57.015561634309236,
+            "snr": 3.9362938653862343
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.03370189632833943,
+            "phase": 15.477337055025032,
+            "amplitudeInterval": 0.00845341635374852,
+            "phaseInterval": 14.530901635641474,
+            "snr": 61.059929702286944
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.01541790619921354,
+            "phase": 71.08932792077212,
+            "amplitudeInterval": 0.008766017003949536,
+            "phaseInterval": 32.80053027942008,
+            "snr": 11.883881798886495
+          }
+        ],
+        "selection": [
+          {
+            "name": "Sa",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "Ssa",
+            "snr": null
+          },
+          {
+            "name": "Ssa",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "Z0",
+            "snr": null
+          },
+          {
+            "name": "MSm",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "Mm",
+            "snr": null
+          },
+          {
+            "name": "Mm",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.7638389109461914
+          },
+          {
+            "name": "MSf",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 4.56315061313071
+          },
+          {
+            "name": "Mf",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "MSf",
+            "snr": null
+          },
+          {
+            "name": "ALP1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.017684214206436774
+          },
+          {
+            "name": "2Q1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.06877960959246725
+          },
+          {
+            "name": "sigma1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "2Q1",
+            "snr": null
+          },
+          {
+            "name": "Q1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 35.8083476114554
+          },
+          {
+            "name": "rho1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "Q1",
+            "snr": null
+          },
+          {
+            "name": "O1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 763.5379863824128
+          },
+          {
+            "name": "tau1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "O1",
+            "snr": null
+          },
+          {
+            "name": "BET1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "NO1",
+            "snr": null
+          },
+          {
+            "name": "NO1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 9.945618834548752
+          },
+          {
+            "name": "chi1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "NO1",
+            "snr": null
+          },
+          {
+            "name": "pi1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "P1",
+            "snr": null
+          },
+          {
+            "name": "P1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "K1",
+            "snr": null
+          },
+          {
+            "name": "S1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "K1",
+            "snr": null
+          },
+          {
+            "name": "K1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2306.360652538785
+          },
+          {
+            "name": "psi1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "K1",
+            "snr": null
+          },
+          {
+            "name": "phi1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "K1",
+            "snr": null
+          },
+          {
+            "name": "theta1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "J1",
+            "snr": null
+          },
+          {
+            "name": "J1",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 6.3314478220602055
+          },
+          {
+            "name": "SO1",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "OO1",
+            "snr": null
+          },
+          {
+            "name": "OO1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.008338706152242914
+          },
+          {
+            "name": "ups1",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.05984991362529429
+          },
+          {
+            "name": "eps2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.963443778787673
+          },
+          {
+            "name": "2N2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "mu2",
+            "snr": null
+          },
+          {
+            "name": "mu2",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.2847664941967789
+          },
+          {
+            "name": "N2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2376.4160016338606
+          },
+          {
+            "name": "nu2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "N2",
+            "snr": null
+          },
+          {
+            "name": "gamma2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "M2",
+            "snr": null
+          },
+          {
+            "name": "H1",
+            "kept": false,
+            "reason": "unknown",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "M2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 54272.80236728087
+          },
+          {
+            "name": "H2",
+            "kept": false,
+            "reason": "unknown",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "MKS2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "M2",
+            "snr": null
+          },
+          {
+            "name": "lambda2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "L2",
+            "snr": null
+          },
+          {
+            "name": "L2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 8.555650769587874
+          },
+          {
+            "name": "T2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "S2",
+            "snr": null
+          },
+          {
+            "name": "S2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 5756.29366755849
+          },
+          {
+            "name": "R2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "S2",
+            "snr": null
+          },
+          {
+            "name": "K2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "S2",
+            "snr": null
+          },
+          {
+            "name": "MSN2",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "eta2",
+            "snr": null
+          },
+          {
+            "name": "eta2",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.8878869558154245
+          },
+          {
+            "name": "MO3",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 2.57857755045062
+          },
+          {
+            "name": "M3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.3409759420129892
+          },
+          {
+            "name": "SO3",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "MK3",
+            "snr": null
+          },
+          {
+            "name": "MK3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.7230518263753468
+          },
+          {
+            "name": "SK3",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 1.9401200520596777
+          },
+          {
+            "name": "MN4",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 3.9362938653862343
+          },
+          {
+            "name": "M4",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 61.059929702286944
+          },
+          {
+            "name": "SN4",
+            "kept": false,
+            "reason": "snr",
+            "conflict": null,
+            "snr": 0.7195377665610144
+          },
+          {
+            "name": "MS4",
+            "kept": true,
+            "reason": null,
+            "conflict": null,
+            "snr": 11.883881798886495
+          },
+          {
+            "name": "MK4",
+            "kept": false,
+            "reason": "rayleigh",
+            "conflict": "MS4",
+            "snr": null
+          },
+          {
+            "name": "S4",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "SK4",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2MK5",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2SK5",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2MN6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "M6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2MS6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2MK6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "2SM6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "MSK6",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "3MK7",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          },
+          {
+            "name": "M8",
+            "kept": false,
+            "reason": "nyquist",
+            "conflict": null,
+            "snr": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "450 days with Foreman's corrections, yearly",
+      "result": {
+        "offset": 1.5000327310622377,
+        "rms": 0.058158940572694696,
+        "dropped": [],
+        "constituents": [
+          {
+            "name": "M2",
+            "amplitude": 1.1995016885348708,
+            "phase": 109.88205076440846
+          },
+          {
+            "name": "S2",
+            "amplitude": 0.40221445963425,
+            "phase": 140.16017052052263
+          },
+          {
+            "name": "N2",
+            "amplitude": 0.2501570308088778,
+            "phase": 89.76531925755455
+          },
+          {
+            "name": "K2",
+            "amplitude": 0.10930709873120899,
+            "phase": 134.00609126490951
+          },
+          {
+            "name": "K1",
+            "amplitude": 0.35094017650076487,
+            "phase": 199.97821941994815
+          },
+          {
+            "name": "O1",
+            "amplitude": 0.24306083034181816,
+            "phase": 185.11880342984617
+          },
+          {
+            "name": "P1",
+            "amplitude": 0.10746574889201731,
+            "phase": 198.14088450797337
+          },
+          {
+            "name": "Q1",
+            "amplitude": 0.05255799931538924,
+            "phase": 172.714785485246
+          },
+          {
+            "name": "M4",
+            "amplitude": 0.030193204818961778,
+            "phase": 21.02981964078515
+          },
+          {
+            "name": "MS4",
+            "amplitude": 0.018730525813931146,
+            "phase": 57.25651732719825
+          },
+          {
+            "name": "M6",
+            "amplitude": 0.010514814750068768,
+            "phase": 298.5916555273952
+          },
+          {
+            "name": "2N2",
+            "amplitude": 0.0009511102970953916,
+            "phase": 99.54463215422328
+          },
+          {
+            "name": "mu2",
+            "amplitude": 0.0008723231507548775,
+            "phase": 201.3384222334503
+          },
+          {
+            "name": "nu2",
+            "amplitude": 0.0008894118801855565,
+            "phase": 349.2043709392832
+          },
+          {
+            "name": "L2",
+            "amplitude": 0.0005615268176860025,
+            "phase": 224.1895268651304
+          },
+          {
+            "name": "T2",
+            "amplitude": 0.0003500161702313764,
+            "phase": 55.55719480245784
+          },
+          {
+            "name": "J1",
+            "amplitude": 0.0018822272164797337,
+            "phase": 79.7894609447726
+          },
+          {
+            "name": "OO1",
+            "amplitude": 0.0006018145316316646,
+            "phase": 243.7428887905894
+          },
+          {
+            "name": "MN4",
+            "amplitude": 0.0006697219993578815,
+            "phase": 207.42217498365272
+          }
+        ]
+      }
+    }
+  ]
+}
