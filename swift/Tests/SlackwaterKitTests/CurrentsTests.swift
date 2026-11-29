@@ -194,3 +194,39 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
         #expect(reduced.time != reference.time.addingTimeInterval(offsets.slackBeforeEbbOffset))
     }
 }
+
+// #517: one search over a window evaluates node corrections and brackets slack
+// roots from the window's own start, so the same slack landed seconds apart in
+// two searches where the current crosses zero slowly. NOAA KOD0901 bin 29
+// (Kodiak, majorPhaseGMT and majorMeanSpeed from CO-OPS harcon.json) is weak and
+// mixed; its 09:46 UTC slack on 2026-08-25 moved by about 6 s between a search
+// from 30 min before it and the per-day search.
+@Test func slackTimesDoNotDependOnSearchWindow() throws {
+    let major: [(String, Double, Double)] = [
+        ("M2", 0.114, 190.4), ("S2", 0.024, 234.2), ("N2", 0.028, 179.6), ("K1", 0.036, 359.5),
+        ("M4", 0.026, 261.5), ("O1", 0.033, 201.9), ("M6", 0.008, 213.7), ("MK3", 0.054, 142.1),
+        ("S4", 0.012, 82.5), ("MN4", 0.023, 250.7), ("S6", 0.005, 76.6), ("2N2", 0.01, 59.9),
+        ("OO1", 0.01, 113.4), ("M1", 0.018, 155.4), ("J1", 0.018, 253.4), ("Q1", 0.009, 145.0),
+        ("2Q1", 0.015, 13.6), ("2SM2", 0.013, 218.2), ("M3", 0.008, 276.4), ("L2", 0.007, 275.9),
+        ("2MK3", 0.024, 81.8), ("M8", 0.011, 221.5), ("MS4", 0.006, 64.3),
+    ]
+    let station = CurrentStation(
+        constituents: major.map { HarmonicConstituent(name: $0.0, amplitude: $0.1, phase: $0.2) },
+        offset: 0.103)
+    let day = parseISO("2026-08-25T00:00:00Z")
+    let byDay = station.eventsByDay(from: day, to: day.addingTimeInterval(86_399)).filter { $0.kind == .slack }
+    let slack = try #require(byDay.first { abs($0.time.timeIntervalSince(parseISO("2026-08-25T09:46:30Z"))) < 60 })
+
+    let windows: [(TimeInterval, TimeInterval)] = [(1800, 86_400), (3 * 3600, 3 * 3600), (12 * 3600, 600), (600, 600)]
+    for (before, after) in windows {
+        let found = station.slacks(from: slack.time.addingTimeInterval(-before), to: slack.time.addingTimeInterval(after))
+        let match = try #require(found.first { abs($0.time.timeIntervalSince(slack.time)) < 60 })
+        #expect(match.time == slack.time,
+                "window -\(before) s…+\(after) s put the slack \(match.time.timeIntervalSince(slack.time)) s away")
+        #expect(match.speed == slack.speed)
+    }
+
+    // Every slack of the day reads the same through `events` over the day alone.
+    let events = station.events(from: day, to: day.addingTimeInterval(86_400)).filter { $0.kind == .slack }
+    #expect(events.map(\.time) == byDay.map(\.time))
+}

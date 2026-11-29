@@ -220,9 +220,9 @@ public struct CurrentStation: Sendable {
         extrema(from: from, to: to).filter { $0.kind.isMaximum }
     }
 
-    /// Slack water — velocity value-zeros.
+    /// Slack water — velocity value-zeros, from the same per-day search as `events`.
     public func slacks(from: Date, to: Date) -> [CurrentEvent] {
-        slackEvents(from: from, to: to, axisOnly: false)
+        events(from: from, to: to).filter { $0.kind == .slack }
     }
 
     private func slackEvents(from: Date, to: Date, axisOnly: Bool) -> [CurrentEvent] {
@@ -250,8 +250,19 @@ public struct CurrentStation: Sendable {
     }
 
     /// Slacks + all extrema merged in time order — the app-facing event list.
+    /// These are `eventsByDay`'s events inside the window snapped outward to
+    /// 10 minutes, so an event's time does not depend on the window asked for.
     public func events(from: Date, to: Date) -> [CurrentEvent] {
-        (slacks(from: from, to: to) + extrema(from: from, to: to))
+        let step = 600.0
+        let lo = Date(timeIntervalSince1970: (from.timeIntervalSince1970 / step).rounded(.down) * step)
+        let hi = Date(timeIntervalSince1970: (to.timeIntervalSince1970 / step).rounded(.up) * step)
+        return eventsByDay(from: lo, to: hi).filter { $0.time >= lo && $0.time <= hi }
+    }
+
+    /// Slacks and extrema found in one search over `from...to`. Slack roots
+    /// depend on where that search starts, so only `eventsByDay` calls this.
+    private func windowEvents(from: Date, to: Date, axisOnly: Bool) -> [CurrentEvent] {
+        (slackEvents(from: from, to: to, axisOnly: axisOnly) + extrema(from: from, to: to))
             .sorted { $0.time < $1.time }
     }
 }
@@ -266,10 +277,12 @@ extension CurrentStation {
     /// Events over whole UTC days covering `from...to`, each day searched on
     /// its own with `dayMargin` either side and trimmed to the day. The list
     /// for any range is therefore a concatenation of per-day lists and never
-    /// depends on the range asked for — `events(from:to:)` can: the slack
-    /// search refreshes node corrections every 24 h from its own start, so two
-    /// searches can disagree at a slack near a refresh. A subordinate
-    /// reduces these, and so can a caller holding them for many subordinates.
+    /// depends on the range asked for. A single search would: it evaluates
+    /// node corrections and brackets slack roots from its own start, so the
+    /// same slack can land seconds apart in two searches where the current
+    /// crosses zero slowly. `events(from:to:)` and `slacks(from:to:)` crop
+    /// these lists. A subordinate reduces them, and so can a caller holding
+    /// them for many subordinates.
     public func eventsByDay(from: Date, to: Date) -> [CurrentEvent] {
         eventsByDay(from: from, to: to, axisOnly: false)
     }
@@ -287,8 +300,7 @@ extension CurrentStation {
         return stride(from: first, through: last, by: 1).flatMap { d -> [CurrentEvent] in
             let start = Date(timeIntervalSince1970: d * day), end = start.addingTimeInterval(day)
             let lo = start.addingTimeInterval(-Self.dayMargin), hi = end.addingTimeInterval(Self.dayMargin)
-            let found = axisOnly ? (slackEvents(from: lo, to: hi, axisOnly: true) + extrema(from: lo, to: hi)).sorted { $0.time < $1.time }
-                                 : events(from: lo, to: hi)
+            let found = windowEvents(from: lo, to: hi, axisOnly: axisOnly)
             return found.filter { $0.time >= start && $0.time < end }
         }
     }
