@@ -109,8 +109,10 @@ export function fitVersionCases(engine) {
   const short = record(engine, { days: 30, start: year2015, lines: TIDE.slice(0, 6), noise: 0.05, seed: 3 });
   const long = record(engine, { days: 450, start: year2015, lines: TIDE, noise: 0.2, seed: 5 });
   const exact = record(engine, { days: 450, start: year2015, lines: TIDE, noise: 0, seed: 5 });
-  // Two-minute values over 40 days, fitted for lines they can't separate: K1 from P1, S1, ψ1, φ1, and Sa from Ssa.
-  const dense = record(engine, { days: 40, start: year2015, lines: TIDE, noise: 0.05, seed: 7, step: 120000 });
+  // Five-minute values over 90 days, fitted for lines they can't separate (K1 from P1, S1, ψ1,
+  // φ1, and Sa from Ssa): enough to inflate a variance past the normal equations' limit, not
+  // so far that the QR's answer turns on the last bits of each platform's arithmetic.
+  const dense = record(engine, { days: 90, start: year2015, lines: TIDE, noise: 0.05, seed: 7, step: 300000 });
   const UNRESOLVED = ["M2", "S2", "K2", "N2", "K1", "P1", "O1", "Q1", "S1", "T2", "R2", "pi1", "psi1", "phi1", "M4", "Sa", "Ssa", "Mm", "MSf", "Mf"];
   // Six-hourly values at 00, 06, 12 and 18 UTC, where S2's sine column is rounding noise.
   const sixHourly = record(engine, { days: 7 * 365, start: year2015, lines: TIDE, noise: 0.05, seed: 11, step: 6 * HOUR });
@@ -150,7 +152,7 @@ export function fitVersionCases(engine) {
     },
     { name: "450 days of exact data, by the QR", solvers: ["normal", "qr"], run: () => plain(fit(exact, NAMES)) },
     {
-      name: "40 days of lines the record can't separate, by the QR",
+      name: "90 days of lines the record can't separate, by the QR",
       solvers: ["qr"],
       run: () => plain(fit(dense, UNRESOLVED, { confidence: true })),
     },

@@ -541,7 +541,7 @@ describe("fit", () => {
         )
           wide.push(c.name);
       const year = record.slice(0, 8760);
-      const options = { robust: true, confidence: true };
+      const options = { confidence: true };
       const qr = withLimits({ normalLeastWork: Infinity }, () => fit(year, wide, options));
       const solvers = new Set<string>();
       const normal = withLimits({ solved: (solver) => solvers.add(solver) }, () =>
