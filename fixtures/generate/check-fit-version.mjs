@@ -15,7 +15,8 @@ const current = JSON.parse(
 );
 const { differences, added, removed } = fitVersionDifferences(stored.cases, current);
 console.log(
-  `${stored.cases.length} cases recorded at fitVersion ${stored.fitVersion}: ${differences.length} differences past the tolerances, ${added.length} entries the fixture lacks, ${removed.length} cases the build lacks`,
+  `${stored.cases.length} cases recorded at fitVersion ${stored.fitVersion}: ${differences.length} differences past the tolerances, ${added.length} entries the fixture lacks, ${removed.length} recorded cases the cases module no longer has`,
 );
 for (const line of differences.slice(0, 50)) console.log(line);
-process.exitCode = differences.length ? 1 : 0;
+// A recorded case that wasn't compared leaves the check incomplete.
+process.exitCode = differences.length || removed.length ? 1 : 0;
