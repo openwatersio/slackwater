@@ -177,15 +177,37 @@ describe("selectConstituents", () => {
         definitions,
       }).selection.map((s) => s.name);
     const coefficients: [number, number, number, number, number, number, number] = [
-      0, 0, 1, 0, 0, 0, 0,
+      0, 0, 1, 0, 0, 0, 1,
     ];
     expect(names([{ name: "SA", speed: 0.0410686, coefficients }])).toContain("Sa");
     expect(
-      names([{ name: "Solar1", aliases: ["S1"], speed: 15, coefficients: [1, 1, -1, 0, 0, 0, 0] }]),
+      names([{ name: "Solar1", aliases: ["S1"], speed: 15, coefficients: [1, 1, -1, 0, 0, 0, 1] }]),
     ).toContain("S1");
     expect(
-      names([{ name: "OO2", speed: 27.3416965, coefficients: [2, -3, 0, 1, 0, 0, -2] }]),
+      names([{ name: "OO2", speed: 27.3416965, coefficients: [2, -3, 0, 1, 0, 0, 0] }]),
     ).toContain("OQ2");
+  });
+
+  test("refuses a copied catalog argument added to the default Foreman list", () => {
+    expect(() =>
+      selectConstituents(record(1), {
+        nodeCorrections: "foreman",
+        latitude: 59.9,
+        definitions: [
+          { name: "Solar1", aliases: ["S1"], speed: 15, coefficients: [1, 1, -1, 0, 0, 0, 0] },
+        ],
+      }),
+    ).toThrow("notForemanLine: S1");
+  });
+
+  test("reports an unknown explicit Foreman candidate", () => {
+    expect(
+      selectConstituents(record(15), {
+        nodeCorrections: "foreman",
+        latitude: 59.9,
+        candidates: [{ name: "unknown" }],
+      }).selection,
+    ).toEqual([{ name: "unknown", kept: false, reason: "unknown" }]);
   });
 
   test("refuses an explicit Sa with Foreman's set, whatever the record drops", () => {

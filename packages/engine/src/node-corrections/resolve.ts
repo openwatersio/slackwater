@@ -24,18 +24,33 @@ export function correctionsFor(
   return nodeCorrections === "foreman" ? foreman(latitude!) : resolveFundamentals(nodeCorrections);
 }
 
-/**
- * Refuse a catalog line t_tide knows by another name. The catalog's Sa, S1 and OQ2 are
- * other lines than t_tide's by those names, so correcting them with Foreman's set would
- * use a line t_tide doesn't. A caller's own definition is its own.
- */
+function argumentCoefficients({ coefficients, members }: Constituent): readonly number[] {
+  if (coefficients) return coefficients;
+  const result = Array<number>(7).fill(0);
+  for (const { constituent, factor } of members)
+    argumentCoefficients(constituent).forEach((coefficient, i) => {
+      result[i] += coefficient * factor;
+    });
+  return result;
+}
+
+function sameArgument(catalog: Constituent, model: Constituent): boolean {
+  const candidate = argumentCoefficients(model);
+  return argumentCoefficients(catalog).every((value, i) => {
+    const difference = candidate[i] - value;
+    // The last coefficient counts quarter turns, and compound weights can round in floating point.
+    const delta = i === 6 ? difference - 4 * Math.round(difference / 4) : difference;
+    return Math.abs(delta) < 1e-12;
+  });
+}
+
+/** Refuse the catalog's Sa, S1 and OQ2 arguments, which differ from t_tide's. */
 export function checkForemanLine(name: string, model: Constituent): void {
-  if (
-    Object.hasOwn(foremanLines, model.name) &&
-    Object.hasOwn(base, model.name) &&
-    base[model.name] === model
-  )
-    throw new RangeError(`notForemanLine: ${name} (t_tide's is ${foremanLines[model.name]})`);
+  const catalog =
+    base[model.name] ?? base[name] ?? model.aliases.map((alias) => base[alias]).find(Boolean);
+  if (!catalog || !Object.hasOwn(foremanLines, catalog.name)) return;
+  if (catalog === model || sameArgument(catalog, model))
+    throw new RangeError(`notForemanLine: ${name} (t_tide's is ${foremanLines[catalog.name]})`);
 }
 
 /**

@@ -51,8 +51,8 @@ const STATIONS: [string, Date?, Date?][] = [
     new Date("2025-03-02T00:00:00Z"),
     new Date("2025-03-04T00:00:00Z"),
   ],
-  // CRMS0038, Louisiana — US Gulf Coast
-  ["ticon/crms0038-crms0038-usa-crms"],
+  // Killian, Louisiana — small-range US Gulf Coast
+  ["ticon/crms0061-crms0061-usa-crms"],
   // Bournemouth, UK — double high water ((M4+MS4)/M2 = 0.75, Doodson criterion met)
   ["ticon/bournemouth-bou-gbr-bodc"],
 ];

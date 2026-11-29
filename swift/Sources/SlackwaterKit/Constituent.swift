@@ -95,15 +95,34 @@ struct Catalog: Sendable {
         return catalog
     }()
 
-    /// Entries the bundled catalog defines; a caller's definitions come after them.
-    private static let catalogCount = shared.entries.count
-
     private struct File: Decodable {
         let constituents: [Generated]; let aliases: [String: String]; let argumentRates: [Double]
     }
 
-    /// This catalog correcting with `corrections`. With Foreman's, a catalog line in `names` that
-    /// t_tide knows by another name throws, as the engine's `fit` does; a caller's own definition is its own.
+    private func argumentCoefficients(_ index: Int) -> [Double] {
+        let entry = entries[index]
+        if let coefficients = entry.coefficients { return coefficients.map(Double.init) }
+        var result = Array(repeating: 0.0, count: 7)
+        for member in entry.members {
+            for (i, coefficient) in argumentCoefficients(member.index).enumerated() {
+                result[i] += coefficient * member.factor
+            }
+        }
+        return result
+    }
+
+    private func sameArgument(_ index: Int, asCatalogEntry original: Int) -> Bool {
+        let candidate = argumentCoefficients(index)
+        return Self.shared.argumentCoefficients(original).enumerated().allSatisfy { i, value in
+            let difference = candidate[i] - value
+            // The last coefficient counts quarter turns, and compound weights can round in floating point.
+            let delta = i == 6 ? difference - 4 * (difference / 4).rounded() : difference
+            return abs(delta) < 1e-12
+        }
+    }
+
+    /// This catalog correcting with `corrections`. Foreman's set refuses the catalog arguments
+    /// for Sa, S1 and OQ2, which differ from t_tide's by those names.
     func corrected(with corrections: NodeCorrections, names: [String]) throws -> Catalog {
         var catalog = self
         switch corrections {
@@ -123,8 +142,11 @@ struct Catalog: Sendable {
                 if let line = Self.foremanTable.lines[name] { throw NodeCorrectionsError.notForemanLine(name, line: line) }
                 continue
             }
-            guard i < Self.catalogCount, let line = Self.foremanTable.lines[entries[i].name] else { continue }
-            throw NodeCorrectionsError.notForemanLine(name, line: line)
+            guard let original = entries[i].formulaNames.lazy.compactMap({ Self.shared.index[$0] }).first,
+                  let line = Self.foremanTable.lines[Self.shared.entries[original].name] else { continue }
+            if i == original || sameArgument(i, asCatalogEntry: original) {
+                throw NodeCorrectionsError.notForemanLine(name, line: line)
+            }
         }
         return catalog
     }

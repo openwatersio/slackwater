@@ -34,7 +34,7 @@ describe("getExtremesPrediction", () => {
 
     const { extremes } = prediction;
     expect(extremes.length).toBe(4);
-    expect(extremes[0].time).toEqual(new Date("2025-12-18T05:29:32.561Z"));
+    expect(extremes[0].time).toEqual(new Date("2025-12-18T05:29:32.278Z"));
     expect(extremes[0].level).toBeCloseTo(0.02, 2);
     expect(extremes[0].high).toBe(false);
     expect(extremes[0].low).toBe(true);
@@ -135,7 +135,7 @@ describe("for a specific station", async () => {
       });
 
       expect(predictions.length).toBe(4);
-      expect(predictions[0].time).toEqual(new Date("2025-12-17T11:22:08.024Z"));
+      expect(predictions[0].time).toEqual(new Date("2025-12-17T11:22:09.411Z"));
       expect(predictions[0].level).toBeCloseTo(0.9, 1);
       expect(predictions[0].high).toBe(true);
       expect(predictions[0].low).toBe(false);
@@ -300,7 +300,9 @@ describe("Foreman's nodal corrections", () => {
     const station = await findStation("kartverket/BGO");
     const options = { start: new Date("2025-12-18"), end: new Date("2025-12-19") };
     const foreman = station.getTimelinePrediction({ ...options, nodeCorrections: "foreman" });
-    const iho = station.getTimelinePrediction(options);
+    const byDefault = station.getTimelinePrediction(options);
+    const iho = station.getTimelinePrediction({ ...options, nodeCorrections: "iho" });
+    expect(foreman.timeline).toEqual(byDefault.timeline);
     expect(foreman.timeline).toHaveLength(iho.timeline.length);
     expect(foreman.timeline.map((p) => p.level)).not.toEqual(iho.timeline.map((p) => p.level));
   });

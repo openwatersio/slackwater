@@ -1,0 +1,112 @@
+{
+  "cases": [
+    {
+      "name": "renamedS1",
+      "definitions": [
+        {
+          "name": "renamedS1",
+          "speed": 15,
+          "coefficients": [
+            1,
+            1,
+            -1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "aliases": [
+            "S1"
+          ]
+        }
+      ],
+      "refused": "S1_KV"
+    },
+    {
+      "name": "OO2",
+      "definitions": [
+        {
+          "name": "OO2",
+          "speed": 27.3416965,
+          "coefficients": [
+            2,
+            -3,
+            0,
+            1,
+            0,
+            0,
+            2
+          ]
+        }
+      ],
+      "refused": "OQ2_KV"
+    },
+    {
+      "name": "OQ2",
+      "definitions": [
+        {
+          "name": "OQ2",
+          "speed": 27.3416965,
+          "coefficients": null,
+          "members": [
+            {
+              "name": "O1",
+              "factor": 1
+            },
+            {
+              "name": "Q1",
+              "factor": 1
+            }
+          ]
+        }
+      ],
+      "refused": "OQ2_KV"
+    },
+    {
+      "name": "S1",
+      "definitions": [
+        {
+          "name": "S1",
+          "speed": 15,
+          "coefficients": [
+            1,
+            1,
+            -1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "height": 0.07071067811865474
+    },
+    {
+      "name": "OQ2",
+      "definitions": [
+        {
+          "name": "OQ2",
+          "speed": 27.3416965,
+          "coefficients": null,
+          "members": [
+            {
+              "name": "M2",
+              "factor": 1
+            },
+            {
+              "name": "N2",
+              "factor": 1
+            },
+            {
+              "name": "K2",
+              "factor": -1
+            }
+          ]
+        }
+      ],
+      "height": -0.06670288800247201
+    }
+  ],
+  "time": "2024-03-10T03:00:00Z",
+  "latitude": 60
+}
