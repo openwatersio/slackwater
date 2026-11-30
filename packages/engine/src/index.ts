@@ -5,7 +5,7 @@ import type { ConstituentDefinition } from "./constituents/types.js";
 import type { HarmonicConstituent } from "./harmonics/index.js";
 import type { TimelinePoint, Extreme, ExtremeOffsets } from "./harmonics/prediction.js";
 
-export { default as astro } from "./astronomy/index.js";
+export { astro } from "./tidal-astronomy.js";
 export {
   fit,
   fitVersion,
@@ -26,7 +26,7 @@ export { foreman } from "./node-corrections/index.js";
 export { foremanLines } from "./node-corrections/foreman.js";
 export { chsCurrentFit, chsTideFit, projectChsCurrent } from "./chs.js";
 export { default as constituents, defineConstituents } from "./constituents/index.js";
-export type * from "./astronomy/index.js";
+export type { AstroData, AstroValue } from "./tidal-astronomy.js";
 export type * from "./constituents/index.js";
 export type * from "./harmonics/index.js";
 export type * from "./node-corrections/index.js";

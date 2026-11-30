@@ -1,4 +1,4 @@
-import astro, { type AstroData } from "../astronomy/index.js";
+import { astro, type AstroData } from "../tidal-astronomy.js";
 import { iho, type Fundamentals, type NodalCorrection } from "../node-corrections/index.js";
 import type { Constituent, ConstituentDefinition, Coefficients } from "./types.js";
 

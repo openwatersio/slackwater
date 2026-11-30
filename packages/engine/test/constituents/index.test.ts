@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import constituents from "../../src/constituents/index.js";
-import astro from "../../src/astronomy/index.js";
+import { astro } from "../../src/tidal-astronomy.js";
 import { foreman, iho, schureman } from "../../src/node-corrections/index.js";
 
 const sampleTime = new Date("2019-10-04T10:15:40.010Z");

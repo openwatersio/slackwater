@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fundamentals from "../../src/node-corrections/iho.js";
-import astro from "../../src/astronomy/index.js";
+import { astro } from "../../src/tidal-astronomy.js";
 import constituents from "../../src/constituents/index.js";
 import { computeV0 } from "../../src/constituents/definition.js";
 import type { Coefficients } from "../../src/constituents/types.js";
