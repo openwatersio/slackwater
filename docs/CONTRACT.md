@@ -30,7 +30,7 @@ Subordinate current time adjustments are seconds in all low-level engines (`Subo
 
 The TypeScript station helpers read the database's `node_corrections`, `node_corrections_latitude` and `constituent_definitions` when available. Swift and Kotlin clients pass the same values from their database readers when constructing harmonic tide and current predictors. A subordinate's model follows the station that supplies the harmonic constants. Foreman's corrections use that station's latitude.
 
-For yearly tide prediction, TypeScript reads `tide_nodal: "yearly"` and Swift and Kotlin pass the yearly mode when they construct the harmonic station. A subordinate uses the timing of the model supplying its constants.
+For yearly tide prediction, TypeScript reads `tide_nodal: "yearly"` and Swift and Kotlin pass the yearly mode when they construct the harmonic station. A subordinate’s database record carries the harmonic reference’s timing. With manually supplied TypeScript records, `useStation` takes the timing from the station first, then from its harmonic reference. Null or missing station metadata is treated as absent.
 
 ## Public API correspondence
 

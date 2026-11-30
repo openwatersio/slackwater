@@ -14,6 +14,9 @@ class YearlyPredictionTest {
             val station = Station(listOf(constant), nodal = NodalMethod.YEARLY)
             val extremes = station.extremes(fixture.instant("boundaryStart"), fixture.instant("boundaryEnd"), 0.0)
             assertEquals(listOf(ExtremeKind.HIGH), extremes.map { it.kind }, constant.name)
+            val extreme = extremes.single()
+            assertEquals(0.0, Duration.between(c.instant("time"), extreme.time).toNanos() / 1e9, 1.0)
+            assertEquals(c.number("level"), extreme.heightMetres, 1e-6)
         }
     }
 

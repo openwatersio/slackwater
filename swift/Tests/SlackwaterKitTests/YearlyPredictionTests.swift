@@ -12,7 +12,14 @@ final class YearlyPredictionTests: XCTestCase {
         let extremeEnd: String
         let extremes: [Point]
         let ihoAtMidnight: Double
-        let boundaryConstants: [Constant]
+        struct BoundaryConstant: Decodable {
+            let name: String
+            let amplitude: Double
+            let phase: Double
+            let time: String
+            let level: Double
+        }
+        let boundaryConstants: [BoundaryConstant]
         let boundaryStart: String
         let boundaryEnd: String
     }
@@ -25,6 +32,9 @@ final class YearlyPredictionTests: XCTestCase {
             let extremes = station.extremes(from: parseISO(fixture.boundaryStart), to: parseISO(fixture.boundaryEnd),
                                             prominenceThreshold: 0)
             XCTAssertEqual(extremes.map(\.kind), [.high], c.name)
+            let extreme = try XCTUnwrap(extremes.first)
+            XCTAssertEqual(extreme.time.timeIntervalSince(parseISO(c.time)), 0, accuracy: 1)
+            XCTAssertEqual(extreme.height, c.level, accuracy: 1e-6)
         }
     }
 

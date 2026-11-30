@@ -72,6 +72,8 @@ test.each(fixture.boundaryConstants)(
       end: new Date(fixture.boundaryEnd),
     });
     expect(extremes.map(({ high }) => high)).toEqual([true]);
+    expect(extremes[0].time.toISOString()).toBe(constant.time);
+    expect(extremes[0].level).toBeCloseTo(constant.level, 10);
   },
 );
 

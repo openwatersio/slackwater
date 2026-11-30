@@ -125,6 +125,30 @@ describe("useStation", () => {
     );
   });
 
+  test("treats null timing on a station record as absent", () => {
+    const reference: Station = { ...baseStation, tide_nodal: "yearly" };
+    const subordinate = useStation(
+      {
+        ...baseStation,
+        id: "test/subordinate",
+        type: "subordinate",
+        tide_nodal: null,
+        offsets: { reference: reference.id },
+      },
+      undefined,
+      { reference },
+    );
+    const time = new Date("2027-01-01T00:00:00Z");
+    expect(subordinate.getWaterLevelAtTime({ time, datum: "MSL" }).level).toBeCloseTo(
+      useStation(reference).getWaterLevelAtTime({ time, datum: "MSL" }).level,
+      10,
+    );
+    expect(
+      useStation({ ...baseStation, tide_nodal: null }).getWaterLevelAtTime({ time, datum: "MSL" })
+        .level,
+    ).toBe(useStation(baseStation).getWaterLevelAtTime({ time, datum: "MSL" }).level);
+  });
+
   describe("nodeCorrections", () => {
     const station = findStation("noaa/8722588");
     const corrections = ["iho", "schureman"] as const;
