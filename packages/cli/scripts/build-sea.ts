@@ -129,9 +129,10 @@ if (process.platform === "darwin") {
   );
 }
 
-// The binary redistributes the station database, whose NOTICE carries CC BY
-// and ODbL attribution that must travel with it
+// The standalone binary redistributes the database and Almanac without their package files.
 const databaseDir = resolve(dirname(databaseEntry), "../..");
+const almanacEntry = fileURLToPath(import.meta.resolve("@openwaters/almanac"));
+const almanacDir = resolve(dirname(almanacEntry), "..");
 writeFileSync(resolve(distDir, "LICENSE"), readFileSync(resolve(root, "../../LICENSE")));
 writeFileSync(
   resolve(distDir, "NOTICE"),
@@ -139,6 +140,9 @@ writeFileSync(
     "slackwater includes @slackwater/database, distributed under the following terms.\n",
     readFileSync(resolve(databaseDir, "NOTICE"), "utf8"),
     readFileSync(resolve(databaseDir, "LICENSE"), "utf8"),
+    "slackwater includes @openwaters/almanac, distributed under the following terms.\n",
+    readFileSync(resolve(almanacDir, "NOTICE"), "utf8"),
+    readFileSync(resolve(almanacDir, "LICENSE"), "utf8"),
   ].join("\n"),
 );
 

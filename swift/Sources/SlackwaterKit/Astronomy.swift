@@ -1,5 +1,5 @@
 // Slackwater — MIT. Astronomical fundamentals.
-// Faithful port of @slackwater/engine astronomy (src/astronomy/*).
+// Tidal mean arguments and Schureman geometry as exposed by Almanac’s tidalAstronomy.
 // Mean longitudes and derived node angles in degrees; Slackwater is the golden oracle.
 import Foundation
 
@@ -11,7 +11,7 @@ private func sexagesimal(_ deg: Double, _ arcmin: Double = 0, _ arcsec: Double =
 }
 
 private enum Coeff {
-    // Obliquity coefficients are each scaled by 0.01^index (Slackwater coefficients.ts).
+    // Meeus 21.3 coefficients are scaled by 0.01^index for Julian centuries.
     static let terrestrialObliquity: [Double] = [
         sexagesimal(23, 26, 21.448), -sexagesimal(0, 0, 4680.93), -sexagesimal(0, 0, 1.55),
         sexagesimal(0, 0, 1999.25), -sexagesimal(0, 0, 51.38), -sexagesimal(0, 0, 249.67),

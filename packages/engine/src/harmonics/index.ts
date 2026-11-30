@@ -2,7 +2,7 @@ import prediction from "./prediction.js";
 import defaultConstituentModels from "../constituents/index.js";
 import type { Constituent } from "../constituents/types.js";
 import { iho, Fundamentals } from "../node-corrections/index.js";
-import { d2r } from "../astronomy/constants.js";
+import { d2r } from "../tidal-astronomy.js";
 import type { HarmonicConstituent, Prediction } from "./prediction.js";
 
 export type * from "./prediction.js";
