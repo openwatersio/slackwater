@@ -1,7 +1,6 @@
 package io.openwaters.slackwater
 
 import java.time.Instant
-import java.time.ZoneOffset
 import kotlin.math.*
 
 internal data class RawExtreme(val time: Instant, val level: Double, val high: Boolean)
@@ -56,7 +55,7 @@ private const val DAY_SECONDS = 86400L
 // turn the two days' parameters put on either side of midnight is found once. Days past the
 // window load only while an extreme is undecided. A threshold of zero keeps every turning point.
 // Behaviour matches swift/Sources/SlackwaterKit/Extremes.swift.
-internal fun findExtremes(from: Instant, to: Instant, prominenceThreshold: Double, nodal: NodalMethod = NodalMethod.DAILY, provider: (Instant) -> ParamProvider): List<RawExtreme> {
+internal fun findExtremes(from: Instant, to: Instant, prominenceThreshold: Double, provider: (Instant) -> ParamProvider): List<RawExtreme> {
     if (to < from) return emptyList()
     val firstDay = Math.floorDiv(from.epochSecond, DAY_SECONDS)
     val lastDay = Math.floorDiv(to.epochSecond, DAY_SECONDS)
@@ -80,8 +79,7 @@ internal fun findExtremes(from: Instant, to: Instant, prominenceThreshold: Doubl
     // kept when a backward scan reaches it next.
     fun dayTurns(day: Long): List<RawExtreme> {
         val own = providerOf(day)
-        val newYear = nodal == NodalMethod.YEARLY && own.start.atOffset(ZoneOffset.UTC).dayOfYear == 1
-        return turningPoints(own, if (newYear) evalHPrime(0.0, own.params(0.0)) else closingSlope(day - 1))
+        return turningPoints(own, closingSlope(day - 1))
     }
     // One sequence indexed from the first turn of firstDay: `after` holds index 0 onward,
     // `before` index -1 backward. Days load at either end as a scan reaches them.

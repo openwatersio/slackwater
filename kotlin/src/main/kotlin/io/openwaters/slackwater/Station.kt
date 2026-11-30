@@ -46,7 +46,7 @@ class Station internal constructor(constituents: List<HarmonicConstituent>, val 
         if (to < from) return emptyList()
         val start = instant(kotlin.math.floor(epochSeconds(from) / 600) * 600)
         val end = instant(kotlin.math.ceil(epochSeconds(to) / 600) * 600)
-        return findExtremes(start, end, prominenceThreshold, nodal) { day -> ParamProvider(catalog, constituents, offsetMetres, day, 24.0, nodal) }.map {
+        return findExtremes(start, end, prominenceThreshold) { day -> ParamProvider(catalog, constituents, offsetMetres, day, 24.0, nodal) }.map {
             TideExtreme(it.time, it.level, if (it.high) ExtremeKind.HIGH else ExtremeKind.LOW)
         }
     }

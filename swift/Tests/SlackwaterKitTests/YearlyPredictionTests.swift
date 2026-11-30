@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import SlackwaterKit
+@testable import SlackwaterKit
 
 final class YearlyPredictionTests: XCTestCase {
     private struct Fixture: Decodable {
@@ -12,6 +12,20 @@ final class YearlyPredictionTests: XCTestCase {
         let extremeEnd: String
         let extremes: [Point]
         let ihoAtMidnight: Double
+        let boundaryConstants: [Constant]
+        let boundaryStart: String
+        let boundaryEnd: String
+    }
+
+    func testOneHighWhenTheNewYearMovesItsTimeAcrossMidnight() throws {
+        let fixture = try loadFixture("yearly-tide-prediction", as: Fixture.self)
+        for c in fixture.boundaryConstants {
+            let station = try Station(constituents: [.init(name: c.name, amplitude: c.amplitude, phase: c.phase)],
+                                      nodeCorrections: .iho, nodal: .yearly)
+            let extremes = station.extremes(from: parseISO(fixture.boundaryStart), to: parseISO(fixture.boundaryEnd),
+                                            prominenceThreshold: 0)
+            XCTAssertEqual(extremes.map(\.kind), [.high], c.name)
+        }
     }
 
     func testYearlyTideAcrossNewYear() throws {

@@ -5,7 +5,7 @@ import Foundation
 
 private let d2r = Double.pi / 180
 let correctionIntervalHours = 24.0
-let utcGregorian = {
+private let utcGregorian = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     return calendar

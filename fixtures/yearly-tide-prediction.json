@@ -8,6 +8,12 @@
     { "time": "2027-01-01T00:00:00.000Z", "level": 0.8093168537837618 },
     { "time": "2027-01-01T01:00:00.000Z", "level": 0.17691393018874632 }
   ],
+  "boundaryStart": "2026-12-31T23:40:00.000Z",
+  "boundaryEnd": "2027-01-01T00:10:00.000Z",
+  "boundaryConstants": [
+    { "name": "M2", "amplitude": 1, "phase": 167.15 },
+    { "name": "O1", "amplitude": 1, "phase": 149.35 }
+  ],
   "ihoAtMidnight": 0.8395934019220284,
   "extremeStart": "2026-12-31T16:00:00.000Z",
   "extremeEnd": "2027-01-01T12:00:00.000Z",

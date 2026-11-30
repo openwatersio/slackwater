@@ -6,6 +6,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class YearlyPredictionTest {
+    @Test fun oneHighWhenTheNewYearMovesItsTimeAcrossMidnight() {
+        val fixture = fixture("yearly-tide-prediction")
+        for (raw in fixture.array("boundaryConstants")) {
+            val c = raw.jsonObject
+            val constant = HarmonicConstituent(c.string("name"), c.number("amplitude"), c.number("phase"))
+            val station = Station(listOf(constant), nodal = NodalMethod.YEARLY)
+            val extremes = station.extremes(fixture.instant("boundaryStart"), fixture.instant("boundaryEnd"), 0.0)
+            assertEquals(listOf(ExtremeKind.HIGH), extremes.map { it.kind }, constant.name)
+        }
+    }
+
     @Test fun yearlyTideAcrossNewYear() {
         val fixture = fixture("yearly-tide-prediction")
         val constants = fixture.array("constants").map {

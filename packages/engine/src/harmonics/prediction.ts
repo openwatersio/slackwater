@@ -136,7 +136,6 @@ function predictionFactory({
   const extremesOptions = {
     startMs,
     prominenceThreshold,
-    nodal,
     paramsFrom: (dayStart: Date) =>
       createParamsFactory({
         constituents,

@@ -1,3 +1,4 @@
+import { loadStations } from "@slackwater/database";
 import { expect, test } from "vitest";
 import { astro, constituents, createTidePredictor } from "../src/index.js";
 import { schureman } from "../src/node-corrections/index.js";
@@ -60,4 +61,37 @@ test("uses the reference year when subordinate offsets move the timeline across 
   for (const [i, { level }] of points.entries()) {
     expect(level).toBeCloseTo(fixture.points[i].level + 0.4, 9);
   }
+});
+
+test.each(fixture.boundaryConstants)(
+  "reports one $name high when its timing shifts across midnight",
+  (constant) => {
+    const p = createTidePredictor([constant], { nodal: "yearly", prominenceThreshold: 0 });
+    const extremes = p.getExtremesPrediction({
+      start: new Date(fixture.boundaryStart),
+      end: new Date(fixture.boundaryEnd),
+    });
+    expect(extremes.map(({ high }) => high)).toEqual([true]);
+  },
+);
+
+test("matches NOAA's one Kodiak high water at New Year", async () => {
+  const station = (await loadStations()).byId("noaa/9457292")!;
+  const predictor = createTidePredictor(station.harmonic_constituents, {
+    nodeCorrections: "schureman",
+    definitions: station.constituent_definitions,
+    nodal: "yearly",
+    prominenceThreshold: 0,
+  });
+  const midnight = Date.parse("2032-01-01T00:00:00Z");
+  const extremes = predictor.getExtremesPrediction({
+    start: new Date(midnight - 15 * 60_000),
+    end: new Date(midnight + 15 * 60_000),
+  });
+  // NOAA CO-OPS station 9457292, hi/lo product in metres above MSL, reports 1.381 m
+  // at 00:00 UTC on January 1, 2032. NOAA rounds turning-point times to minutes.
+  expect(extremes).toHaveLength(1);
+  expect(extremes[0].high).toBe(true);
+  expect(Math.abs(extremes[0].time.getTime() - midnight)).toBeLessThan(30_000);
+  expect(extremes[0].level).toBeCloseTo(1.381, 3);
 });

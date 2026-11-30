@@ -17,7 +17,6 @@ export interface Extreme {
 }
 
 export interface FindExtremesOptions {
-  nodal?: "yearly";
   /** Epoch milliseconds corresponding to hour=0 */
   startMs: number;
   /** Minimum prominence in metres for spurious extreme filtering */
@@ -234,7 +233,7 @@ const DAY_MS = 86_400_000;
 export function findExtremes(
   fromHour: number,
   toHour: number,
-  { startMs, prominenceThreshold, paramsFrom, nodal }: FindExtremesOptions,
+  { startMs, prominenceThreshold, paramsFrom }: FindExtremesOptions,
 ): Extreme[] {
   const fromMs = startMs + fromHour * HOUR_MS;
   const toMs = startMs + toHour * HOUR_MS;
@@ -260,11 +259,7 @@ export function findExtremes(
   // closing slope, are still kept when a backward scan reaches it next.
   const dayTurns = (day: number) => {
     const params = paramsOf(day);
-    const dayStart = day * DAY_MS;
-    const newYear =
-      nodal === "yearly" &&
-      new Date(dayStart).getUTCFullYear() !== new Date(dayStart - 1).getUTCFullYear();
-    return turningPoints(dayStart, params, newYear ? evalHPrime(0, params) : closingSlope(day - 1));
+    return turningPoints(day * DAY_MS, params, closingSlope(day - 1));
   };
   // Z0 alone has no turning points on any day; don't search a year of days to find that out.
   if (!paramsOf(firstDay).some(({ w }) => w > 0)) return [];
