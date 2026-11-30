@@ -47,6 +47,7 @@ export type Station = {
   constituent_definitions?: readonly ConstituentDefinition[];
   /** The corrections used to analyze this station's constants. */
   node_corrections?: NodeCorrections;
+  tide_nodal?: "yearly";
   /** Degrees north of the station whose constants use Foreman's corrections. */
   node_corrections_latitude?: number;
   offsets?: { reference?: string } & ExtremeOffsets;
@@ -183,6 +184,7 @@ export function useStation(
       predictor: createTidePredictor(harmonic_constituents, {
         offset: base,
         nodeCorrections: corrections,
+        nodal: station.tide_nodal ?? modelReference?.tide_nodal,
         latitude: corrections === "foreman" ? foremanLatitude() : undefined,
         definitions: metadata.constituent_definitions,
       }),

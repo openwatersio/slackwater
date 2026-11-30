@@ -94,6 +94,37 @@ describe("useStation", () => {
     );
   });
 
+  test("yearly metadata on a subordinate retains its reference's corrections and definitions", () => {
+    const reference = {
+      ...baseStation,
+      harmonic_constituents: sourceHarmonics,
+      node_corrections: "schureman" as const,
+      constituent_definitions: [sigmaDefinition],
+    };
+    const subordinate = useStation(
+      {
+        ...baseStation,
+        id: "test/subordinate",
+        type: "subordinate",
+        harmonic_constituents: sourceHarmonics,
+        tide_nodal: "yearly",
+        offsets: { reference: reference.id },
+      },
+      undefined,
+      { reference },
+    );
+    const time = new Date("2027-01-01T00:00:00Z");
+    const expected = createTidePredictor(sourceHarmonics, {
+      nodeCorrections: "schureman",
+      definitions: [sigmaDefinition],
+      nodal: "yearly",
+    }).getWaterLevelAtTime({ time });
+    expect(subordinate.getWaterLevelAtTime({ time, datum: "MSL" }).level).toBeCloseTo(
+      expected.level,
+      10,
+    );
+  });
+
   describe("nodeCorrections", () => {
     const station = findStation("noaa/8722588");
     const corrections = ["iho", "schureman"] as const;

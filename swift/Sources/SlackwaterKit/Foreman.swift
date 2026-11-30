@@ -64,13 +64,13 @@ struct ForemanCorrections: Sendable {
     private static let aliases = ["M1": "NO1", "H1": "alpha2", "H2": "M(KS)2"]
 
     /// f and u for a line Foreman gives, or nil. `perigeeTurns` is as in `ihoCorrection`.
-    func correction(_ name: String, _ a: Astro, perigeeTurns: Double) -> (f: Double, u: Double)? {
+    func correction(_ name: String, _ a: Astro, perigeeTurns: Double, epochPerigee: Double? = nil) -> (f: Double, u: Double)? {
         let line = Self.aliases[name] ?? name
         if let satellites = table.satellites[line] {
             let c = main(satellites, a)
             // Foreman's NO1 argument holds one turn of p, as the catalog's M1 does.
             guard line == "NO1" else { return c }
-            return (c.f, wrapDegrees(c.u - (perigeeTurns - 1) * a.p))
+            return (c.f, wrapDegrees(c.u - (perigeeTurns - 1) * (epochPerigee ?? a.p)))
         }
         guard let members = table.products[name] else { return nil }
         var f = 1.0

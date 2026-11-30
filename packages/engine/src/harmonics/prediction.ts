@@ -97,6 +97,7 @@ interface PredictionFactoryParams {
   constituents: HarmonicConstituent[];
   constituentModels: Record<string, Constituent>;
   fundamentals?: Fundamentals;
+  nodal?: "yearly";
   start: Date;
   /** Last timeline step; extremes are searched over [start, end]. */
   end: Date;
@@ -115,6 +116,7 @@ function predictionFactory({
   start,
   end,
   fundamentals = iho,
+  nodal,
   // hatyan calc_HWLW's minimum prominence; NOAA's published hi/lo keeps turns smaller still.
   prominenceThreshold = 0.01,
 }: PredictionFactoryParams): Prediction {
@@ -125,6 +127,7 @@ function predictionFactory({
     constituents,
     constituentModels,
     fundamentals,
+    nodal,
     start,
     endHour,
   });
@@ -133,11 +136,13 @@ function predictionFactory({
   const extremesOptions = {
     startMs,
     prominenceThreshold,
+    nodal,
     paramsFrom: (dayStart: Date) =>
       createParamsFactory({
         constituents,
         constituentModels,
         fundamentals,
+        nodal,
         start: dayStart,
         endHour: 24,
       })(),

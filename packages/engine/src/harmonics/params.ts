@@ -1,4 +1,5 @@
 import astro from "../astronomy/index.js";
+import { yearlyEpoch } from "../astronomy/yearly.js";
 import { d2r } from "../astronomy/constants.js";
 import type { Constituent } from "../constituents/types.js";
 import { iho, type Fundamentals } from "../node-corrections/index.js";
@@ -13,6 +14,7 @@ export interface ParamsFactoryInput {
   constituents: HarmonicConstituent[];
   constituentModels: Record<string, Constituent>;
   fundamentals?: Fundamentals;
+  nodal?: "yearly";
   /** Instant corresponding to hour 0. */
   start: Date;
   /** Length of the prediction span in hours. */
@@ -32,14 +34,19 @@ export function createParamsFactory({
   constituents,
   constituentModels,
   fundamentals = iho,
+  nodal,
   start,
   endHour,
 }: ParamsFactoryInput): () => (hour: number) => ConstituentParam[] {
   const baseAstro = astro(start);
   const startMs = start.getTime();
 
-  function prepareParams(correctionTime: Date): ConstituentParam[] {
-    const correctionAstro = astro(correctionTime);
+  function prepareParams(
+    correctionAstro: ReturnType<typeof astro>,
+    argumentAstro = baseAstro,
+    elapsedHours = 0,
+    argumentEpoch?: ReturnType<typeof astro>,
+  ): ConstituentParam[] {
     const params: ConstituentParam[] = [];
 
     for (const constituent of constituents) {
@@ -48,9 +55,10 @@ export function createParamsFactory({
       const model = constituentModels[constituent.name];
       if (!model) continue;
 
-      const V0 = d2r * model.value(baseAstro);
+      const argument = model.value(argumentAstro);
+      const V0 = d2r * (argumentEpoch ? (argument + model.speed * elapsedHours) % 360 : argument);
       const speed = d2r * model.speed;
-      const correction = model.correction(correctionAstro, fundamentals);
+      const correction = model.correction(correctionAstro, fundamentals, argumentEpoch);
 
       params.push({
         A: constituent.amplitude * correction.f,
@@ -62,9 +70,32 @@ export function createParamsFactory({
     return params;
   }
 
+  if (nodal === "yearly") {
+    return () => {
+      let first = Infinity;
+      let last = -Infinity;
+      let params: ConstituentParam[] = [];
+      return (hour) => {
+        const time = startMs + hour * 3600000;
+        if (time < first || time >= last) {
+          const epoch = yearlyEpoch(new Date(Math.floor(time)).getUTCFullYear());
+          first = epoch.startMs;
+          last = epoch.endMs;
+          params = prepareParams(
+            epoch.middle,
+            epoch.start,
+            (startMs - first) / 3600000,
+            epoch.start,
+          );
+        }
+        return params;
+      };
+    };
+  }
+
   return function correctedParams(): (hour: number) => ConstituentParam[] {
     const firstChunkEnd = Math.min(CORRECTION_INTERVAL_HOURS, endHour);
-    let params = prepareParams(new Date(startMs + (firstChunkEnd / 2) * 3600000));
+    let params = prepareParams(astro(new Date(startMs + (firstChunkEnd / 2) * 3600000)));
     let nextCorrectionAt = CORRECTION_INTERVAL_HOURS;
 
     return (hour: number): ConstituentParam[] => {
@@ -74,7 +105,9 @@ export function createParamsFactory({
           Math.floor((hour - nextCorrectionAt) / CORRECTION_INTERVAL_HOURS) *
           CORRECTION_INTERVAL_HOURS;
         const chunkEnd = Math.min(nextCorrectionAt + CORRECTION_INTERVAL_HOURS, endHour);
-        params = prepareParams(new Date(startMs + ((nextCorrectionAt + chunkEnd) / 2) * 3600000));
+        params = prepareParams(
+          astro(new Date(startMs + ((nextCorrectionAt + chunkEnd) / 2) * 3600000)),
+        );
         nextCorrectionAt += CORRECTION_INTERVAL_HOURS;
       }
       return params;

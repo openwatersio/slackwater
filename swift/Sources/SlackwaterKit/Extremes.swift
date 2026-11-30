@@ -41,7 +41,7 @@ private func bisect(_ a0: Double, _ b0: Double, _ fa0: Double, _ params: [Prepar
 /// exactly the extremes of a longer window that fall inside it
 /// (slackwater#436). A threshold of zero keeps every turning point.
 func findExtremes(from: Date, to: Date, prominenceThreshold: Double,
-                  provider: (Date) -> ParamProvider) -> [RawExtreme] {
+                  nodal: NodalMethod = .daily, provider: (Date) -> ParamProvider) -> [RawExtreme] {
     let fromS = from.timeIntervalSince1970, toS = to.timeIntervalSince1970
     guard toS >= fromS else { return [] }
     let firstDay = (fromS / daySeconds).rounded(.down)
@@ -70,7 +70,11 @@ func findExtremes(from: Date, to: Date, prominenceThreshold: Double,
     // closing slope, are still kept when a backward scan reaches it next.
     func dayTurns(_ day: Double) -> [RawExtreme] {
         let own = params(day)
-        return turningPoints(dayStart: day * daySeconds, params: own, openingSlope: closingSlope(day - 1))
+        let dayStart = day * daySeconds
+        let newYear = nodal == .yearly && utcGregorian.ordinality(
+            of: .day, in: .year, for: Date(timeIntervalSince1970: dayStart)) == 1
+        return turningPoints(dayStart: dayStart, params: own,
+                             openingSlope: newYear ? evalHPrime(0, own) : closingSlope(day - 1))
     }
 
     // Turning points as one sequence indexed from the first turn of firstDay:
@@ -199,9 +203,9 @@ extension Station {
         let startSec = (from.timeIntervalSince1970 / step).rounded(.down) * step
         let endSec = (to.timeIntervalSince1970 / step).rounded(.up) * step
         return findExtremes(from: Date(timeIntervalSince1970: startSec), to: Date(timeIntervalSince1970: endSec),
-                            prominenceThreshold: prominenceThreshold) { day in
+                            prominenceThreshold: prominenceThreshold, nodal: nodal) { day in
             ParamProvider(constituents: constituents, baseAstro: astro(day), catalog: catalog,
-                          startMs: day.timeIntervalSince1970 * 1000, endHour: 24)
+                          startMs: day.timeIntervalSince1970 * 1000, endHour: 24, nodal: nodal)
         }
     }
 }
