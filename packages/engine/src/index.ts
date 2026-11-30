@@ -8,6 +8,7 @@ import type { TimelinePoint, Extreme, ExtremeOffsets } from "./harmonics/predict
 export { default as astro } from "./astronomy/index.js";
 export {
   fit,
+  fitVersion,
   type HarmonicSample,
   type HarmonicFit,
   type FitOptions,
