@@ -32,7 +32,7 @@ export interface StationsSearchParams {
   longitude?: number;
   maxResults?: number;
   maxDistance?: number;
-  bbox?: string; // "minLon,minLat,maxLon,maxLat"
+  bbox?: string; // "minLon,minLat,maxLon,maxLat"; minLon > maxLon crosses the antimeridian
 }
 
 async function fetchJSON<T>(url: string): Promise<T> {

@@ -315,8 +315,25 @@ describe("camera boxes", () => {
     expect(boxCovers(outer, { south: 0, west: 100, north: 1, east: -100 })).toBe(false);
   });
 
-  test("asks for the whole latitude band when the box wraps", () => {
+  test("lists the box in west,south,east,north order", () => {
     expect(listingBbox({ south: 47, west: -123, north: 48, east: -122 })).toBe("-123,47,-122,48");
-    expect(listingBbox({ south: 50, west: 175, north: 60, east: -170 })).toBe("-180,50,180,60");
+    expect(listingBbox(boxFromBounds(-200, -10, 200, 10))).toBe("-180,-10,180,10");
+  });
+
+  test("keeps a box across the antimeridian wrapped, west past east", () => {
+    expect(listingBbox({ south: 50, west: 175, north: 60, east: -170 })).toBe("175,50,-170,60");
+    // A view from 178°E to 174°W, padded by half its span the way the map lists it.
+    expect(listingBbox(padBox(boxFromBounds(178, 50, 186, 60), 0.5))).toBe("174,45,-170,65");
+  });
+
+  test("asks for every longitude when rounding closes a wrapped box's gap", () => {
+    // Padded to just under 360°, west and east both round to 0, which would list one meridian.
+    const box = padBox(boxFromBounds(90.00001, -30, 269.99999, 30), 0.5);
+    expect(box.west).toBeGreaterThan(box.east);
+    expect(listingBbox(box)).toBe("-180,-60,180,60");
+  });
+
+  test("keeps a view whose east edge is 180° wrapped", () => {
+    expect(listingBbox(boxFromBounds(170, 50, 180, 60))).toBe("170,50,-180,60");
   });
 });
