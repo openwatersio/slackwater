@@ -184,7 +184,7 @@ export function useStation(
       predictor: createTidePredictor(harmonic_constituents, {
         offset: base,
         nodeCorrections: corrections,
-        nodal: station.tide_nodal ?? modelReference?.tide_nodal,
+        nodal: station.tide_nodal === undefined ? modelReference?.tide_nodal : station.tide_nodal,
         latitude: corrections === "foreman" ? foremanLatitude() : undefined,
         definitions: metadata.constituent_definitions,
       }),

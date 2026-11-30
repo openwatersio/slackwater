@@ -76,6 +76,8 @@ export function createTidePredictor(
   constituents: HarmonicConstituent[],
   options: TidePredictionOptions = {},
 ): TidePrediction {
+  if (options.nodal !== undefined && options.nodal !== "yearly")
+    throw new RangeError(`invalidNodal: ${String(options.nodal)}`);
   const { nodeCorrections, latitude, definitions, ...harmonicsOpts } = options;
   const models = constituentModels(definitions);
   const harmonicsOptions = {

@@ -48,6 +48,7 @@ Calling `createTidePredictor` will generate a new tide prediction object. It acc
 - `options` - An object with one of:
   - `offset` - A value to add to **all** values predicted. This is useful if you want to, for example, offset tides by mean high water, etc.
   - `nodeCorrections` - The nodal correction convention: `"iho"` (default), `"schureman"` or `"foreman"`.
+  - `nodal` - Use `"yearly"` for NOAA tide constants. The predictor starts each UTC year with January 1 equilibrium arguments and evaluates nodal corrections on July 2. Heights can step at New Year. Omit this option for the default prediction method. Other values throw `invalidNodal`. `useStation` reads this setting from `tide_nodal` on the station or its harmonic reference.
   - `latitude` - The site's latitude in degrees north, for `"foreman"` only.
   - `definitions` - An array of [catalog definitions](#catalog-definitions) to predict alongside the built-in catalog. A definition that shares a name or alias with a catalog entry replaces that entry under all of the entry's names.
 
