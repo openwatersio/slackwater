@@ -1,5 +1,21 @@
 # @neaps/tide-predictor
 
+## 1.0.0-beta.17
+
+### Minor Changes
+
+- [#594](https://github.com/openwatersio/slackwater/pull/594) [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96) Thanks [@bkeepers](https://github.com/bkeepers)! - Add the `rowCacheBytes` fit option: how much memory a fit may keep its design rows in between passes, outside JavaScript's heap. Robust fits, fits with intervals (`selectConstituents` among them) and large fits keep up to 256 MiB by default, so a 19-year robust selection now peaks near 700 MB where it took about 220 MB; set it to 0 to keep none, at two to three times the time.
+
+- [#594](https://github.com/openwatersio/slackwater/pull/594) [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96) Thanks [@bkeepers](https://github.com/bkeepers)! - Add `fitVersion`, raised when a release moves what `fit` or `selectConstituents` returns, or the levels and extremes predicted from fitted constants, past the tolerances its test fixture records, or is meant to change them, so code that stores fits and scores from them can tell when to refit without refitting on every release. This release moves results at about 1e-12 of the levels' scale and keeps version 1.
+
+- [#580](https://github.com/openwatersio/slackwater/pull/580) [`00b1b16`](https://github.com/openwatersio/slackwater/commit/00b1b16d660a7833b49e29ec44ac1a43254f998a) Thanks [@clarkbw](https://github.com/clarkbw)! - Use the constituent definitions and nodal corrections supplied on tide and current station records. The NOAA and Kartverket defaults take effect in Slackwater, the API and CLI with the pinned database prerelease. Records without this metadata still use IHO, and callers can override the correction set.
+
+  Prediction throws if a supplied reference does not match the subordinate station's reference ID. Foreman rejects source definitions that reproduce the catalog's incompatible Sa, S1 or OQ2 arguments, including equivalent compounds and full-turn phase offsets.
+
+### Patch Changes
+
+- [#594](https://github.com/openwatersio/slackwater/pull/594) [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96) Thanks [@bkeepers](https://github.com/bkeepers)! - Fit long records several times faster. A 19-year hourly fit of about 300 constituents with `robust` and `confidence` takes about a fifth of the time it did with the default `rowCacheBytes`, and a seventh with 512 MiB. Its constants agreed with the earlier ones to about 1e-11 of the levels' scale in every case measured; that is a measurement, not a bound. A large plain fit whose columns are near dependent takes about a tenth longer, since the faster solver is tried first.
+
 ## 1.0.0-beta.16
 
 ### Patch Changes
