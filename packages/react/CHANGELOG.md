@@ -1,5 +1,13 @@
 # @neaps/react
 
+## 1.0.0-beta.11
+
+### Patch Changes
+
+- [#595](https://github.com/openwatersio/slackwater/pull/595) [`210ee9a`](https://github.com/openwatersio/slackwater/commit/210ee9a8d3b34bc3a6bc1af594e4c492bb4cd0c8) Thanks [@gmann14](https://github.com/gmann14)! - `StationsMap` lists only the stations in view when the map crosses the dateline, instead of every station in that latitude band around the world. These views send one `bbox` whose west longitude is greater than its east longitude. `@slackwater/api` lists both sides of such a box from 1.0.0-beta.4; an older self-hosted API, or an injected data source that assumes west ≤ east, returns no stations for it, so update those before this client.
+- Updated dependencies [[`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`00b1b16`](https://github.com/openwatersio/slackwater/commit/00b1b16d660a7833b49e29ec44ac1a43254f998a)]:
+  - @slackwater/engine@1.0.0-beta.17
+
 ## 1.0.0-beta.10
 
 ### Major Changes
