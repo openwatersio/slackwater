@@ -147,6 +147,18 @@ An array of objects:
 - `level` - The predicted water level
 - `hour` - Hours since the requested `start` time (number)
 
+#### Repeated subordinate heights
+
+For a tide scrubber or other interactive chart, prepare the window once and call `height` as the selected time moves. The returned height in metres equals `getWaterLevelAtTime({ time, offsets }).level`. A plotted timeline can use different turning points or nodal corrections across the span. Prepare the curve with the first and last plotted sample times if the chart uses a snapped timeline. Both endpoints are included. A reading outside the window throws `RangeError`. For ratio corrections, construct the reference in chart datum and apply any requested datum shift to the returned height. Preparation searches the entire window synchronously. For long histories, prepare the visible portion of the chart or do the work off the UI thread.
+
+```typescript
+const predictor = createTidePredictor(referenceConstituents, {
+  offset: referenceDatums.MSL - referenceDatums[chartDatum],
+});
+const curve = predictor.subordinateCurve({ start, end, offsets });
+const height = curve.height(selected);
+```
+
 #### Water level at time - `getWaterLevelAtTime`
 
 Gives you the predicted water level at a specific time.

@@ -1,6 +1,33 @@
 // Slackwater — MIT. Subordinate tide stations.
 import Foundation
 
+public enum SubordinateTideCurveError: Error, Equatable {
+    case invalidWindow
+    case outsideWindow
+}
+
+/// A prepared subordinate tide height evaluator for an inclusive time window.
+public struct SubordinateTideCurve: Sendable {
+    fileprivate let from: Date
+    fileprivate let to: Date
+    fileprivate let filtered: [TideExtreme]
+    fileprivate let raw: [TideExtreme]
+
+    /// Height in metres, equal to the first sample of a one-second timeline starting at `at`.
+    public func height(at: Date) throws(SubordinateTideCurveError) -> Double {
+        guard at >= from && at <= to else { throw .outsideWindow }
+        let end = at.addingTimeInterval(1)
+        let items = makeTimeline(from: at, to: end, step: 1).items
+        let knots = tideKnots(from: at, to: end, first: items.first!, last: items.last!) { from, to, prominence in
+            let turns = prominence == 0 ? raw : filtered
+            let lower = turns.firstIndexAfter { $0.time < from }
+            let upper = turns.firstIndexAfter { $0.time <= to }
+            return Array(turns[lower..<upper])
+        }
+        return halfCosineCurve(through: knots, on: [items[0]])[0].value
+    }
+}
+
 /// A subordinate tide station: no constituents of its own. NOAA publishes time
 /// corrections and a height correction against a reference station's highs and
 /// lows; the curve between two corrected extremes is a half-cosine, which is how
@@ -61,20 +88,46 @@ public struct SubordinateTideStation: Sendable {
         curve(from: from, to: to, step: step).map { TideRatePoint(time: $0.time, rate: $0.rate) }
     }
 
+    /// Find turning points for repeated height readings from `from` through `to`.
+    public func curve(from: Date, to: Date) throws(SubordinateTideCurveError) -> SubordinateTideCurve {
+        guard from <= to, timelineBounds(from: from, to: to.addingTimeInterval(1), step: 1) != nil
+        else { throw .invalidWindow }
+        let start = from.addingTimeInterval(-tidePad)
+        let end = to.addingTimeInterval(1).addingTimeInterval(tidePad)
+        return SubordinateTideCurve(from: from, to: to,
+                                    filtered: extremes(from: start, to: end),
+                                    raw: extremes(from: start, to: end, prominenceThreshold: 0))
+    }
+
     private func curve(from: Date, to: Date, step: TimeInterval) -> [(time: Date, height: Double, rate: Double)] {
-        // Longer than the gap between neighbouring turning points of any daily or faster
-        // constituent. A tide of the annual cycles alone has none within it and draws flat.
-        let pad = 15.0 * 3600
         let items = makeTimeline(from: from, to: to, step: step).items
         guard let first = items.first, let last = items.last else { return [] }
-        var ex = extremes(from: from.addingTimeInterval(-pad), to: to.addingTimeInterval(pad))
-        // Knots have to surround the window. A tide whose turns are all below the threshold,
-        // or kept only days apart, still gets them from its raw turning points.
-        if ex.count < 2 || ex.first!.time > first || ex.last!.time < last {
-            ex = extremes(from: from.addingTimeInterval(-pad), to: to.addingTimeInterval(pad), prominenceThreshold: 0)
-        }
-        return halfCosineCurve(through: ex.map { ($0.time, $0.height) }, on: items)
+        let knots = tideKnots(from: from, to: to, first: first, last: last, query: extremes)
+        return halfCosineCurve(through: knots, on: items)
             .map { (time: $0.time, height: $0.value, rate: $0.rate) }
+    }
+}
+
+private let tidePad = 15.0 * 3600
+
+private func tideKnots(from: Date, to: Date, first: Date, last: Date,
+                       query: (Date, Date, Double) -> [TideExtreme]) -> [(time: Date, value: Double)] {
+    let start = from.addingTimeInterval(-tidePad), end = to.addingTimeInterval(tidePad)
+    var turns = query(start, end, 0.01)
+    if turns.count < 2 || turns.first!.time > first || turns.last!.time < last {
+        turns = query(start, end, 0)
+    }
+    return turns.map { ($0.time, $0.height) }
+}
+
+private extension Array where Element == TideExtreme {
+    func firstIndexAfter(_ precedes: (TideExtreme) -> Bool) -> Int {
+        var lower = startIndex, upper = endIndex
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if precedes(self[middle]) { lower = middle + 1 } else { upper = middle }
+        }
+        return lower
     }
 }
 
