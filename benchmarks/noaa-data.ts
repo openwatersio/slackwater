@@ -18,7 +18,7 @@ interface NoaaResponse {
   predictions?: { t: string; v: string; type: "H" | "L" }[];
 }
 
-function predictions(data: NoaaResponse | null, pair: string): Extreme[] | undefined {
+export function predictions(data: NoaaResponse | null, pair: string): Extreme[] | undefined {
   if (data?.error?.message === noData && !("predictions" in data)) return undefined;
   if (data?.error || !Array.isArray(data?.predictions) || !data.predictions.length) {
     throw new Error(`NOAA ${pair}: ${data?.error?.message ?? "missing predictions"}`);

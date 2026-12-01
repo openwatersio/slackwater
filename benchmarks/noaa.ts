@@ -1,7 +1,13 @@
 import { expect } from "vitest";
-import { checkEventCoverage, matchTideEvents, type Extreme } from "./tide-events.ts";
-import { mkdir } from "fs/promises";
-import { checkNoaaStationCoverage, loadNoaaEvents } from "./noaa-data.ts";
+import {
+  checkReferenceWindow,
+  checkEventCoverage,
+  matchTideEvents,
+  type Extreme,
+} from "./tide-events.ts";
+import { gunzipSync } from "node:zlib";
+import { readFile, mkdir } from "fs/promises";
+import { checkNoaaStationCoverage, loadNoaaEvents, predictions } from "./noaa-data.ts";
 import { createWriteStream } from "fs";
 import { join } from "path";
 import { findStation } from "slackwater";
@@ -47,17 +53,28 @@ console.log(
   `Testing tide predictions against ${stations.length} NOAA stations (scheme=${scheme}, days=${RANGE_DAYS})`,
 );
 
-const now = new Date();
+// The quick replay uses the last three days of the December 2026 annual NOAA tables.
+const quick = FAST
+  ? JSON.parse(gunzipSync(await readFile(join(__dirname, "noaa-quick.json.gz"))).toString())
+  : undefined;
+const now = FAST ? new Date("2026-12-01T00:00:00Z") : new Date();
 const endOfRange = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 const skipped: string[] = [];
 for (const id of stations) {
   const station = await findStation(["noaa", id].join("/"));
   const datum = station.defaultDatum ?? "MTL";
 
-  const noaaEvents = await loadNoaaEvents(id, datum, RANGE_DAYS, endOfRange);
+  const rows = quick?.[id + "-" + datum];
+  const noaaEvents = FAST
+    ? rows
+      ? predictions({ predictions: rows }, id)
+      : undefined
+    : await loadNoaaEvents(id, datum, RANGE_DAYS, endOfRange);
+  if (FAST && noaaEvents)
+    checkReferenceWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
   if (!noaaEvents) {
     const pair = `${id} (${datum})`;
-    console.log(`\nNOAA returned no predictions twice for ${pair}.`);
+    console.log(`\nNo NOAA predictions for ${pair}.`);
     skipped.push(pair);
     checkNoaaStationCoverage(stations.length - skipped.length, stations.length);
     continue;
