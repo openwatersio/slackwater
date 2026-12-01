@@ -3,9 +3,14 @@ import { predictionCorrections, type NodeCorrections } from "./node-corrections/
 import { constituentModels } from "./constituents/index.js";
 import type { ConstituentDefinition } from "./constituents/types.js";
 import type { HarmonicConstituent } from "./harmonics/index.js";
-import type { TimelinePoint, Extreme, ExtremeOffsets } from "./harmonics/prediction.js";
+import type {
+  TimelinePoint,
+  Extreme,
+  ExtremeOffsets,
+  SubordinateTideCurve,
+} from "./harmonics/prediction.js";
 
-export { default as astro } from "./astronomy/index.js";
+export { astro } from "./tidal-astronomy.js";
 export {
   fit,
   fitVersion,
@@ -26,7 +31,7 @@ export { foreman } from "./node-corrections/index.js";
 export { foremanLines } from "./node-corrections/foreman.js";
 export { chsCurrentFit, chsTideFit, projectChsCurrent } from "./chs.js";
 export { default as constituents, defineConstituents } from "./constituents/index.js";
-export type * from "./astronomy/index.js";
+export type { AstroData, AstroValue } from "./tidal-astronomy.js";
 export type * from "./constituents/index.js";
 export type * from "./harmonics/index.js";
 export type * from "./node-corrections/index.js";
@@ -66,16 +71,25 @@ export interface TimelineInput extends TimeSpan {
   offsets?: ExtremeOffsets;
 }
 
+export interface SubordinateCurveInput extends TimeSpan {
+  offsets: ExtremeOffsets;
+}
+
 export interface TidePrediction {
   getTimelinePrediction: (params: TimelineInput) => TimelinePoint[];
   getExtremesPrediction: (params: ExtremesInput) => Extreme[];
   getWaterLevelAtTime: (params: { time: Date; offsets?: ExtremeOffsets }) => TimelinePoint;
 }
 
+export interface TidePredictor extends TidePrediction {
+  /** Find turning points for repeated subordinate height readings over this inclusive window. */
+  subordinateCurve: (params: SubordinateCurveInput) => SubordinateTideCurve;
+}
+
 export function createTidePredictor(
   constituents: HarmonicConstituent[],
   options: TidePredictionOptions = {},
-): TidePrediction {
+): TidePredictor {
   if (options.nodal !== undefined && options.nodal !== "yearly")
     throw new RangeError(`invalidNodal: ${String(options.nodal)}`);
   const { nodeCorrections, latitude, definitions, ...harmonicsOpts } = options;
@@ -88,7 +102,7 @@ export function createTidePredictor(
     ...harmonicsOpts,
   };
 
-  const tidePrediction: TidePrediction = {
+  const tidePrediction: TidePredictor = {
     getTimelinePrediction: ({
       start,
       end,
@@ -117,6 +131,9 @@ export function createTidePredictor(
     }): TimelinePoint => {
       return harmonics(harmonicsOptions).predictionAt(time).getTimelinePrediction({ offsets })[0];
     },
+
+    subordinateCurve: ({ start, end, offsets }) =>
+      harmonics(harmonicsOptions).predictionAt(start).subordinateCurve(end, offsets),
   };
 
   return tidePrediction;

@@ -22,6 +22,10 @@ if (!notice.includes("OpenStreetMap contributors")) {
   throw new Error("dist/NOTICE is missing the station database's attribution");
 }
 
+if (!notice.includes("@openwaters/almanac") || !notice.includes("Don Cross")) {
+  throw new Error("dist/NOTICE is missing Almanac's attribution");
+}
+
 const reported = run(["--version"]).trim();
 if (reported !== version) {
   throw new Error(`--version printed "${reported}", expected "${version}"`);

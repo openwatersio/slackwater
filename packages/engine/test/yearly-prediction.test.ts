@@ -51,15 +51,18 @@ test("finds turns on both sides of New Year using each year's harmonic terms", (
 });
 
 test("uses the reference year when subordinate offsets move the timeline across New Year", () => {
-  const points = yearly.getTimelinePrediction({
-    start: new Date("2027-01-01T01:00:00Z"),
-    end: new Date("2027-01-01T03:00:00Z"),
-    timeFidelity: 3600,
-    offsets: { time: { high: 120, low: 120 }, height: { type: "fixed", high: 0.4, low: 0.4 } },
-  });
+  const start = new Date("2027-01-01T01:00:00Z");
+  const end = new Date("2027-01-01T03:00:00Z");
+  const offsets = {
+    time: { high: 120, low: 120 },
+    height: { type: "fixed" as const, high: 0.4, low: 0.4 },
+  };
+  const points = yearly.getTimelinePrediction({ start, end, timeFidelity: 3600, offsets });
+  const prepared = yearly.subordinateCurve({ start, end, offsets });
   expect(points).toHaveLength(fixture.points.length);
-  for (const [i, { level }] of points.entries()) {
+  for (const [i, { time, level }] of points.entries()) {
     expect(level).toBeCloseTo(fixture.points[i].level + 0.4, 9);
+    expect(prepared.height(time)).toBeCloseTo(level, 9);
   }
 });
 

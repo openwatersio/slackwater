@@ -1,6 +1,5 @@
-import astro from "../astronomy/index.js";
-import { yearlyEpoch } from "../astronomy/yearly.js";
-import { d2r } from "../astronomy/constants.js";
+import { astro, d2r } from "../tidal-astronomy.js";
+import { yearlyEpoch } from "../yearly-epoch.js";
 import type { Constituent } from "../constituents/types.js";
 import { iho, type Fundamentals } from "../node-corrections/index.js";
 import type { ConstituentParam } from "./extremes.js";

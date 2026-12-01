@@ -29,6 +29,8 @@ Importing a package reads no station data: every `slackwater` function that need
 
 For **subordinate stations** (lack their own harmonic data), the code automatically resolves to their reference station via `station.offsets?.reference`. See [packages/slackwater/src/index.ts](packages/slackwater/src/index.ts).
 
+Prepared subordinate tide curves cache turning points for an inclusive window. Each height uses local knot selection. Swift and Kotlin sample their one-second half-cosine timeline, and TypeScript maps through the reference tide at the requested instant.
+
 `findStation` follows redundant tide IDs only to accepted records with a prediction model. An automatic replacement must preserve commercial-use permission from the former record; direct noncommercial lookups remain available.
 
 ### Tidal Constituent & Node Correction System

@@ -8,13 +8,13 @@ import { fitLimits } from "../src/fit.js";
 import { foreman, schureman, type Fundamentals } from "../src/node-corrections/index.js";
 
 const astronomy = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../src/astronomy/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/astronomy/index.js")>();
+vi.mock("../src/tidal-astronomy.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/tidal-astronomy.js")>();
   return {
     ...actual,
-    default: (time: Date) => {
+    astro: (time: Date) => {
       astronomy.calls++;
-      return actual.default(time);
+      return actual.astro(time);
     },
   };
 });

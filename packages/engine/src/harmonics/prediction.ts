@@ -50,10 +50,19 @@ export interface TimelinePredictionOptions {
   offsets?: ExtremeOffsets;
 }
 
+export interface SubordinateTideCurve {
+  /** Height in metres at a time inside the prepared window, including its endpoints. */
+  height(time: Date): number;
+}
+
 export interface Prediction {
   getExtremesPrediction: (options?: ExtremesOptions) => Extreme[];
   getTimelinePrediction: (options?: TimelinePredictionOptions) => TimelinePoint[];
 }
+
+type PreparedPrediction = Prediction & {
+  subordinateCurve: (end: Date, offsets: ExtremeOffsets) => SubordinateTideCurve;
+};
 
 /** Get the height adjustment value for a high or low extreme, with identity default. */
 function getHeightOffset(isHigh: boolean, offsets?: ExtremeOffsets): number {
@@ -109,6 +118,17 @@ function interpolate(fraction: number, a: number, b: number): number {
   return a + fraction * (b - a);
 }
 
+function firstTurnAfter(turns: Extreme[], precedes: (time: number) => boolean): number {
+  let lower = 0;
+  let upper = turns.length;
+  while (lower < upper) {
+    const middle = lower + Math.floor((upper - lower) / 2);
+    if (precedes(turns[middle].time.getTime())) lower = middle + 1;
+    else upper = middle;
+  }
+  return lower;
+}
+
 function predictionFactory({
   timeline: getTimeline,
   constituents,
@@ -119,15 +139,13 @@ function predictionFactory({
   nodal,
   // hatyan calc_HWLW's minimum prominence; NOAA's published hi/lo keeps turns smaller still.
   prominenceThreshold = 0.01,
-}: PredictionFactoryParams): Prediction {
+}: PredictionFactoryParams): PreparedPrediction {
   const startMs = start.getTime();
   const endHour = (end.getTime() - startMs) / 3600000;
 
+  const paramsInputs = { constituents, constituentModels, fundamentals, nodal };
   const correctedParams = createParamsFactory({
-    constituents,
-    constituentModels,
-    fundamentals,
-    nodal,
+    ...paramsInputs,
     start,
     endHour,
   });
@@ -138,10 +156,7 @@ function predictionFactory({
     prominenceThreshold,
     paramsFrom: (dayStart: Date) =>
       createParamsFactory({
-        constituents,
-        constituentModels,
-        fundamentals,
-        nodal,
+        ...paramsInputs,
         start: dayStart,
         endHour: 24,
       })(),
@@ -158,6 +173,48 @@ function predictionFactory({
 
   /** 36-hour buffer in hours — ensures diurnal stations are fully bracketed by extremes. */
   const BUFFER_HOURS = 36;
+  const BUFFER_MS = BUFFER_HOURS * 3600000;
+  const findRefExtremes = (threshold: number, spanHours: number) =>
+    findExtremes(-BUFFER_HOURS, spanHours + BUFFER_HOURS, {
+      ...extremesOptions,
+      prominenceThreshold: threshold,
+    });
+
+  function subordinateCurve(to: Date, offsets: ExtremeOffsets): SubordinateTideCurve {
+    const lastMs = to.getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(lastMs) || lastMs < startMs)
+      throw new RangeError("Invalid tide curve window");
+    // Round the search outward to whole hours so its upper bound includes every point's buffer.
+    const spanHours = Math.ceil((lastMs - startMs) / 3600000);
+    const filtered = findRefExtremes(prominenceThreshold, spanHours);
+    const raw = prominenceThreshold === 0 ? filtered : findRefExtremes(0, spanHours);
+    const { height, time } = offsets;
+    const savedOffsets = {
+      height: { type: height?.type, high: height?.high, low: height?.low },
+      time: { high: time?.high, low: time?.low },
+    };
+    return {
+      height(time: Date) {
+        const tMs = time.getTime();
+        if (!(tMs >= startMs && tMs <= lastMs))
+          throw new RangeError("Time is outside the prepared tide curve");
+        const turns = selectSubordinateTurns(tMs, tMs, savedOffsets, (unfiltered) => {
+          const source = unfiltered ? raw : filtered;
+          const first = firstTurnAfter(source, (t) => t < tMs - BUFFER_MS);
+          const last = firstTurnAfter(source, (t) => t <= tMs + BUFFER_MS);
+          return source.slice(first, last);
+        });
+        const pointParams = createParamsFactory({ ...paramsInputs, start: time, endHour: 0 });
+        return subordinateTimeline(
+          { items: [time], hours: [0] },
+          tMs,
+          savedOffsets,
+          turns,
+          pointParams,
+        )[0].level;
+      },
+    };
+  }
 
   function getTimelinePrediction({ offsets }: TimelinePredictionOptions = {}): TimelinePoint[] {
     const timeline = getTimeline();
@@ -177,26 +234,19 @@ function predictionFactory({
       return results;
     }
 
-    // Subordinate station interpolation: find reference extremes in a wider
-    // range for proper bracketing, build keyframes, then use proportional
-    // domain-mapping to rescale the reference curve.
-    const findRefExtremes = (threshold: number) =>
-      findExtremes(-BUFFER_HOURS, endHour + BUFFER_HOURS, {
-        ...extremesOptions,
-        prominenceThreshold: threshold,
-      });
-    // Keyframes have to surround the window in subordinate time. A tide whose
-    // turns are all below the threshold, or kept only days apart, still gets
-    // them from its raw turning points.
-    const subTime = (e: Extreme) =>
-      e.time.getTime() + ((e.high ? offsets.time?.high : offsets.time?.low) ?? 0) * 60 * 1000;
-    const surrounds = (list: Extreme[]) =>
-      list.length >= 2 &&
-      list.some((e) => subTime(e) <= startMs) &&
-      list.some((e) => subTime(e) >= startMs + endHour * 3600000);
-    let refExtremes = findRefExtremes(prominenceThreshold);
-    if (!surrounds(refExtremes)) refExtremes = findRefExtremes(0);
+    const turns = selectSubordinateTurns(startMs, startMs + endHour * 3600000, offsets, (raw) =>
+      findRefExtremes(raw ? 0 : prominenceThreshold, endHour),
+    );
+    return subordinateTimeline(timeline, startMs, offsets, turns, correctedParams);
+  }
 
+  function subordinateTimeline(
+    timeline: Timeline,
+    startMs: number,
+    offsets: ExtremeOffsets,
+    refExtremes: Extreme[],
+    correctedParams: ReturnType<typeof createParamsFactory>,
+  ): TimelinePoint[] {
     // This should never happen since the input timeline should be fully bracketed by extremes,
     // but we need at least two extremes to interpolate between.
     // v8 ignore if -- @preserve
@@ -269,7 +319,24 @@ function predictionFactory({
     return results;
   }
 
-  return Object.freeze({ getExtremesPrediction, getTimelinePrediction });
+  return Object.freeze({ getExtremesPrediction, getTimelinePrediction, subordinateCurve });
+}
+
+function selectSubordinateTurns(
+  startMs: number,
+  endMs: number,
+  offsets: ExtremeOffsets,
+  query: (raw: boolean) => Extreme[],
+): Extreme[] {
+  // Small tides can need their raw turns to bracket the prediction in subordinate time.
+  const subTime = (e: Extreme) =>
+    e.time.getTime() + ((e.high ? offsets.time?.high : offsets.time?.low) ?? 0) * 60 * 1000;
+  const filtered = query(false);
+  return filtered.length >= 2 &&
+    filtered.some((e) => subTime(e) <= startMs) &&
+    filtered.some((e) => subTime(e) >= endMs)
+    ? filtered
+    : query(true);
 }
 
 export default predictionFactory;

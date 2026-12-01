@@ -1,4 +1,4 @@
-import { d2r } from "./astronomy/constants.js";
+import { d2r } from "./tidal-astronomy.js";
 import type { HarmonicSample } from "./fit.js";
 
 /**

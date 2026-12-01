@@ -2,7 +2,7 @@ import prediction from "./prediction.js";
 import defaultConstituentModels from "../constituents/index.js";
 import type { Constituent } from "../constituents/types.js";
 import { iho, Fundamentals } from "../node-corrections/index.js";
-import { d2r } from "../astronomy/constants.js";
+import { d2r } from "../tidal-astronomy.js";
 import type { HarmonicConstituent, Prediction } from "./prediction.js";
 
 export type * from "./prediction.js";
@@ -60,6 +60,10 @@ const getTimeline = (start: Date, end: Date, seconds: number = 10 * 60) => {
   };
 };
 
+type PreparedHarmonics = Omit<Harmonics, "predictionAt"> & {
+  predictionAt: (time: Date) => ReturnType<typeof prediction>;
+};
+
 const harmonicsFactory = ({
   harmonicConstituents,
   constituentModels = defaultConstituentModels,
@@ -67,7 +71,7 @@ const harmonicsFactory = ({
   fundamentals = iho,
   nodal,
   prominenceThreshold,
-}: HarmonicsOptions): Harmonics => {
+}: HarmonicsOptions): PreparedHarmonics => {
   if (!Array.isArray(harmonicConstituents)) {
     throw new Error("Harmonic constituents are not an array");
   }
@@ -95,7 +99,7 @@ const harmonicsFactory = ({
   let start = new Date();
   let end = new Date();
 
-  const harmonics: Harmonics = {} as Harmonics;
+  const harmonics = {} as PreparedHarmonics;
 
   harmonics.setTimeSpan = (startTime: Date | number, endTime: Date | number): Harmonics => {
     start = getDate(startTime);
@@ -124,7 +128,7 @@ const harmonicsFactory = ({
     });
   };
 
-  harmonics.predictionAt = (time: Date): Prediction =>
+  harmonics.predictionAt = (time: Date) =>
     prediction({
       timeline: () => ({ items: [time], hours: [0] }),
       constituents,

@@ -1,4 +1,4 @@
-import astro from "./index.js";
+import { astro } from "./tidal-astronomy.js";
 
 const utcDate = (year: number, month: number, day: number) =>
   new Date(new Date(0).setUTCFullYear(year, month, day));

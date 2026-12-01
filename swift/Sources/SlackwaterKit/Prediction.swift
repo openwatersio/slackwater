@@ -113,17 +113,25 @@ final class ParamProvider {
 /// Timeline of sample instants (Slackwater getTimeline): start floored, end ceiled to `step`.
 struct Timeline { let items: [Date]; let hours: [Double]; let startMs: Double; let endHour: Double }
 
+func timelineBounds(from: Date, to: Date, step: TimeInterval) -> (start: Double, end: Double)? {
+    guard step.isFinite && step > 0 else { return nil }
+    let start = (from.timeIntervalSince1970 / step).rounded(.down) * step
+    let end = (to.timeIntervalSince1970 / step).rounded(.up) * step
+    guard start.isFinite && end.isFinite && step >= max(start.ulp, end.ulp) else { return nil }
+    return (start, end)
+}
+
 func makeTimeline(from: Date, to: Date, step: TimeInterval) -> Timeline {
-    let s = step
-    let startSec = (from.timeIntervalSince1970 / s).rounded(.down) * s
-    let endSec = (to.timeIntervalSince1970 / s).rounded(.up) * s
+    guard let (startSec, endSec) = timelineBounds(from: from, to: to, step: step) else {
+        return Timeline(items: [], hours: [], startMs: 0, endHour: 0)
+    }
     var items: [Date] = []
     var hours: [Double] = []
     var t = startSec
     while t <= endSec {
         items.append(Date(timeIntervalSince1970: t))
         hours.append((t - startSec) / 3600)
-        t += s
+        t += step
     }
     return Timeline(items: items, hours: hours, startMs: startSec * 1000, endHour: (endSec - startSec) / 3600)
 }
