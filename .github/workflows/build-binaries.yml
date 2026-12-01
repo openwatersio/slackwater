@@ -1,10 +1,25 @@
 name: Build CLI Binaries
 
 on:
-  workflow_dispatch: # Allow manual triggering (uses latest @slackwater/cli release)
+  workflow_call:
+    inputs:
+      candidate:
+        description: Run only the prepublication build and smoke tests
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published @slackwater/cli@<version> tag (defaults to the most recent CLI GitHub release)"
+        type: string
   push:
+    branches-ignore: [main]
+    tags: ["**"]
   release:
     types: [published]
+
+permissions:
+  contents: read
 
 jobs:
   resolve-tag:
@@ -13,35 +28,50 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       should_release: ${{ steps.resolve.outputs.should_release }}
+      needs_binaries: ${{ steps.resolve.outputs.needs_binaries }}
     steps:
       - name: Resolve tag
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          DISPATCH_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
-            if [[ "$TAG" == @slackwater/cli@* ]]; then
-              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-              echo "should_release=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "should_release=false" >> "$GITHUB_OUTPUT"
+          if [[ "$CANDIDATE" != "true" && "$GITHUB_EVENT_NAME" == "release" && "$RELEASE_TAG" == @slackwater/cli@* ]]; then
+            TAG="$RELEASE_TAG"
+          elif [[ "$CANDIDATE" != "true" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::Dispatch the maintained workflow on main and pass the CLI tag as input."
+              exit 1
             fi
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG=$(gh api repos/${{ github.repository }}/releases --jq '[.[] | select(.tag_name | startswith("@slackwater/cli@"))][0].tag_name')
-            if [ -n "$TAG" ]; then
-              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-              echo "should_release=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "should_release=false" >> "$GITHUB_OUTPUT"
+            TAG="$DISPATCH_TAG"
+            if [[ -z "$TAG" ]]; then
+              gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+              TAG=$(jq -r '[.[][] | select((.draft | not) and (.tag_name | startswith("@slackwater/cli@")))] | max_by(.published_at).tag_name // empty' releases.json)
             fi
           else
             echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "needs_binaries=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [[ ! "$TAG" =~ ^@slackwater/cli@[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "::error::A published CLI release tag is required."
+            exit 1
+          fi
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,assets)
+          jq -e --arg tag "$TAG" '.tagName == $tag and (.isDraft | not)' <<< "$release" >/dev/null
+          needs_binaries=$(jq -r '([ "slackwater-linux-x64.tar.gz", "slackwater-darwin-arm64.tar.gz", "slackwater-win-x64.zip" ] - [.assets[].name]) | length > 0' <<< "$release")
+          {
+            echo "tag=$TAG"
+            echo "should_release=true"
+            echo "needs_binaries=$needs_binaries"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
     needs: resolve-tag
+    if: needs.resolve-tag.outputs.needs_binaries == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -56,6 +86,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.resolve-tag.outputs.tag && format('refs/tags/{0}', needs.resolve-tag.outputs.tag) || github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7.1.0
@@ -111,38 +143,70 @@ jobs:
           path: packages/cli/slackwater-${{ matrix.target }}.*
 
   checksums:
-    if: needs.resolve-tag.outputs.should_release == 'true'
+    if: ${{ !cancelled() && needs.resolve-tag.outputs.should_release == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     name: Upload release assets
     needs: [resolve-tag, build]
     runs-on: ubuntu-latest
-    # The only job with a write token; it runs no checkout, install, or build
+    concurrency: cli-assets-${{ needs.resolve-tag.outputs.tag }}
+    # The write job handles archive bytes only and never checks out or runs release code.
     permissions:
       contents: write
     steps:
-      - name: Download all artifacts
+      - name: Download built archives
+        if: needs.build.result == 'success'
         uses: actions/download-artifact@v8.0.2
         with:
-          path: artifacts
+          pattern: slackwater-*
+          path: built
+          merge-multiple: true
 
-      - name: Generate checksums file
+      - name: Reconcile release archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
-          cd artifacts
-          sha256sum */slackwater-* | sed 's|[^ ]*/||' > ../checksums.txt
-          cat ../checksums.txt
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets > release.json
+          jq -r '.assets[].name' release.json > asset-names
+          mkdir published
+          archives=(slackwater-linux-x64.tar.gz slackwater-darwin-arm64.tar.gz slackwater-win-x64.zip)
+          missing=()
+          : > checksums.txt
+          for file in "${archives[@]}"; do
+            if grep -Fxq "$file" asset-names; then
+              # Recent assets have a GitHub-computed digest. Older releases
+              # need one download to verify the bytes already in the release.
+              digest=$(jq -er --arg name "$file" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0) | .digest // ""' release.json)
+              if [[ "$digest" =~ ^sha256:([a-f0-9]{64})$ ]]; then
+                echo "${BASH_REMATCH[1]}  $file" >> checksums.txt
+                continue
+              fi
+              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir published
+            else
+              cp "built/$file" "published/$file"
+              missing+=("$file")
+            fi
+            test -s "published/$file"
+            (cd published && sha256sum "$file") >> checksums.txt
+          done
+          # A previously published manifest is a promise to installers. Verify it
+          # against the actual and recovered archive bytes before uploading anything.
+          if grep -Fxq checksums.txt asset-names; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern checksums.txt --dir published
+            diff -u <(sort published/checksums.txt) <(sort checksums.txt)
+          fi
+          for file in "${missing[@]}"; do
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "published/$file"
+          done
+          if ! grep -Fxq checksums.txt asset-names; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" checksums.txt
+          fi
 
       - name: Upload checksums artifact
         uses: actions/upload-artifact@v7.0.2
         with:
           name: checksums
           path: checksums.txt
-
-      - name: Upload binaries and checksums to release
-        uses: softprops/action-gh-release@v3.0.4
-        with:
-          tag_name: ${{ needs.resolve-tag.outputs.tag }}
-          files: |
-            artifacts/*/slackwater-*
-            checksums.txt
+          overwrite: true
 
   update-homebrew:
     if: needs.resolve-tag.outputs.should_release == 'true'
@@ -151,11 +215,35 @@ jobs:
     # before it dispatches this one, so it does not wait on the binaries
     needs: [resolve-tag]
     runs-on: ubuntu-latest
+    concurrency:
+      group: update-homebrew
+      queue: max
     steps:
-      - name: Checkout
+      - name: Checkout maintained formula template and version check
         uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            packages/cli/homebrew
+            scripts/cli-distribution.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check current tap version
+        id: tap
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          git clone --depth=1 https://github.com/openwatersio/homebrew-tap.git tap
+          if [[ ! -f tap/Formula/slackwater.rb ]]; then
+            echo "::notice::Formula/slackwater.rb has not been added to the tap."
+            exit 0
+          fi
+          decision=$(node scripts/cli-distribution.mjs tap/Formula/slackwater.rb "${TAG##*@}")
+          echo "decision=$decision" >> "$GITHUB_OUTPUT"
 
       - name: Generate formula
+        if: steps.tap.outputs.decision == 'update'
         env:
           TAG: ${{ needs.resolve-tag.outputs.tag }}
           REPO: ${{ github.repository }}
@@ -163,7 +251,7 @@ jobs:
           VERSION="${TAG##*@}"
           TARBALL="https://registry.npmjs.org/@slackwater/cli/-/cli-${VERSION}.tgz"
           # The registry can lag a moment behind the publish that dispatched this run
-          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors "$TARBALL" -o cli.tgz
+          curl -fsSL --connect-timeout 10 --max-time 60 --retry 8 --retry-max-time 300 --retry-all-errors "$TARBALL" -o cli.tgz
           SHA_NPM=$(sha256sum cli.tgz | cut -d' ' -f1)
 
           sed \
@@ -174,20 +262,16 @@ jobs:
           if grep -n '{{' slackwater.rb; then exit 1; fi
 
       - name: Push to Homebrew tap
+        if: steps.tap.outputs.decision == 'update'
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/openwatersio/homebrew-tap.git" tap
-          # The tap adds Formula/slackwater.rb itself; releases only update it once it exists
-          if [ ! -f tap/Formula/slackwater.rb ]; then
-            echo "::notice::Formula/slackwater.rb is not in the tap yet; skipping the Homebrew update for ${TAG}"
-            exit 0
-          fi
           cp slackwater.rb tap/Formula/slackwater.rb
           cd tap
+          git diff --quiet -- Formula/slackwater.rb && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/slackwater.rb
           git commit -m "Update slackwater to ${TAG}"
-          git push
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push

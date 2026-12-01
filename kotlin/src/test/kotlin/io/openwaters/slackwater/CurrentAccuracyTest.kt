@@ -4,12 +4,44 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.math.abs
 import kotlin.test.*
 
+private fun checkCoverage(group: String, stations: List<JsonObject>, idField: String) {
+    val expected = fixture("currents-noaa-coverage").getValue(group).obj()
+    assertEquals(expected.keys, stations.map { it.string(idField) }.toSet(), group)
+    assertEquals(expected.size, stations.size, group)
+    for (station in stations) {
+        val id = station.string(idField)
+        val counts = expected.getValue(id).obj()
+        val rows = station.array("events")
+        assertEquals(counts.number("bin"), station.number("bin"), id)
+        assertEquals(counts.number("events").toInt(), rows.size, id)
+        assertEquals(counts.number("slacks").toInt(), rows.count { it.obj().string("kind") == "slack" }, id)
+    }
+}
+
 internal fun checkCurrentAccuracy(station: JsonObject, events: List<CurrentEvent>, timeMinutes: Double, knots: Double, threshold: Double = 0.0): Int {
     var checked = 0
     var weak = 0
-    for (item in station.array("events")) {
-        val e = item.obj()
-        if (e.string("kind") == "slack") continue
+    val rows = station.array("events").map { it.obj() }
+    val matchedSlacks = mutableSetOf<CurrentEvent>()
+    for ((i, e) in rows.withIndex()) {
+        if (e.string("kind") == "slack") {
+            val before = rows.getOrNull(i - 1)?.string("kind")
+            val after = rows.getOrNull(i + 1)?.string("kind")
+            val lull = when {
+                before == "maxEbb" && after == before -> CurrentEventKind.MIN_EBB
+                before == "maxFlood" && after == before -> CurrentEventKind.MIN_FLOOD
+                else -> null
+            }
+            val time = e.instant("time")
+            val near = events.filter {
+                (it.kind == (lull ?: CurrentEventKind.SLACK)) &&
+                    abs(secondsBetween(it.time, time)) < timeMinutes * 60
+            }
+            assertEquals(1, near.size, "NOAA slack at $time")
+            assertTrue(abs(near.single().speedKnots - e.number("speed")) < knots, "slack speed at $time")
+            assertTrue(matchedSlacks.add(near.single()), "reused event at $time")
+            continue
+        }
         if (abs(e.number("speed")) < threshold) { weak++; continue }
         val kind = currentKind(e.string("kind"))
         val match = assertNotNull(events.filter {
@@ -25,7 +57,12 @@ internal fun checkCurrentAccuracy(station: JsonObject, events: List<CurrentEvent
         assertTrue(abs(abs(match.speedKnots) - abs(e.number("speed"))) < knots)
         checked++
     }
-    println("NOAA events: $checked compared, $weak weak extrema reported without strict timing")
+    assertTrue(matchedSlacks.isNotEmpty(), "expected NOAA slack rows")
+    val span = rows.first().instant("time")..rows.last().instant("time")
+    for (event in events.filter { it.kind == CurrentEventKind.SLACK && it.time in span }) {
+        assertTrue(event in matchedSlacks, "extra slack at ${event.time}")
+    }
+    println("NOAA events: $checked extrema and ${matchedSlacks.size} slacks compared, $weak weak extrema without strict timing")
     assertTrue(checked > 0)
     return checked
 }
@@ -36,6 +73,7 @@ internal fun oracleSpan(station: JsonObject): Pair<java.time.Instant, java.time.
 class CurrentAccuracyTest {
     @Test fun subordinateNoaaAccuracy() {
         val c = fixture("currents-golden-subordinate")
+        checkCoverage("subordinate", listOf(c), "sub")
         val ref = CurrentStation(c.constituents("refConstituents"), c.number("refFloodDirection"), c.number("refEbbDirection"), c.number("refOffset"))
         val (from, to) = oracleSpan(c)
         checkCurrentAccuracy(c, c.subordinate(ref).events(from, to), 30.0, 0.40)
@@ -43,7 +81,7 @@ class CurrentAccuracyTest {
     @Test fun subordinateBatchNoaaAccuracy() {
         val records = fixture("currents-sample").array("stations").map { it.obj() }.associateBy { it.string("id") }
         val cases = fixture("currents-golden-sub-batch").array("stations")
-        assertEquals(9, cases.size)
+        checkCoverage("sub-batch", cases.map { it.obj() }, "id")
         for (item in cases) {
             val golden = item.obj()
             val c = records.getValue(golden.string("id"))
@@ -56,12 +94,13 @@ class CurrentAccuracyTest {
     }
     @Test fun harmonicCurrentNoaaAccuracy() {
         val h = fixture("currents-golden-harmonic")
+        checkCoverage("harmonic", listOf(h), "station")
         val (from, to) = oracleSpan(h)
         checkCurrentAccuracy(h, h.current().events(from, to), 20.0, 0.30)
     }
     @Test fun homePassesNoaaAccuracy() {
         val cases = fixture("currents-golden-home").array("stations")
-        assertEquals(6, cases.size)
+        checkCoverage("home", cases.map { it.obj() }, "id")
         for (item in cases) {
             val c = item.obj()
             val s = c.current()

@@ -1,0 +1,110 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+import createFetch from "make-fetch-happen";
+import { checkReferenceWindow, type Extreme } from "./tide-events.ts";
+
+const fetch = createFetch.defaults({ retry: 10 });
+const noData = "No Predictions data was found. Please make sure the Datum input is valid.";
+
+export function checkNoaaStationCoverage(available: number, total: number) {
+  if (total === 0 || available < Math.ceil(0.997 * total)) {
+    throw new Error(`NOAA station coverage: ${available}/${total} available (minimum 99.7%)`);
+  }
+}
+
+interface NoaaResponse {
+  error?: { message?: string };
+  predictions?: { t: string; v: string; type: "H" | "L" }[];
+}
+
+function predictions(data: NoaaResponse | null, pair: string): Extreme[] | undefined {
+  if (data?.error?.message === noData && !("predictions" in data)) return undefined;
+  if (data?.error || !Array.isArray(data?.predictions) || !data.predictions.length) {
+    throw new Error(`NOAA ${pair}: ${data?.error?.message ?? "missing predictions"}`);
+  }
+
+  let previous = -Infinity;
+  return data.predictions.map((row) => {
+    const stamp = typeof row?.t === "string" ? row.t.replace(" ", "T") : "";
+    const time = Date.parse(stamp + ":00Z");
+    const level = Number(row?.v);
+    if (
+      !Number.isFinite(time) ||
+      new Date(time).toISOString().slice(0, 16).replace("T", " ") !== row.t ||
+      typeof row?.v !== "string" ||
+      !row.v.trim() ||
+      !Number.isFinite(level) ||
+      (row.type !== "H" && row.type !== "L")
+    )
+      throw new Error(`NOAA ${pair}: invalid high/low prediction`);
+    if (time <= previous)
+      throw new Error(`NOAA ${pair}: high/low timestamps must increase at ${row.t}`);
+    previous = time;
+    return { time, level, type: row.type };
+  });
+}
+
+export async function loadNoaaEvents(
+  station: string,
+  datum: string,
+  days: number,
+  end: Date,
+  cacheDir = ".test-cache",
+  request: (
+    url: string,
+    options: { signal: AbortSignal; timeout: number },
+  ) => Promise<{
+    ok: boolean;
+    status: number;
+    json(): Promise<NoaaResponse>;
+  }> = fetch,
+) {
+  const pair = `${station}/${datum}`;
+  const stamp = end.toISOString().slice(0, 10);
+  const start = end.getTime() - days * 86_400_000;
+  const path = join(cacheDir, `${station}-${datum}-${days}d-${stamp}.json`);
+  function decode(data: NoaaResponse) {
+    const events = predictions(data, pair);
+    if (events) checkReferenceWindow(events, start, end.getTime(), "NOAA " + pair);
+    return events;
+  }
+  try {
+    const events = decode(JSON.parse(await readFile(path, "utf8")));
+    if (events) return events;
+  } catch {
+    // Older caches also contain API errors. Only reuse valid predictions.
+  }
+
+  const url = new URL("https://api.tidesandcurrents.noaa.gov/api/prod/datagetter");
+  url.search = new URLSearchParams({
+    datum,
+    station,
+    range: String(days * 24),
+    end_date: stamp.replaceAll("-", "") + " 00:00",
+    product: "predictions",
+    time_zone: "gmt",
+    units: "metric",
+    format: "json",
+    interval: "hilo",
+  }).toString();
+
+  async function fetchEvents() {
+    const response = await request(url.toString(), {
+      signal: AbortSignal.timeout(300_000),
+      timeout: 300_000,
+    });
+    if (!response.ok || response.status !== 200)
+      throw new Error(`NOAA ${pair}: HTTP ${response.status}`);
+    const data = await response.json();
+    const events = decode(data);
+    if (events) await writeFile(path, JSON.stringify(data));
+    return events;
+  }
+
+  const events = await fetchEvents();
+  if (events) return events;
+  // NOAA sometimes returns its no-predictions message for a window that has data.
+  await setTimeout(1000);
+  return fetchEvents();
+}

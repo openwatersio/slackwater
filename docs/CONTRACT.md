@@ -66,7 +66,7 @@ Kotlin subordinate tide and current curves expand their event context until corr
 - Fixed subordinate corrections add to height; ratio corrections multiply height. Unequal high and low time corrections may reorder events, so results are returned in time order.
 - A subordinate current reduction uses the reference's major-axis crossings, even when cross-flow means the reference has no true slack. It uses the offset for the phase of the next maximum following each crossing: slack-before-flood or slack-before-ebb. Minima keep their kind and use the time adjustment and speed ratio for their signed direction, as maxima do.
 - Some current stations publish no flood or ebb direction. TypeScript takes directions as optional and leaves `direction` off events for a phase without one, because 0 would read as due north. Swift current events carry no direction. The Swift `CurrentStation` and `SubordinateStation` direction parameters are optional; callers pass nil for an unpublished bearing. Their numeric phase properties retain a zero placeholder for source compatibility, while timeline calculations preserve the missing value. Timeline points omit direction when the vector is zero or the bearing is unknown.
-- Current validation applies strict event tolerances only at navigationally significant speeds of at least 0.75 kn. Weak, nearly flat extrema have unstable event times and are reported without gating the suite.
+- Every published slack row must meet its station’s timing and speed tolerances. The six home-pass stations use a 0.75 kn minimum for their extrema checks.
 - Readings reach events within one second: a slack, maximum or turn event within one second of the instant decides the state.
 - A reading is undefined, nil or null when the timeline, or the rates it was given, do not cover the instant, in all three engines.
 - A zero vector (magnitude at or below 1e-9) has no direction.
@@ -95,7 +95,7 @@ These gates compare Swift and Kotlin results with fixtures generated from the Ty
 
 ## Physical accuracy
 
-These gates compare the Swift and Kotlin implementations with checked-in NOAA CO-OPS predictions. They measure model accuracy rather than language parity.
+Swift and Kotlin compare tides with checked-in NOAA CO-OPS predictions. TypeScript, Swift and Kotlin compare currents with the same NOAA event tables.
 
 | Area                           | Stations                                        | Tolerance               | Swift observed maximum |
 | ------------------------------ | ----------------------------------------------- | ----------------------- | ---------------------- |
@@ -104,6 +104,8 @@ These gates compare the Swift and Kotlin implementations with checked-in NOAA CO
 | Harmonic currents              | PUG1741                                         | `< 20 min`; `< 0.30 kn` | `3.2 min`; `0.036 kn`  |
 | Significant home-pass currents | Six Salish Sea stations, events `>= 0.75 kn`    | `< 20 min`; `< 0.35 kn` | `2.9 min`; `0.072 kn`  |
 | Subordinate currents           | PCT0236 and nine-station batch                  | `< 30 min`; `< 0.40 kn` | `1.4 min`; `0.020 kn`  |
+
+The current rows in the table give maximum errors for extrema. The three ports also check every published slack row in these fixtures, including those at the six home passes. Each row must match one modeled event within the station's existing time and speed tolerances. The checks reject extra modeled reversals between the first and last published events. Across 16 stations the fixtures contain 166 distinct slack rows. The three ports check station IDs, bins, event counts, and slack counts against `fixtures/currents-noaa-coverage.json`, recorded from the same NOAA tables. A true reversal matches a modeled slack. When the published peaks on both sides have the same phase, the row matches a near-zero modeled minimum of that phase. At Admiralty Inlet on June 2 at 11:24 UTC, NOAA labels a −0.10 kn ebb lull as slack. The fixtures preserve NOAA’s signed major-axis velocity in knots for every event. [NOAA CO-OPS event table for PUG1616, bin 31](https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20260602&end_date=20260602&station=PUG1616&bin=31&product=currents_predictions&interval=max_slack&units=english&time_zone=gmt&format=json)
 
 TypeScript also checks `fixtures/currents-vector-noaa.json` against NOAA CO-OPS `vel_type=speed_dir` output for PUG1741 bin 27 over 48 hourly samples. The gate is `< 0.15 kn` magnitude error and `< 5°` circular direction error when NOAA magnitude is at least 0.75 kn. The fixture records both NOAA source URLs; it is independent of Slackwater-generated parity values.
 

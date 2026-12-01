@@ -85,7 +85,9 @@ private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
 /// tolerances as Friday Harbor: ±15 min, ±0.15 m.
 @Test func subordinatesMatchNOAA() throws {
     let fx = try loadFixture("realworld-subordinates", as: SubordinateFixture.self)
+    #expect(Set(fx.cases.map(\.station)) == ["noaa/TEC4635", "noaa/1613077"])
     for c in fx.cases {
+        try #require(!c.official.isEmpty, "missing NOAA heights at \(c.station)")
         let sub = build(c)
         let computed = sub.extremes(from: parseISO(fx.start).addingTimeInterval(-3600),
                                     to: parseISO(fx.end).addingTimeInterval(3600))
@@ -126,7 +128,7 @@ private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
 /// neighbours, and the rate series shares its timeline and sign with the curve.
 @Test func subordinateCurveInterpolatesBetweenExtremes() throws {
     let fx = try loadFixture("realworld-subordinates", as: SubordinateFixture.self)
-    let sub = build(fx.cases[0])
+    let sub = build(try #require(fx.cases.first))
     let from = parseISO(fx.start), to = parseISO(fx.end)
     let extremes = sub.extremes(from: from, to: to)
     let heights = sub.heights(from: from, to: to, step: 60)

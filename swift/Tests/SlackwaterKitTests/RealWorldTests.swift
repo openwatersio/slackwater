@@ -18,6 +18,7 @@ private struct RealWorldFixture: Decodable {
 /// looser than the Slackwater-oracle tests: ±15 min, ±0.15 m.
 @Test func fridayHarborMatchesNOAA() throws {
     let fx = try loadFixture("realworld-friday-harbor", as: RealWorldFixture.self)
+    try #require(!fx.official.isEmpty, "missing NOAA heights at Friday Harbor")
     let station = Station(
         constituents: fx.constituents.map { HarmonicConstituent(name: $0.name, amplitude: $0.amplitude, phase: $0.phase) },
         offset: fx.offset

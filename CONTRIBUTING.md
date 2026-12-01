@@ -40,7 +40,10 @@ The predictor uses the harmonic constituents defined in [data.json](packages/eng
 ```typescript
 createTidePredictor(constituents, { nodeCorrections: "iho" }); // default
 createTidePredictor(constituents, { nodeCorrections: "schureman" });
-createTidePredictor(constituents, { nodeCorrections: "foreman", latitude: 59.9 });
+createTidePredictor(constituents, {
+  nodeCorrections: "foreman",
+  latitude: 59.9,
+});
 ```
 
 `fit` and the predictors pick and check the set through `correctionsFor` and `checkForemanLine` in [resolve.ts](packages/engine/src/node-corrections/resolve.ts), so they check the set and latitude alike and refuse the built-in catalog lines that are incompatible with Foreman. TypeScript fitting, selection and prediction, plus Swift and Kotlin prediction, reject the same incompatible arguments even when supplied as aliases, compound members or phases shifted by a whole turn. They share `fixtures/foreman-definition-compatibility.json`. The TypeScript predictors read a null or empty set as IHO's and skip names the catalog doesn't know where `fit` throws `unknownConstituent`. Under Foreman they refuse t_tide's H1 and H2. The TypeScript station wrappers pass the metadata that accompanies the harmonic constants. They use the correction method and constituent definitions from the database when present. Foreman's latitude belongs to the harmonic reference. The tide wrapper reads it from the record or resolves it through `options.reference`. Swift and Kotlin predict with IHO's, Schureman's or Foreman's (`NodeCorrections`), carried by the catalog a station predicts with, so subordinates follow their reference; Foreman's tables reach them through `gen-catalog.mjs`. All three check `fixtures/foreman-utide.json`, UTide's own f and u written by `packages/engine/scripts/gen-foreman.py`, and `fixtures/prediction-foreman.json`, written by `gen-golden.mjs`. The same generator writes `fixtures/prediction-schureman.json` for Swift and Kotlin tide and current parity. TypeScript, Swift and Kotlin also read `fixtures/schureman-equations.json` for individual factors and phases. This fixture is maintained by hand and checked by the language test suites.
@@ -150,11 +153,23 @@ The React station pages share `Scrubber.tsx` for movement and next-event comment
 
 ### Package Publishing
 
-This project uses [Changesets](https://github.com/changesets/changesets) for versioning and publishing. Each package has a `prepack` script that runs its build before `npm publish` using `tsdown`.
-
-Release automation uses Changesets CLI v3 and `changesets/action` v2. Run `npm run test:release` to check versioning, lockfile updates, beta and stable tags, and sequential publishing without publishing to npm. Versioned prerelease changesets live in `.changeset/pre/`; pending changesets stay in `.changeset/` until the next version step.
+Changesets prepares the Version Packages PR on the current main commit and refreshes the workspace lockfile. Versioned prerelease changesets live in `.changeset/pre/`. Pending changesets stay in `.changeset/` until the next version step. Run `npm run test:release` to exercise versioning, packaging, and release recovery locally.
 
 ### Release Notes
+
+Every main push runs CI, the full reference benchmarks, the npm and Actions lockfile checks, and the three-platform CLI build and smoke tests. A push that changes public workspace versions stages their built npm tarballs and checks each package entry point. Once the checks pass, the release job publishes those same tarballs in workspace dependency order with npm provenance and lifecycle scripts disabled.
+
+Rerun the original Release workflow to finish a partial publish, even after main advances. Its push range selects the package versions and its tested SHA identifies their source. An existing npm version must have that exact `gitHead`, and an existing Git tag must resolve to that SHA. A delayed older version uses the npm `backfill` tag to preserve a newer `latest` or prerelease channel. After npm succeeds for every candidate, the workflow reconciles the tags and per-package GitHub releases and dispatches CLI distribution for the exact CLI tag. If the version-changing commit fails a check and a later fix on main passes it, recover the intended versions from that corrected main commit. Pass the full SHA of the original version-changing commit. Recovery reruns every release gate and selects only public package versions introduced by that commit. It reports superseded versions and continues with those still current on main. Before publishing a package, it checks that its internal runtime dependencies are already available on npm or precede it in the same publish plan. A version already published or tagged from another SHA requires a new version or a retry of its original run.
+
+```bash
+gh workflow run release.yml --ref main -f recover='<original-version-commit-sha>'
+```
+
+To repair binaries, checksums, or the Homebrew formula for an existing CLI release, dispatch the maintained workflow on `main` with the published tag.
+
+```bash
+gh workflow run build-binaries.yml --ref main -f tag='@slackwater/cli@<version>'
+```
 
 Each changeset summary becomes a line in the release notes, so write it for the people using Slackwater: say what changed for them, not how it was implemented, and keep to one change per changeset. Follow the org guidance on [release titles and notes](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md#release-notes).
 

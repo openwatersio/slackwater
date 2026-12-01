@@ -20,6 +20,7 @@ import {
 } from "./_mocks/currents-catalog.js";
 
 interface HarmonicGolden {
+  bin: number;
   station: string;
   floodDirection: number;
   ebbDirection: number;
@@ -29,6 +30,7 @@ interface HarmonicGolden {
 }
 
 interface SubordinateGolden {
+  bin: number;
   sub: string;
   refConstituents: FixtureConstituent[];
   refFloodDirection: number;
@@ -86,12 +88,64 @@ function eventSpan(events: FixtureEvent[]) {
   };
 }
 
-/** Compare computed max flood/ebb events with NOAA's, within tolerances. */
+type StationCoverage = { bin: number; events: number; slacks: number };
+
+function checkCoverage(
+  group: string,
+  stations: { id: string; bin: number; events: FixtureEvent[] }[],
+) {
+  const expected =
+    loadFixture<Record<string, Record<string, StationCoverage>>>("currents-noaa-coverage")[group];
+  const actual = Object.fromEntries(
+    stations.map(({ id, bin, events }) => [
+      id,
+      { bin, events: events.length, slacks: events.filter((e) => e.kind === "slack").length },
+    ]),
+  );
+  expect(stations.length, group).toBe(Object.keys(expected).length);
+  expect(actual, group).toEqual(expected);
+}
+
+// NOAA also labels a near-zero lull between peaks of the same phase as slack.
+function checkSlacks(
+  computed: CurrentEvent[],
+  golden: FixtureEvent[],
+  minutes: number,
+  knots: number,
+) {
+  const matched = new Set<CurrentEvent>();
+  for (const [i, row] of golden.entries()) {
+    if (row.kind !== "slack") continue;
+    const before = golden[i - 1]?.kind;
+    const after = golden[i + 1]?.kind;
+    let lull: CurrentEventKind | undefined;
+    if (before === "maxEbb" && after === before) lull = "minEbb";
+    if (before === "maxFlood" && after === before) lull = "minFlood";
+    const time = Date.parse(row.time);
+    const near = computed.filter(
+      (e) => e.kind === (lull ?? "slack") && Math.abs(+e.time - time) < minutes * 60_000,
+    );
+    expect(near, `NOAA slack at ${row.time}`).toHaveLength(1);
+    expect(Math.abs(near[0].speed - row.speed), row.time).toBeLessThan(knots);
+    expect(matched.has(near[0]), `reused event at ${row.time}`).toBe(false);
+    matched.add(near[0]);
+  }
+  expect(matched.size, "NOAA slack rows compared").toBeGreaterThan(0);
+  const start = Date.parse(golden[0].time),
+    end = Date.parse(golden[golden.length - 1].time);
+  for (const e of computed) {
+    if (e.kind === "slack" && +e.time >= start && +e.time <= end)
+      expect(matched.has(e), `extra slack at ${e.time.toISOString()}`).toBe(true);
+  }
+}
+
+/** Compare computed current events with NOAA's, within tolerances. */
 function checkEvents(
   computed: CurrentEvent[],
   golden: FixtureEvent[],
   { minutes, knots, significant = 0 }: { minutes: number; knots: number; significant?: number },
 ): number {
+  checkSlacks(computed, golden, minutes, knots);
   let checked = 0;
   for (const event of golden) {
     if (event.kind === "slack" || Math.abs(event.speed) < significant) continue;
@@ -142,6 +196,7 @@ test("harmonic current matches NOAA (PUG1741)", () => {
     ebbDirection: fx.ebbDirection,
     meanFlow: fx.offset,
   });
+  checkCoverage("harmonic", [{ id: fx.station, ...fx }]);
   const computed = station.getEventsPrediction(eventSpan(fx.events));
 
   checkEvents(computed, fx.events, { minutes: 20, knots: 0.3 });
@@ -182,6 +237,7 @@ test("PUG1741 distinguishes its weak ebb lull from the surrounding ebb maxima", 
 // approximation, so tolerances are looser: ±30 min, ±0.4 kn.
 test("subordinate current matches NOAA (PCT0236)", () => {
   const fx = loadFixture<SubordinateGolden>("currents-golden-subordinate");
+  checkCoverage("subordinate", [{ id: fx.sub, ...fx }]);
   const { sub } = buildSubordinate(fx);
   const computed = sub.getEventsPrediction(eventSpan(fx.events));
   checkEvents(computed, fx.events, { minutes: 30, knots: 0.4 });
@@ -189,14 +245,13 @@ test("subordinate current matches NOAA (PCT0236)", () => {
 
 // Directly validate the home passes — Deception Pass, Rosario, San Juan
 // Channel, Turn Point/Boundary, Admiralty Inlet, Race Rocks — against NOAA's
-// own predictions at each station's served bin. Tight tolerance only on
-// navigationally significant currents (≥ 0.75 kn): weak relaxation extrema
-// are ill-conditioned in NOAA's computation too. ±20 min, ±0.35 kn.
+// own predictions at each station's served bin. The 20 min / 0.35 kn gates
+// cover every slack and each extremum of at least 0.75 kn.
 test("home passes match NOAA", () => {
   const batch = loadFixture<{ stations: (HarmonicGolden & { id: string })[] }>(
     "currents-golden-home",
   );
-  let checked = 0;
+  checkCoverage("home", batch.stations);
   for (const st of batch.stations) {
     const station = createCurrentPredictor(st.constituents, {
       floodDirection: st.floodDirection,
@@ -213,26 +268,22 @@ test("home passes match NOAA", () => {
         `${st.id} ${event.kind} at ${event.time}: modelled velocity ${v} kn has the wrong sign`,
       ).toBe(true);
     }
-    checked++;
   }
-  expect(checked, "expected all 6 home passes").toBe(6);
 });
 
 // The nine-station subordinate batch: regions, offset signs, ratios 0.2–1.5.
 test("subordinate batch matches NOAA", () => {
-  const batch = loadFixture<{ stations: { id: string; events: FixtureEvent[] }[] }>(
+  const batch = loadFixture<{ stations: { id: string; bin: number; events: FixtureEvent[] }[] }>(
     "currents-golden-sub-batch",
   );
-  let stationsChecked = 0;
+  checkCoverage("sub-batch", batch.stations);
   for (const record of batch.stations) {
     const station = catalogStation(record.id);
     expect(station, record.id).toBeDefined();
     expect(station!.type).toBe("subordinate");
     const computed = station!.predictor.getEventsPrediction(eventSpan(record.events));
     checkEvents(computed, record.events, { minutes: 30, knots: 0.4 });
-    stationsChecked++;
   }
-  expect(stationsChecked, "expected the full batch").toBeGreaterThanOrEqual(8);
 });
 
 describe("sampled catalog", () => {

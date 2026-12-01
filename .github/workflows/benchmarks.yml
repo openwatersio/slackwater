@@ -6,12 +6,26 @@ on:
     # Re-run against fresh NOAA/CHS predictions monthly, even without pushes.
     - cron: "23 6 2 * *"
 
+concurrency:
+  group: benchmarks-${{ github.ref }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  benchmarks:
+  suites:
     runs-on: ubuntu-latest
-    concurrency:
-      group: benchmarks-${{ github.ref }}-${{ github.event_name }}
-      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        # Partition the same benchmarks:* scripts as npm run benchmarks.
+        # Keep each provider's requests sequential, including CHS current fits.
+        include:
+          - suite: noaa
+            scripts: "benchmarks:noaa*"
+          - suite: chs
+            scripts: "benchmarks:chs*"
+          - suite: local
+            scripts: "benchmarks:!(noaa*|chs*)"
+    name: ${{ matrix.suite }}
     env:
       FAST: ${{ github.ref != 'refs/heads/main' && 'true' || '' }}
     steps:
@@ -28,21 +42,23 @@ jobs:
         run: npm run build
 
       - name: Compute cache month
+        if: matrix.suite == 'noaa'
         id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
       - name: Restore benchmark data
+        if: matrix.suite == 'noaa'
         id: benchmark-cache
         uses: actions/cache/restore@v6.1.0
         with:
           path: .test-cache
-          # Month-stamped so cached reference predictions roll over and the
-          # scheduled run compares against fresh data. Test files don't fetch,
-          # so editing one keeps the cache.
-          key: benchmarks-${{ env.FAST }}-${{ steps.month.outputs.month }}-${{ hashFiles('benchmarks/*.ts', '!benchmarks/*.test.ts') }}
+          # Only NOAA's public data can leave the job in a shared cache.
+          key: benchmarks-${{ matrix.suite }}-${{ env.FAST }}-${{ steps.month.outputs.month }}-${{ hashFiles('benchmarks/*.ts', '!benchmarks/*.test.ts') }}
 
       - name: Run benchmarks
-        run: npm run benchmarks
+        env:
+          SCRIPTS: ${{ matrix.scripts }}
+        run: npm exec --offline -- run-s --continue-on-error "$SCRIPTS"
 
       # Branch pushes run the quick CHS current benchmark as a regression check.
       # Runs on main skip it: openwatersio/chs-current-validation runs the full
@@ -50,23 +66,60 @@ jobs:
       # because the share and p50 floors were set under scorer version 1 (#437);
       # the reversed-axis check still runs.
       - name: Run CHS current fit benchmark
-        if: ${{ !cancelled() && env.FAST != '' }}
+        if: ${{ !cancelled() && matrix.suite == 'chs' && env.FAST != '' }}
         env:
           NO_FLOORS: "1"
         run: npm run chs-current-fit
 
       - name: Save benchmark data
-        if: ${{ always() && steps.benchmark-cache.outputs.cache-hit != 'true' && steps.benchmark-cache.outputs.cache-primary-key != '' }}
+        if: ${{ success() && matrix.suite == 'noaa' && steps.benchmark-cache.outputs.cache-hit != 'true' && steps.benchmark-cache.outputs.cache-primary-key != '' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .test-cache
           key: ${{ steps.benchmark-cache.outputs.cache-primary-key }}
 
-      - name: Upload benchmark results
+      - name: Upload suite results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: benchmarks
+          name: benchmark-suite-${{ matrix.suite }}
+          overwrite: true
+          if-no-files-found: error
           path: |
             benchmarks/*.csv
             benchmarks/*.jsonl
+
+  benchmarks:
+    needs: suites
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all suites passed
+        if: needs.suites.result != 'success'
+        run: exit 1
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: benchmark-suite-*
+          path: reports
+          merge-multiple: true
+
+      - name: Verify all expected reports are present
+        env:
+          FAST: ${{ github.ref != 'refs/heads/main' && 'true' || '' }}
+        run: |
+          expected=(noaa.csv chs.csv chs-fit.csv extremes.csv)
+          if [[ -n "$FAST" ]]; then
+            expected+=(chs-current-fit.csv chs-current-fit.jsonl chs-current-gates.jsonl)
+          fi
+          for report in "${expected[@]}"; do
+            test -s "reports/$report" || { echo "Missing benchmark report: $report" >&2; exit 1; }
+          done
+
+      - name: Upload combined benchmark results
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: benchmarks
+          path: reports/
+          overwrite: true
+          if-no-files-found: error

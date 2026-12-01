@@ -26,7 +26,9 @@ dependencies {
 }
 tasks.test {
     useJUnitPlatform()
-    systemProperty("fixtures", layout.projectDirectory.dir("../../fixtures").asFile.absolutePath)
+    val fixtures = layout.projectDirectory.dir("../../fixtures")
+    inputs.file(fixtures.file("iwls-fetch.json"))
+    systemProperty("fixtures", fixtures.asFile.absolutePath)
 }
 jacoco { toolVersion = "0.8.13" }
 tasks.jacocoTestReport {
