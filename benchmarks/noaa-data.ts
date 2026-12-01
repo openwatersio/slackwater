@@ -107,7 +107,12 @@ export async function loadNoaaEvents(
 
   const events = await fetchEvents();
   if (events) return events;
-  // NOAA sometimes returns its no-predictions message for a window that has data.
+  // NOAA can return no data for range + end but serve the same window by date.
   await setTimeout(1000);
+  url.searchParams.delete("range");
+  url.searchParams.set(
+    "begin_date",
+    new Date(start).toISOString().slice(0, 10).replaceAll("-", "") + " 00:00",
+  );
   return fetchEvents();
 }

@@ -98,7 +98,7 @@ test.each([noData, unavailable])(
   },
 );
 
-test("a second response can recover a transient NOAA no-predictions message", async () => {
+test("retries a NOAA no-predictions message using the same explicit UTC bounds", async () => {
   const request = vi
     .fn()
     .mockResolvedValueOnce({ ok: true, status: 200, json: async () => noData })
@@ -106,6 +106,14 @@ test("a second response can recover a transient NOAA no-predictions message", as
   expect(await load(request)).toHaveLength(3);
   expect(await load(request)).toHaveLength(3);
   expect(request).toHaveBeenCalledTimes(2);
+  const [range, bounds] = request.mock.calls.map(([url]) => new URL(url).searchParams);
+  expect(range.get("range")).toBe("72");
+  expect(bounds.get("begin_date")).toBe("20261128 00:00");
+  expect(bounds.get("end_date")).toBe("20261201 00:00");
+  expect(bounds.has("range")).toBe(false);
+  range.delete("range");
+  bounds.delete("begin_date");
+  expect([...bounds]).toEqual([...range]);
 });
 
 test("repeat no-predictions responses omit this window and are rechecked on the next run", async () => {
