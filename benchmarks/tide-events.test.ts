@@ -139,8 +139,39 @@ test.each(["2026-11-29T04:17", "2026-11-29 4:17", "2026-02-30 04:17", "2026-11-2
   },
 );
 
-test.each(["2026-11-29 04:17", "2026-11-29 04:16"])(
-  "rejects duplicate or out-of-order NOAA rows at %s",
+test("preserves both turns when NOAA lists a Shark River low before an earlier high", async () => {
+  const predictions = [
+    { t: "2026-07-22 20:03", v: "0.179", type: "L" as const },
+    { t: "2026-07-23 02:21", v: "0.838", type: "H" as const },
+    { t: "2026-07-23 04:03", v: "0.574", type: "L" as const },
+    { t: "2026-07-23 03:57", v: "0.838", type: "H" as const },
+    { t: "2026-07-24 22:03", v: "0.087", type: "L" as const },
+  ];
+  const events = await loadNoaaEvents(
+    "8724769",
+    "MLLW",
+    3,
+    new Date("2026-07-25T00:00Z"),
+    dir,
+    async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ predictions }),
+    }),
+  );
+  expect(
+    events?.map((row) => [new Date(row.time).toISOString().slice(0, 16), row.type, row.level]),
+  ).toEqual(
+    [0, 1, 3, 2, 4].map((i) => [
+      predictions[i].t.replace(" ", "T"),
+      predictions[i].type,
+      Number(predictions[i].v),
+    ]),
+  );
+});
+
+test.each(["2026-11-30 14:17", "2026-11-30 14:16"])(
+  "rejects duplicate or out-of-order NOAA turns of the same kind at %s",
   async (t) => {
     const body = {
       predictions: [...good.predictions, { ...good.predictions[0], t }],

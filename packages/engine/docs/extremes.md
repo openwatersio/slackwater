@@ -125,6 +125,8 @@ The check compares the engine's extremes with the official hi/lo tables publishe
 
 ### Regression coverage
 
+NOAA's subordinate tables can list a low before a high whose timestamp is earlier. At Shark River entrance on July 23, 2026, the 04:03 UTC low appears before the 03:57 high. The benchmark checks that successive highs and successive lows each advance in time, retains both kinds, and uses the earliest and latest timestamps to set the model window. [NOAA Shark River predictions](https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station=8724769&datum=MLLW&begin_date=20260723&end_date=20260723&product=predictions&interval=hilo&time_zone=gmt&units=metric&format=json)
+
 CI compares three days on branches and 365 days on main. Both windows are anchored at the first UTC midnight of the current month. NOAA's window ends then and CHS's begins then. NOAA sometimes gives its explicit no-predictions response for a window that has data. During the December cold run, station 8414776 in MLLW returned that message and later supplied 1,410 turns for the same annual query. The benchmark rechecks this exact HTTP 200 response once, logs each station and datum still without predictions, and leaves it uncached for the next run. HTTP failures, other API errors, empty prediction arrays and malformed tables fail the check.
 
 Recent full runs scored 3,470–3,472 of 3,479 NOAA stations. The regression floor requires 99.7% of eligible NOAA stations in both modes (at least 3,469 in that catalog). A run stops once its omissions make the floor unreachable, even if every omitted station returned the recognized no-predictions response.

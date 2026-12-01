@@ -24,8 +24,8 @@ function predictions(data: NoaaResponse | null, pair: string): Extreme[] | undef
     throw new Error(`NOAA ${pair}: ${data?.error?.message ?? "missing predictions"}`);
   }
 
-  let previous = -Infinity;
-  return data.predictions.map((row) => {
+  const previous = { H: -Infinity, L: -Infinity };
+  const events = data.predictions.map((row) => {
     const stamp = typeof row?.t === "string" ? row.t.replace(" ", "T") : "";
     const time = Date.parse(stamp + ":00Z");
     const level = Number(row?.v);
@@ -38,11 +38,14 @@ function predictions(data: NoaaResponse | null, pair: string): Extreme[] | undef
       (row.type !== "H" && row.type !== "L")
     )
       throw new Error(`NOAA ${pair}: invalid high/low prediction`);
-    if (time <= previous)
-      throw new Error(`NOAA ${pair}: high/low timestamps must increase at ${row.t}`);
-    previous = time;
+    if (time <= previous[row.type])
+      throw new Error(`NOAA ${pair}: ${row.type} timestamps must increase at ${row.t}`);
+    previous[row.type] = time;
     return { time, level, type: row.type };
   });
+  // NOAA can list a subordinate low before a high with an earlier timestamp.
+  // Keep both published turns and use their actual times for the scoring window.
+  return events.sort((a, b) => a.time - b.time);
 }
 
 export async function loadNoaaEvents(
