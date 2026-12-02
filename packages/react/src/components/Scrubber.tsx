@@ -159,8 +159,7 @@ export interface Track {
   end: number;
   /** The curve's y at `t`, which the riding dot follows. */
   y: (t: number) => number;
-  /** The riding dot's diameter and glow radius. */
-  /** `color` inks the dot by the moment it reads; white when left out. */
+  /** The riding dot's diameter and glow radius. `color` inks it by the moment it reads; white when left out. */
   dot: { size: number; glow: number; color?: (t: number) => string };
   /** The water stops the commentary walks. */
   stops: Stop[];
@@ -193,6 +192,8 @@ export interface ScrubberProps {
   onNow?: (now: number) => void;
   /** Called with the selection and the viewport's span in ms as either changes. */
   onView?: (time: number, span: number) => void;
+  /** Called with the strip's now each time it reads one: the `now` prop, or its own clock once mounted. */
+  onClock?: (now: number) => void;
 }
 
 const SYMBOL = {
@@ -601,6 +602,7 @@ export function Scrubber({
   moveTo,
   onNow,
   onView,
+  onClock,
 }: ScrubberProps) {
   const rowOffset = track.hasMaxTimes ? 20 : 0;
   // The server can't know the reader's clock, so neither it nor the hydrating render reads one.
@@ -901,6 +903,9 @@ export function Scrubber({
   useEffect(() => {
     if (mounted) onView?.(selected, span);
   }, [onView, selected, span, mounted]);
+  useEffect(() => {
+    if (now !== undefined) onClock?.(now);
+  }, [onClock, now]);
   // A request is an object so tapping the same row twice still moves there; one made before mount waits for the whole strip.
   const requestRef = useRef(request);
   requestRef.current = request;

@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { Activity } from "react";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { G } from "../../src/components/Scrubber.js";
 import { TideScrubber, type TideScrubberProps } from "../../src/components/TideScrubber.js";
 import type { TimelineEntry } from "../../src/types.js";
@@ -43,6 +45,10 @@ const ridingDot = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>("div.rounded-full")].find(
     (d) => d.style.width === "13px",
   )!;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("TideScrubber live readings", () => {
   test("the headline reads the live level at now", async () => {
@@ -189,5 +195,93 @@ describe("TideScrubber live drawing", () => {
     expect(stretch.querySelector("[data-live-fill]")!.getAttribute("d")).toContain(
       ` ${G.plotBottom}Z`,
     );
+  });
+});
+
+describe("TideScrubber live readings and the clock", () => {
+  test("with the reader's own clock, nothing live is read past now", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M), selected: NOW + 10 * M }));
+    await settles(() => expect(spoken()).toContain("1:10"));
+    expect(spoken()).not.toContain("live reading");
+  });
+
+  test("with the reader's own clock, now reads the gauge", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M) }));
+    await settles(() => expect(spoken()).toContain("live reading"));
+  });
+
+  test("a server render with no clock draws nothing live", () => {
+    const html = renderToString(strip({ now: undefined, live: readings(2) }));
+    expect(html).not.toContain("data-live");
+    expect(html).not.toContain("live reading");
+  });
+
+  test("a server render on a live moment draws it in front and inside the plot", () => {
+    const html = renderToString(strip({ live: readings(3), selected: NOW }));
+    expect(html).toContain('data-live-front="true"');
+    const line = /data-live-line="" d="([^"]+)"/.exec(html)![1];
+    for (const [, y] of points(line)) {
+      expect(y).toBeGreaterThanOrEqual(G.plotTop);
+      expect(y).toBeLessThanOrEqual(G.plotBottom);
+    }
+  });
+
+  test("a server render leaves out readings beyond its first view", () => {
+    const far = readings(2, 4, NOW - 60 * H);
+    const html = renderToString(strip({ live: far, selected: NOW }));
+    expect(html).not.toContain("data-live");
+  });
+
+  test("the spoken reading names the gauge last, clear of the predicted rate", async () => {
+    render(strip({ live: readings(2) }));
+    await settles(() => expect(spoken()).toMatch(/live reading$/));
+  });
+
+  test("a rise cut short by hiding the strip finishes when it shows again", async () => {
+    const view = (mode: "visible" | "hidden", live?: TimelineEntry[]) => (
+      <Activity mode={mode}>{strip({ live })}</Activity>
+    );
+    const { rerender } = render(view("visible"));
+    await settles(() => expect(spoken()).toContain("1.5"));
+    rerender(view("visible", readings(2)));
+    rerender(view("hidden", readings(2)));
+    rerender(view("visible", readings(2)));
+    await settles(() => expect(spoken()).toContain("3.5"));
+  });
+});
+
+describe("TideScrubber live drawing beside the prediction's marks", () => {
+  test("covers nothing: the turns behind now stay in view", async () => {
+    const view = render(strip({ live: readings(2, 12) }));
+    await settles(() =>
+      expect(stretches(view.container)[0]?.getAttribute("data-live-front")).toBe("true"),
+    );
+    const [stretch] = stretches(view.container);
+    expect([...stretch.querySelectorAll("rect")].filter((r) => !r.closest("defs"))).toEqual([]);
+    const mark = view.container.querySelector("svg g[opacity] > circle")!;
+    expect(stretch.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("the line bends where the readings do, between the prediction's samples", async () => {
+    // A flat prediction sampled hourly; the gauge reads 0, 1 and 0 above it over the last hour.
+    const timeline = Array.from({ length: 97 }, (_, i) => ({
+      time: new Date(t0 + i * H),
+      level: 1,
+    }));
+    const live = [60, 30, 0].map((m, i) => ({
+      time: new Date(NOW - m * M),
+      level: i === 1 ? 2 : 1,
+    }));
+    const view = render(strip({ timeline, extremes: [], live }));
+    await settles(() => expect(stretches(view.container)).toHaveLength(1));
+    const line = points(
+      stretches(view.container)[0].querySelector("[data-live-line]")!.getAttribute("d")!,
+    );
+    expect(line).toHaveLength(3);
+    // Up the strip in the middle, where the gauge read highest.
+    expect(line[1][1]).toBeLessThan(line[0][1]);
+    expect(line[1][1]).toBeLessThan(line[2][1]);
   });
 });

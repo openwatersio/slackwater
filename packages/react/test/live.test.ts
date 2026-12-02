@@ -1,7 +1,7 @@
 import { levelAt } from "@slackwater/engine";
 import { describe, expect, it } from "vitest";
 import type { TimelineEntry } from "../src/types.js";
-import { LIVE_FRESH_MS, liveLevels } from "../src/utils/live.js";
+import { LIVE_FRESH_MS, liveLevels, liveTimes } from "../src/utils/live.js";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 30, 0, 0);
@@ -57,7 +57,9 @@ describe("liveLevels", () => {
     const newest = T0 + 960 * MIN;
     expect(live.gapAt(newest + 19 * MIN)).toBe(live.gapAt(newest));
     expect(live.gapAt(newest + 21 * MIN)).toBeUndefined();
-    expect(live.stretches).toEqual([{ from: T0 + 600 * MIN, newest, to: newest + LIVE_FRESH_MS }]);
+    expect(live.stretches).toMatchObject([
+      { from: T0 + 600 * MIN, newest, to: newest + LIVE_FRESH_MS },
+    ]);
   });
 
   it("never reads past now", () => {
@@ -145,5 +147,68 @@ describe("liveLevels", () => {
     const t = T0 + 780 * MIN;
     expect(live.levelAt(t)).toBeCloseTo(predicted(t) - 4, 9);
     expect(live.levelAt(t)!).toBeLessThan(0);
+  });
+
+  it("weights neighbors by a triangle, checked by hand", () => {
+    // Flat prediction; gaps 0, 1, 0 at 0, 30 and 60 minutes. Each neighbor 30 minutes away weighs 1/3:
+    // the middle is 1 / (1 + 2/3) = 0.6, and each end is (1/3) / (1 + 1/3) = 0.25.
+    const flat: TimelineEntry[] = [0, 60].map((m) => ({ time: new Date(T0 + m * MIN), level: 0 }));
+    const live = liveLevels(
+      [0, 30, 60].map((m, i) => ({ time: new Date(T0 + m * MIN), level: i === 1 ? 1 : 0 })),
+      flat,
+    )!;
+    expect(live.gapAt(T0)).toBeCloseTo(0.25, 12);
+    expect(live.gapAt(T0 + 30 * MIN)).toBeCloseTo(0.6, 12);
+    expect(live.gapAt(T0 + 60 * MIN)).toBeCloseTo(0.25, 12);
+  });
+
+  it("keeps a hole in fine readings when older, coarser readings are added", () => {
+    const recent = [...readings(1200, 1500, () => 0.4), ...readings(1530, 1800, () => 0.4)];
+    const older = readings(300, 1185, () => 0.4, 15);
+    const inHole = T0 + 1525 * MIN;
+    expect(liveLevels(recent, timeline)!.gapAt(inHole)).toBeUndefined();
+    expect(liveLevels([...older, ...recent], timeline)!.gapAt(inHole)).toBeUndefined();
+  });
+
+  it("drops a reading with an unreadable time and keeps its neighbors", () => {
+    const good = readings(600, 960, () => 0.4);
+    const live = liveLevels(
+      [...good.slice(0, 20), { time: new Date("nonsense"), level: 9 }, ...good.slice(20)],
+      timeline,
+    )!;
+    expect(live.gapAt(T0 + 780 * MIN)).toBeCloseTo(0.4, 9);
+    expect(live.stretches).toHaveLength(1);
+  });
+
+  it("falls back to the prediction for a run too large to average", () => {
+    const good = readings(600, 960, () => 0.4);
+    good[10] = { time: good[10].time, level: Number.MAX_VALUE };
+    good[11] = { time: good[11].time, level: Number.MAX_VALUE };
+    expect(liveLevels(good, timeline)).toBeUndefined();
+  });
+
+  it("lists the moments a stretch changes slope, for drawing and fitting", () => {
+    const live = liveLevels(
+      readings(600, 630, () => 0.4),
+      timeline,
+      T0 + 632 * MIN,
+    )!;
+    const [stretch] = live.stretches;
+    // Its readings, the prediction's own samples between them, and its two ends.
+    expect(liveTimes(stretch, timeline)).toEqual(
+      [600, 605, 610, 615, 620, 625, 630, 632].map((m) => T0 + m * MIN),
+    );
+  });
+
+  it("smooths a week of one-minute readings quickly", () => {
+    const week: TimelineEntry[] = Array.from({ length: 2 * 24 * 60 }, (_, i) => {
+      const t = T0 + i * MIN;
+      return { time: new Date(t), level: predicted(t) + 0.4 };
+    });
+    const began = performance.now();
+    const live = liveLevels(week, timeline)!;
+    for (let m = 0; m < 2 * 24 * 60; m += 3) live.gapAt(T0 + m * MIN);
+    // The whole-against-whole average this replaces took hundreds of milliseconds here.
+    expect(performance.now() - began).toBeLessThan(100);
   });
 });
