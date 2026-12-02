@@ -14,6 +14,7 @@ export * from "./prefetch.js";
 // Utilities
 export { formatLevel, formatTime, formatDate, formatDistance } from "./utils/format.js";
 export { getDefaultUnits } from "./utils/defaults.js";
+export { LIVE_FRESH_MS, LIVE_SMOOTH_MS } from "./utils/live.js";
 export {
   fortnightWindow,
   nextMaxTile,

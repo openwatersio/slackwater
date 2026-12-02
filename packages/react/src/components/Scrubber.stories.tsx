@@ -97,3 +97,44 @@ export const SunriseAtWindowStart: Story = {
     );
   },
 };
+
+const DAY_STEP = HOUR / 6;
+const tideAt = (t: number) => 2 + 1.5 * Math.sin(((t - start) / (12.42 * HOUR)) * 2 * Math.PI);
+const fourDays = Array.from({ length: 96 * 6 + 1 }, (_, i) => ({
+  time: new Date(start + i * DAY_STEP),
+  level: tideAt(start + i * DAY_STEP),
+}));
+const liveNow = start + 49 * HOUR;
+/** Gauge readings every five minutes with a little jitter, `gap` from the prediction. */
+const gauge = (gap: number, from: number, to: number) =>
+  Array.from({ length: Math.floor((to - from) / (HOUR / 12)) + 1 }, (_, i) => {
+    const t = from + (i * HOUR) / 12;
+    return { time: new Date(t), level: tideAt(t) + gap + (i % 2 ? 0.02 : -0.02) };
+  });
+const liveStrip = (live: { time: Date; level: number }[]) => (
+  <TideScrubber
+    {...position}
+    timeline={fourDays}
+    extremes={[]}
+    units="meters"
+    now={liveNow}
+    live={live}
+  />
+);
+
+export const LiveAbove: Story = {
+  render: () => liveStrip(gauge(0.45, liveNow - 12 * HOUR, liveNow - HOUR / 30)),
+};
+export const LiveBelow: Story = {
+  render: () => liveStrip(gauge(-0.4, liveNow - 12 * HOUR, liveNow - HOUR / 30)),
+};
+export const LiveQuietGauge: Story = {
+  render: () => liveStrip(gauge(0.45, liveNow - 12 * HOUR, liveNow - 3 * HOUR)),
+};
+export const LiveWithHole: Story = {
+  render: () =>
+    liveStrip([
+      ...gauge(0.3, liveNow - 12 * HOUR, liveNow - 7 * HOUR),
+      ...gauge(0.5, liveNow - 5 * HOUR, liveNow - HOUR / 30),
+    ]),
+};

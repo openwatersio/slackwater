@@ -163,16 +163,19 @@ A tide timeline that scrolls under a fixed reading line. The lead reads the heig
 | ------------ | ----------------- | --------------- | -------------------------------------------------------------------------------------------------- |
 | `timeline`   | `TimelineEntry[]` | —               | Heights above chart datum; fewer than two shows a message                                          |
 | `extremes`   | `Extreme[]`       | —               | Highs and lows                                                                                     |
+| `live`       | `TimelineEntry[]` | —               | Gauge readings behind now, in the units and datum of `timeline`; see below                         |
 | `timezone`   | `string`          | —               | Station IANA time zone for clocks, dates, and days                                                 |
 | `latitude`   | `number`          | —               | Station latitude, for sunrise and sunset                                                           |
 | `longitude`  | `number`          | —               | Station longitude, for sunrise and sunset                                                          |
-| `units`      | `Units`           | —               | The units of `timeline` and `extremes`                                                             |
+| `units`      | `Units`           | —               | The units of `timeline`, `extremes` and `live`                                                     |
 | `chartDatum` | `boolean`         | `true`          | `false` when the heights aren't above a chart datum (a response without `datum`), so 0 is unmarked |
 | `locale`     | `string`          | reader's locale | BCP 47 locale for clocks and dates                                                                 |
 | `now`        | `number`          | the clock       | The current instant in ms; pass it to render deterministically, or the browser reads it on mount   |
 | `selected`   | `number`          | now             | The moment in ms the strip opens on, server render included; later changes are ignored             |
 | `bounded`    | `boolean`         | `false`         | Pad both ends so every supplied sample can reach the fixed reading line                            |
 | `className`  | `string`          | —               | Extra classes for the outer element                                                                |
+
+With `live`, the strip draws what a gauge measured as a white line behind now, over a faint dashed copy of the prediction, and the lead, the riding dot and the vertical scale read the gauge wherever it has readings. The dot is white on live readings and the curve's blue on the prediction. While the reader is on live readings they draw in front and the prediction steps back; once the reader moves off them the prediction draws as it does without `live`. The live line stops at now, where a dotted drop marks the step back to the prediction, which is never shifted. Readings are smoothed by their gap from the prediction, over `LIVE_SMOOTH_MS` either side. A gauge speaks for `LIVE_FRESH_MS` past its newest reading; after that, and across any longer hole in its readings, the strip reads the prediction. Both constants are exported. Readings that arrive after the strip has drawn rise out of the prediction once. Pass readings from any source; the strip only needs them in the same units and datum as `timeline`.
 
 ### `<CurrentScrubber>`
 

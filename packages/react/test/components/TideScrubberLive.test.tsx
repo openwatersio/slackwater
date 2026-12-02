@@ -116,3 +116,78 @@ describe("TideScrubber live readings", () => {
     expect(spoken()).not.toContain("live reading");
   });
 });
+
+/** The numbers of an SVG path's points, as [x, y] pairs. */
+const points = (d: string) =>
+  [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+const stretches = (container: HTMLElement) => [...container.querySelectorAll("[data-live]")];
+const opacity = (el: Element | null) => Number(getComputedStyle(el!).opacity);
+
+describe("TideScrubber live drawing", () => {
+  test("draws nothing live without readings", () => {
+    const view = render(strip());
+    expect(stretches(view.container)).toHaveLength(0);
+  });
+
+  test("draws one group for each stretch", async () => {
+    const live = [...readings(2, 3, NOW - 4 * H), ...readings(2, 2)];
+    const view = render(strip({ live }));
+    await settles(() => expect(stretches(view.container)).toHaveLength(2));
+  });
+
+  test("a reporting gauge stops at now with a drop to the prediction", async () => {
+    const view = render(strip({ live: readings(2) }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    const [stretch] = stretches(view.container);
+    const line = points(stretch.querySelector("[data-live-line]")!.getAttribute("d")!);
+    const drop = stretch.querySelector("[data-live-drop]")!;
+    expect(Number(drop.getAttribute("x1"))).toBeCloseTo(line[line.length - 1][0], 1);
+    // Down the strip: the prediction is below the live water.
+    expect(Number(drop.getAttribute("y2"))).toBeGreaterThan(Number(drop.getAttribute("y1")));
+    expect(stretch.querySelector("[data-live-end]")).toBeNull();
+  });
+
+  test("a gauge gone quiet ends in a ring short of now", async () => {
+    const view = render(strip({ live: readings(2, 6, NOW - 2 * H) }));
+    await settles(() => expect(stretches(view.container)).toHaveLength(1));
+    const [stretch] = stretches(view.container);
+    expect(stretch.querySelector("[data-live-end]")).not.toBeNull();
+    expect(stretch.querySelector("[data-live-drop]")).toBeNull();
+  });
+
+  test("live readings are in front while the reader is on them", async () => {
+    const view = render(strip({ live: readings(2) }));
+    await settles(() =>
+      expect(stretches(view.container)[0]?.getAttribute("data-live-front")).toBe("true"),
+    );
+    const [stretch] = stretches(view.container);
+    await settles(() => {
+      expect(opacity(stretch.querySelector("[data-live-ground]"))).toBe(1);
+      expect(opacity(stretch.querySelector("[data-live-line]"))).toBe(1);
+    });
+  });
+
+  test("the prediction is in front once the reader moves off them", async () => {
+    const view = render(strip({ live: readings(2), selected: NOW + 6 * H }));
+    await settles(() => expect(spoken()).toContain("0.5"));
+    const [stretch] = stretches(view.container);
+    expect(stretch.getAttribute("data-live-front")).toBe("false");
+    await settles(() => {
+      expect(opacity(stretch.querySelector("[data-live-ground]"))).toBe(0);
+      expect(opacity(stretch.querySelector("[data-live-line]"))).toBeLessThan(1);
+    });
+  });
+
+  test("water below the prediction draws under its ghost", async () => {
+    const view = render(strip({ live: readings(-1) }));
+    await settles(() => expect(spoken()).toContain("0.5"));
+    const [stretch] = stretches(view.container);
+    const line = points(stretch.querySelector("[data-live-line]")!.getAttribute("d")!);
+    const drop = stretch.querySelector("[data-live-drop]")!;
+    // Up the strip this time: the prediction is above the live water.
+    expect(Number(drop.getAttribute("y2"))).toBeLessThan(line[line.length - 1][1]);
+    expect(stretch.querySelector("[data-live-fill]")!.getAttribute("d")).toContain(
+      ` ${G.plotBottom}Z`,
+    );
+  });
+});
