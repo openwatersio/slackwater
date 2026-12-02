@@ -125,3 +125,23 @@ test("a new benchmark month rechecks a station that previously had no published 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("does not retain an empty advertised series across attempts", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "chs-benchmark-"));
+  try {
+    const request = vi.fn(async () => []);
+    const decode = (rows: unknown) => publishedTurns(rows, 0, 3 * 86_400_000, "station");
+    const options = ["stations/iwls-id/data", "empty", stamp, decode, dir, request] as const;
+    await writeFile(join(dir, "chs-empty-2026-12-01.json"), "[]");
+    expect(await readChs(...options)).toEqual([]);
+    expect(await readChs(...options)).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(await readdir(dir)).toEqual(["chs-empty-2026-12-01.json"]);
+    await expect(
+      readChs("stations/iwls-id/data", "uncached", stamp, decode, dir, request),
+    ).resolves.toEqual([]);
+    expect(await readdir(dir)).toEqual(["chs-empty-2026-12-01.json"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

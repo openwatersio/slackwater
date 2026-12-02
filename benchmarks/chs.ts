@@ -63,7 +63,7 @@ console.log(
 // same zero. Comparing without this mostly measures datum offsets (#223).
 const LAT_TYPE_ID = await readChs("height-types", "height-types", stamp, latType);
 
-const skipped = { noChsStation: 0, noLatDatum: 0, noPredictions: 0 };
+const skipped = { noChsStation: 0, noLatDatum: 0, noProduct: 0, emptySeries: 0 };
 
 for (const id of stations) {
   const code = id.match(/-(\d+)-can-meds$/)?.[1].padStart(5, "0");
@@ -74,10 +74,12 @@ for (const id of stations) {
   );
   if (!listing) {
     skipped.noChsStation += 1;
+    console.log(`\nCHS ${code}: station absent from IWLS`);
     continue;
   }
   if (!listing.hasHiLo) {
-    skipped.noPredictions += 1;
+    skipped.noProduct += 1;
+    console.log(`\nCHS ${code}: no advertised high/low product`);
     continue;
   }
   const stationID = listing.id;
@@ -89,6 +91,7 @@ for (const id of stations) {
   );
   if (offset === undefined) {
     skipped.noLatDatum += 1;
+    console.log(`\nCHS ${code}: no LAT datum`);
     continue;
   }
   // The metadata offset is LAT relative to chart datum (negative when LAT is
@@ -107,7 +110,8 @@ for (const id of stations) {
     (data) => publishedTurns(data, rangeStart.getTime(), rangeEnd.getTime(), id),
   );
   if (!rows.length) {
-    skipped.noPredictions += 1;
+    skipped.emptySeries += 1;
+    console.log(`\nCHS ${code}: advertised high/low product returned no rows`);
     continue;
   }
 
@@ -195,7 +199,7 @@ for (const id of stations) {
 
 console.log(
   `\nSkipped: ${skipped.noChsStation} without a CHS station, ` +
-    `${skipped.noLatDatum} without a LAT datum, ${skipped.noPredictions} without predictions`,
+    `${skipped.noLatDatum} without a LAT datum, ${skipped.noProduct} without a high/low product, ${skipped.emptySeries} empty series`,
 );
 
 // Write stats to file for later analysis

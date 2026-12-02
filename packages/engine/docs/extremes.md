@@ -121,7 +121,7 @@ The check compares the engine's extremes with the official hi/lo tables publishe
   - Otherwise the official event counts as missed.
   - Every unmatched model event counts as extra, including an earlier candidate passed over for a closer one.
 
-`benchmarks/extremes.ts` (`npm run benchmarks:extremes`) repeats the alternation half of this check locally. It covers every tide station for two calendar years from `YEAR` (default 2025) and writes per-station counts to `benchmarks/extremes.csv`. The NOAA and CHS benchmarks write matched, missed and extra counts for each station to `noaa.csv` and `chs.csv` over a rolling window, so comparisons between commits should use the same reference window and scorer.
+`benchmarks/extremes.ts` (`npm run benchmarks:extremes`) checks reference-station alternation locally. It also requires subordinate turns to be chronological and inside the requested window, and reports same-kind neighbours after time offsets have been applied. It covers every tide station for two calendar years from `YEAR` (default 2025) and writes per-station counts to `benchmarks/extremes.csv`. The NOAA and CHS benchmarks write matched, missed and extra counts for each station to `noaa.csv` and `chs.csv` over a rolling window, so comparisons between commits should use the same reference window and scorer.
 
 ### Regression coverage
 

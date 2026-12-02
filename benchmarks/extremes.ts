@@ -25,6 +25,7 @@ const WATCHED = [
 
 interface Stat {
   station: string;
+  type: "reference" | "subordinate";
   extremes: number;
   per_day: number;
   same_kind: number;
@@ -38,7 +39,19 @@ console.log(`Checking extremes alternation at ${ids.length} tide stations for ${
 
 const stats: Stat[] = [];
 for (const id of ids) {
-  const { extremes } = (await findStation(id)).getExtremesPrediction({ start, end });
+  const station = await findStation(id);
+  const { extremes } = station.getExtremesPrediction({ start, end });
+  if (station.type === "subordinate") {
+    expect(
+      extremes.every(
+        (event, index) =>
+          event.time >= start &&
+          event.time <= end &&
+          (index === 0 || event.time >= extremes[index - 1].time),
+      ),
+      `${id}: subordinate turns must be chronological and inside the window`,
+    ).toBe(true);
+  }
   let sameKind = 0;
   let minChange = Infinity;
   let minGap = Infinity;
@@ -52,6 +65,7 @@ for (const id of ids) {
   }
   stats.push({
     station: id,
+    type: station.type,
     extremes: extremes.length,
     per_day: extremes.length / days,
     same_kind: sameKind,
@@ -61,11 +75,12 @@ for (const id of ids) {
 }
 
 const summary = createWriteStream(join(__dirname, "extremes.csv"));
-summary.write("station,extremes,per_day,same_kind,min_change_m,min_gap_h\n");
+summary.write("station,type,extremes,per_day,same_kind,min_change_m,min_gap_h\n");
 for (const s of stats) {
   summary.write(
     [
       s.station,
+      s.type,
       s.extremes,
       s.per_day.toFixed(2),
       s.same_kind,
@@ -81,9 +96,9 @@ const stationsWithSameKind = stats.filter((s) => s.same_kind > 0).length;
 console.log({ stations: stats.length, sameKind, stationsWithSameKind });
 console.table(stats.filter((s) => WATCHED.includes(s.station)));
 
-// Persistence keeps highs and lows alternating at every station in the database
-// (packages/engine/docs/extremes.md). It is not guaranteed: a station whose every
-// turn stays below the threshold for more than 32 days can leave two of a kind in
-// a row, so a database bump can fail this with no engine change. Read that
-// station's curve before raising the bar.
-expect(sameKind, "same-kind neighbours across all stations").toBe(0);
+// Unequal subordinate offsets can move a low across a high. The computed
+// reference turns still alternate before the published time offsets apply.
+const referenceSameKind = stats
+  .filter((station) => station.type === "reference")
+  .reduce((sum, station) => sum + station.same_kind, 0);
+expect(referenceSameKind, "same-kind neighbours across reference stations").toBe(0);

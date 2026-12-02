@@ -16,14 +16,15 @@ export async function readChs<T>(
 ) {
   const file = join(cacheDir, `chs-${key}-${stamp}.json`);
   try {
-    return decode(JSON.parse(await readFile(file, "utf8")));
+    const cached = decode(JSON.parse(await readFile(file, "utf8")));
+    if (!Array.isArray(cached) || cached.length > 0) return cached;
   } catch {
     // Only reuse responses that pass the same check as a fresh IWLS response.
   }
   try {
     const data = await request(new URL(path, base));
     const result = decode(data);
-    await writeFile(file, JSON.stringify(data));
+    if (!Array.isArray(result) || result.length > 0) await writeFile(file, JSON.stringify(data));
     return result;
   } catch (cause) {
     throw new Error(
