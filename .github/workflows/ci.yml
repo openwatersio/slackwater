@@ -1,10 +1,6 @@
 name: CI
 on:
   workflow_call:
-    inputs:
-      report-coverage:
-        type: boolean
-        default: true
   push:
     branches-ignore: [main]
     tags: ["**"]
@@ -146,28 +142,6 @@ jobs:
           path: coverage/coverage-final.json
           if-no-files-found: error
           overwrite: true
-
-  coverage-report:
-    if: github.ref != 'refs/heads/main' && (github.event_name == 'push' || inputs.report-coverage)
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: typescript-coverage
-          path: coverage
-      - name: Report coverage
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          use_oidc: true
-          fail_ci_if_error: true
-          files: ./coverage/coverage-final.json
 
   swift:
     needs: changes

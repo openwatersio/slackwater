@@ -18,11 +18,6 @@ permissions:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
-      id-token: write # Required to validate the reusable workflow permissions
-    with:
-      report-coverage: false
 
   lockfile:
     uses: ./.github/workflows/lockfile.yml
@@ -85,7 +80,10 @@ jobs:
         with:
           node-version-file: mise.toml
       - run: npm ci --ignore-scripts
-      - run: |
+      - name: Generate version patch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
           npm run version
           git add --intent-to-add --all
           git diff --binary HEAD > "$RUNNER_TEMP/version.patch"
@@ -125,7 +123,7 @@ jobs:
       - uses: changesets/action@v2.1.2
         if: steps.main.outputs.current == 'true'
         with:
-          version-script: bash -c 'if test -s "$RUNNER_TEMP/version.patch"; then git apply "$RUNNER_TEMP/version.patch"; fi'
+          version-script: bash scripts/apply-version-patch.sh
 
   publish:
     name: Publish tested npm tarballs

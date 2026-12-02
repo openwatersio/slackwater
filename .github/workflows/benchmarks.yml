@@ -42,18 +42,19 @@ jobs:
         run: npm run build
 
       - name: Compute cache month
-        if: matrix.suite == 'noaa'
+        if: matrix.suite == 'noaa' && env.FAST == ''
         id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
       - name: Restore benchmark data
-        if: matrix.suite == 'noaa'
+        if: matrix.suite == 'noaa' && env.FAST == ''
         id: benchmark-cache
         uses: actions/cache/restore@v6.1.0
         with:
           path: .test-cache
           # Only NOAA's public data can leave the job in a shared cache.
-          key: benchmarks-${{ matrix.suite }}-${{ env.FAST }}-${{ steps.month.outputs.month }}-${{ hashFiles('benchmarks/*.ts', '!benchmarks/*.test.ts') }}
+          key: noaa-${{ steps.month.outputs.month }}-${{ hashFiles('benchmarks/noaa-data.ts', 'benchmarks/tide-events.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: noaa-${{ steps.month.outputs.month }}-${{ hashFiles('benchmarks/noaa-data.ts', 'benchmarks/tide-events.ts') }}-
 
       - name: Run benchmarks
         env:
@@ -72,7 +73,7 @@ jobs:
         run: npm run chs-current-fit
 
       - name: Save benchmark data
-        if: ${{ success() && matrix.suite == 'noaa' && steps.benchmark-cache.outputs.cache-hit != 'true' && steps.benchmark-cache.outputs.cache-primary-key != '' }}
+        if: ${{ !cancelled() && matrix.suite == 'noaa' && env.FAST == '' && steps.benchmark-cache.outputs.cache-hit != 'true' && steps.benchmark-cache.outputs.cache-primary-key != '' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .test-cache

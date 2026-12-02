@@ -153,6 +153,7 @@ test("preserves both turns when NOAA lists a Shark River low before an earlier h
     { t: "2026-07-23 02:21", v: "0.838", type: "H" as const },
     { t: "2026-07-23 04:03", v: "0.574", type: "L" as const },
     { t: "2026-07-23 03:57", v: "0.838", type: "H" as const },
+    { t: "2026-07-24 08:51", v: "0.553", type: "L" as const },
     { t: "2026-07-24 22:03", v: "0.087", type: "L" as const },
   ];
   const events = await loadNoaaEvents(
@@ -170,7 +171,7 @@ test("preserves both turns when NOAA lists a Shark River low before an earlier h
   expect(
     events?.map((row) => [new Date(row.time).toISOString().slice(0, 16), row.type, row.level]),
   ).toEqual(
-    [0, 1, 3, 2, 4].map((i) => [
+    [0, 1, 3, 2, 4, 5].map((i) => [
       predictions[i].t.replace(" ", "T"),
       predictions[i].type,
       Number(predictions[i].v),
@@ -239,6 +240,11 @@ test("reference windows reject truncated and stale inputs in both modes", () => 
       "quick",
     ),
   ).toThrow();
+});
+test("rejects a reference window with a missing interior day", () => {
+  const hour = 3_600_000;
+  const rows = [1, 5, 9, 13, 18, 60, 64, 68, 71].map((time) => ({ time: time * hour }));
+  expect(() => checkReferenceWindow(rows, 0, 72 * hour, "NOAA")).toThrow("do not cover");
 });
 test("event coverage enforces both missed and extra turns, at station and provider level", () => {
   expect(() => checkEventCoverage("station", 1, 1460, 1, 0.5)).toThrow();

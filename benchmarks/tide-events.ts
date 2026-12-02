@@ -56,7 +56,8 @@ export function checkReferenceWindow(
     last === undefined ||
     first < start ||
     last > end ||
-    first - start + end - last > 36 * hour
+    first - start + end - last > 36 * hour ||
+    events.some((event, index) => index > 0 && event.time - events[index - 1].time > 36 * hour)
   ) {
     throw new Error(
       `${label}: ${events.length} reference events do not cover ${new Date(start).toISOString()} to ${new Date(end).toISOString()}`,
