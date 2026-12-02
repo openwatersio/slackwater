@@ -355,16 +355,23 @@ describe("fit", () => {
     test("leave a column of rounding noise to the QR, which finds it dependent", () => {
       // Six-hourly values at 00, 06, 12 and 18 UTC: S2's argument is a multiple of 180° at
       // each, so its sine column is rounding noise, and its variance isn't inflated.
-      const sixHourly = Array.from({ length: 7 * 365 * 4 }, (_, i) => {
+      const sixHourly = Array.from({ length: 365 * 4 }, (_, i) => {
         const time = new Date(Date.UTC(2015, 0, 1) + i * 6 * 3600000);
-        return { time, value: record[i % record.length].value };
+        return { time, value: record[i].value };
       });
-      expect(() => fit(sixHourly, names)).toThrow("rankDeficient");
+      // With the shorter record, only the full basis should reach the normal equations.
+      const normalLeastWork = sixHourly.length * (1 + 2 * names.length) ** 2;
+      withLimits({ normalLeastWork }, () => {
+        expect(() => fit(sixHourly, names)).toThrow("rankDeficient");
+      });
       const qr = withLimits({ normalLeastWork: Infinity }, () =>
         fit(sixHourly, names, { dropDependent: true }),
       );
       expect(qr.dropped).toEqual(["S2"]);
-      expect(fit(sixHourly, names, { dropDependent: true })).toEqual(qr);
+      const fallback = withLimits({ normalLeastWork }, () =>
+        fit(sixHourly, names, { dropDependent: true }),
+      );
+      expect(fallback).toEqual(qr);
     });
 
     test("leave a column the record can't tell from another to the QR", () => {
