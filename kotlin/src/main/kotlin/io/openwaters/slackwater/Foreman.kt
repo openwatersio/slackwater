@@ -45,13 +45,13 @@ internal class ForemanCorrections(latitude: Double) {
     }
 
     /** f and u for a line Foreman gives, or null. [perigeeTurns] is as in [ihoCorrection]. */
-    fun correction(name: String, a: Astro, perigeeTurns: Double): NodeCorrection? {
+    fun correction(name: String, a: Astro, perigeeTurns: Double, epochPerigee: Double? = null): NodeCorrection? {
         val line = aliases[name] ?: name
         foremanSatellites[line]?.let { satellites ->
             val c = main(satellites, a)
             // Foreman's NO1 argument holds one turn of p, as the catalog's M1 does.
             if (line != "NO1") return c
-            return NodeCorrection(c.f, wrapDegrees(c.uDegrees - (perigeeTurns - 1) * a["p"]))
+            return NodeCorrection(c.f, wrapDegrees(c.uDegrees - (perigeeTurns - 1) * (epochPerigee ?: a["p"])))
         }
         val members = foremanProducts[name] ?: return null
         var f = 1.0

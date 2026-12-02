@@ -1,4 +1,5 @@
 import { astro, type AstroData } from "./tidal-astronomy.js";
+import { yearlyEpoch } from "./yearly-epoch.js";
 import { constituentModels } from "./constituents/index.js";
 import type { Constituent, ConstituentDefinition } from "./constituents/types.js";
 import type { NodalCorrection } from "./node-corrections/types.js";
@@ -181,11 +182,8 @@ export function fit(
   const yearOf = (year: number) => {
     let entry = years.get(year);
     if (!entry) {
-      const startDate = utcDate(year, 0, 1);
       entry = {
-        startMs: startDate.getTime(),
-        start: astro(startDate),
-        middle: astro(utcDate(year, 6, 2)),
+        ...yearlyEpoch(year),
         terms: new Map(),
       };
       years.set(year, entry);
@@ -427,10 +425,6 @@ export function fit(
     release(held);
   }
 }
-
-// Date.UTC reads years 0 to 99 as 1900 to 1999; setUTCFullYear doesn't.
-const utcDate = (year: number, month: number, day: number) =>
-  new Date(new Date(0).setUTCFullYear(year, month, day));
 
 export function checkWeights(weights: readonly number[] | undefined, count: number) {
   if (

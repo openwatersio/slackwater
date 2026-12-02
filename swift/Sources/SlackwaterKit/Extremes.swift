@@ -201,7 +201,7 @@ extension Station {
         return findExtremes(from: Date(timeIntervalSince1970: startSec), to: Date(timeIntervalSince1970: endSec),
                             prominenceThreshold: prominenceThreshold) { day in
             ParamProvider(constituents: constituents, baseAstro: astro(day), catalog: catalog,
-                          startMs: day.timeIntervalSince1970 * 1000, endHour: 24)
+                          startMs: day.timeIntervalSince1970 * 1000, endHour: 24, nodal: nodal)
         }
     }
 }

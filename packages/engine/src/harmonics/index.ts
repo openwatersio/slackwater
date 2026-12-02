@@ -12,6 +12,7 @@ export interface HarmonicsOptions {
   constituentModels?: Record<string, Constituent>;
   offset: number | false;
   fundamentals?: Fundamentals;
+  nodal?: "yearly";
   prominenceThreshold?: number;
 }
 
@@ -68,6 +69,7 @@ const harmonicsFactory = ({
   constituentModels = defaultConstituentModels,
   offset,
   fundamentals = iho,
+  nodal,
   prominenceThreshold,
 }: HarmonicsOptions): PreparedHarmonics => {
   if (!Array.isArray(harmonicConstituents)) {
@@ -121,6 +123,7 @@ const harmonicsFactory = ({
       start: new Date(snap(from, seconds, Math.floor) * 1000),
       end: new Date(snap(to, seconds, Math.ceil) * 1000),
       fundamentals,
+      nodal,
       prominenceThreshold: opts.prominenceThreshold ?? prominenceThreshold,
     });
   };
@@ -133,6 +136,7 @@ const harmonicsFactory = ({
       start: time,
       end: time,
       fundamentals,
+      nodal,
       prominenceThreshold,
     });
 

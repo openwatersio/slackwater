@@ -31,6 +31,8 @@ Subordinate current time adjustments are seconds in all low-level engines (`Subo
 
 The TypeScript station helpers read the database's `node_corrections`, `node_corrections_latitude` and `constituent_definitions` when available. Swift and Kotlin clients pass the same values from their database readers when constructing harmonic tide and current predictors. A subordinate's model follows the station that supplies the harmonic constants. Foreman's corrections use that station's latitude.
 
+For yearly tide prediction, TypeScript reads `tide_nodal: "yearly"` and Swift and Kotlin pass the yearly mode when they construct the harmonic station. A subordinate’s database record carries the harmonic reference’s timing. With manually supplied TypeScript records, `useStation` takes the timing from the station first, then from its harmonic reference. Null or missing station metadata is treated as absent.
+
 ## Public API correspondence
 
 | Capability                   | TypeScript                                                         | Swift                                                                                | Kotlin                                                          |
@@ -95,15 +97,16 @@ These gates compare Swift and Kotlin results with fixtures generated from the Ty
 
 ## Physical accuracy
 
-These gates compare the Swift and Kotlin implementations with checked-in NOAA CO-OPS predictions. They measure model accuracy rather than language parity.
+The Swift and Kotlin suites use checked-in NOAA CO-OPS predictions to measure model accuracy.
 
-| Area                           | Stations                                        | Tolerance               | Swift observed maximum |
-| ------------------------------ | ----------------------------------------------- | ----------------------- | ---------------------- |
-| Harmonic tides                 | Friday Harbor 9449880                           | `< 15 min`; `< 0.15 m`  | `1.3 min`; `0.008 m`   |
-| Subordinate tides              | Nurse Channel TEC4635 and Kamalo Harbor 1613077 | `< 15 min`; `< 0.15 m`  | `1.0 min`; `0.002 m`   |
-| Harmonic currents              | PUG1741                                         | `< 20 min`; `< 0.30 kn` | `3.2 min`; `0.036 kn`  |
-| Significant home-pass currents | Six Salish Sea stations, events `>= 0.75 kn`    | `< 20 min`; `< 0.35 kn` | `2.9 min`; `0.072 kn`  |
-| Subordinate currents           | PCT0236 and nine-station batch                  | `< 30 min`; `< 0.40 kn` | `1.4 min`; `0.020 kn`  |
+| Area                           | Stations                                        | Tolerance                | Swift observed maximum |
+| ------------------------------ | ----------------------------------------------- | ------------------------ | ---------------------- |
+| Harmonic tides                 | Friday Harbor 9449880                           | `< 15 min`; `< 0.15 m`   | `1.3 min`; `0.008 m`   |
+| Yearly harmonic tide heights   | Friday Harbor 9449880 and Boston 8443970        | `< 0.002 m` at each hour | `0.0011 m`             |
+| Subordinate tides              | Nurse Channel TEC4635 and Kamalo Harbor 1613077 | `< 15 min`; `< 0.15 m`   | `1.0 min`; `0.002 m`   |
+| Harmonic currents              | PUG1741                                         | `< 20 min`; `< 0.30 kn`  | `3.2 min`; `0.036 kn`  |
+| Significant home-pass currents | Six Salish Sea stations, events `>= 0.75 kn`    | `< 20 min`; `< 0.35 kn`  | `2.9 min`; `0.072 kn`  |
+| Subordinate currents           | PCT0236 and nine-station batch                  | `< 30 min`; `< 0.40 kn`  | `1.4 min`; `0.020 kn`  |
 
 TypeScript also checks `fixtures/currents-vector-noaa.json` against NOAA CO-OPS `vel_type=speed_dir` output for PUG1741 bin 27 over 48 hourly samples. The gate is `< 0.15 kn` magnitude error and `< 5°` circular direction error when NOAA magnitude is at least 0.75 kn. The fixture records both NOAA source URLs; it is independent of Slackwater-generated parity values.
 
