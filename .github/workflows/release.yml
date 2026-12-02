@@ -20,7 +20,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-      id-token: write # Codecov reporter only
+      id-token: write # Required to validate the reusable workflow permissions
+    with:
+      report-coverage: false
 
   lockfile:
     uses: ./.github/workflows/lockfile.yml
@@ -70,10 +72,34 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  version-patch:
+    if: github.event_name == 'push'
+    needs: [ci, lockfile, actions-lock, binaries, prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: mise.toml
+      - run: npm ci --ignore-scripts
+      - run: |
+          npm run version
+          git add --intent-to-add --all
+          git diff --binary HEAD > "$RUNNER_TEMP/version.patch"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: version-patch
+          path: ${{ runner.temp }}/version.patch
+          if-no-files-found: error
+          overwrite: true
+
   version:
     name: Prepare Version Packages PR
     if: github.event_name == 'push'
-    needs: [ci, lockfile, actions-lock, binaries, prepare]
+    needs: version-patch
     runs-on: ubuntu-latest
     concurrency:
       group: version-main
@@ -85,10 +111,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/download-artifact@v8.0.2
         with:
-          node-version-file: mise.toml
-      - run: npm ci --ignore-scripts
+          name: version-patch
+          path: ${{ runner.temp }}
       - name: Check whether main still points to this run
         id: main
         run: |
@@ -99,7 +125,7 @@ jobs:
       - uses: changesets/action@v2.1.2
         if: steps.main.outputs.current == 'true'
         with:
-          version-script: npm run version
+          version-script: bash -c 'if test -s "$RUNNER_TEMP/version.patch"; then git apply "$RUNNER_TEMP/version.patch"; fi'
 
   publish:
     name: Publish tested npm tarballs

@@ -1,6 +1,10 @@
 name: CI
 on:
   workflow_call:
+    inputs:
+      report-coverage:
+        type: boolean
+        default: true
   push:
     branches-ignore: [main]
     tags: ["**"]
@@ -144,6 +148,7 @@ jobs:
           overwrite: true
 
   coverage-report:
+    if: github.ref != 'refs/heads/main' && (github.event_name == 'push' || inputs.report-coverage)
     needs: test
     runs-on: ubuntu-latest
     permissions:

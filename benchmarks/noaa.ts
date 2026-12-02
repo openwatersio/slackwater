@@ -60,11 +60,15 @@ const quick = FAST
 const now = FAST ? new Date("2026-12-01T00:00:00Z") : new Date();
 const endOfRange = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 const skipped: string[] = [];
+const unavailableQuick = new Set(["8519024-MTL", "TEC2869-MLLW", "TWC0509-MLLW"]);
 for (const id of stations) {
   const station = await findStation(["noaa", id].join("/"));
   const datum = station.defaultDatum ?? "MTL";
 
-  const rows = quick?.[id + "-" + datum];
+  const key = id + "-" + datum;
+  const rows = quick?.[key];
+  if (FAST && !rows && !unavailableQuick.has(key))
+    throw new Error(`Missing NOAA quick fixture for ${key}; refresh the pinned panel`);
   const noaaEvents = FAST
     ? rows
       ? predictions({ predictions: rows }, id)
@@ -84,13 +88,17 @@ for (const id of stations) {
   const start = new Date(noaaEvents[0].time - MATCH_WINDOW);
   const end = new Date(noaaEvents[noaaEvents.length - 1].time + MATCH_WINDOW);
 
+  const highOffset = (station.offsets?.time?.high ?? 0) * 60_000;
+  const lowOffset = (station.offsets?.time?.low ?? 0) * 60_000;
   const slackwaterEvents: Extreme[] = station
     .getExtremesPrediction({
-      start,
-      end,
+      start: new Date(+start - Math.max(highOffset, lowOffset)),
+      end: new Date(+end - Math.min(highOffset, lowOffset)),
       nodeCorrections: scheme,
     })
-    .extremes.map((e) => ({
+    .extremes.filter((e) => +e.time >= +start && +e.time <= +end)
+    .sort((a, b) => +a.time - +b.time)
+    .map((e) => ({
       time: e.time.getTime(),
       level: e.level,
       type: e.high ? "H" : "L",
