@@ -1,5 +1,11 @@
 # @neaps/cli
 
+## 1.0.0-beta.12
+
+### Patch Changes
+
+- [#598](https://github.com/openwatersio/slackwater/pull/598) [`b3b0bd5`](https://github.com/openwatersio/slackwater/commit/b3b0bd55963c27a18374e0898146d292563e2e12) Thanks [@clarkbw](https://github.com/clarkbw)! - Use Almanac for the astronomical arguments behind tide and current predictions. The engine continues to export `astro(date)`. Its argument rates are finite at J2000 noon. An invalid Date now throws a RangeError.
+
 ## 1.0.0-beta.11
 
 ### Patch Changes

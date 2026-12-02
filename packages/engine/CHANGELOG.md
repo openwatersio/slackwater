@@ -1,5 +1,19 @@
 # @neaps/tide-predictor
 
+## 1.0.0-beta.18
+
+### Minor Changes
+
+- [#601](https://github.com/openwatersio/slackwater/pull/601) [`bfe73f9`](https://github.com/openwatersio/slackwater/commit/bfe73f9d62faa93f0885581e81b224634e78687b) Thanks [@clarkbw](https://github.com/clarkbw)! - Prepare a subordinate tide curve once per chart window and read its height as the selected time moves in TypeScript, Swift, and Kotlin.
+
+- [#597](https://github.com/openwatersio/slackwater/pull/597) [`999eecd`](https://github.com/openwatersio/slackwater/commit/999eecd7f23d6a9f9302ba0b722f0cb76e2e29ef) Thanks [@clarkbw](https://github.com/clarkbw)! - Predict NOAA tides using January 1 equilibrium arguments and July 2 nodal corrections for each UTC calendar year. Pass `nodal: "yearly"` to a tide predictor, or use station records that declare `tide_nodal: "yearly"`. Swift and Kotlin tide stations expose the same mode.
+
+### Patch Changes
+
+- [#598](https://github.com/openwatersio/slackwater/pull/598) [`b3b0bd5`](https://github.com/openwatersio/slackwater/commit/b3b0bd55963c27a18374e0898146d292563e2e12) Thanks [@clarkbw](https://github.com/clarkbw)! - Use Almanac for the astronomical arguments behind tide and current predictions. The engine continues to export `astro(date)`. Its argument rates are finite at J2000 noon. An invalid Date now throws a RangeError.
+
+- [#602](https://github.com/openwatersio/slackwater/pull/602) [`3330bc8`](https://github.com/openwatersio/slackwater/commit/3330bc83e64f6b074ea192d2755a8dcee1ef0d4b) Thanks [@clarkbw](https://github.com/clarkbw)! - Keep subordinate high and low waters in chronological order within the requested prediction window, including turns whose reference times lie outside it.
+
 ## 1.0.0-beta.17
 
 ### Minor Changes
