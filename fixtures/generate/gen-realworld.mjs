@@ -14,7 +14,12 @@ const BEGIN = '20260715', END = '20260717';
 const startISO = '2026-07-15T00:00:00Z', endISO = '2026-07-17T23:59:00Z';
 
 const { accepted: stations } = await loadStations();
-const fh = stations.find((s) => s.id === 'noaa/9449880');
+function referenceStation(id) {
+  const station = stations.find((s) => s.id === id);
+  if (!station) throw new Error(`Missing NOAA reference station ${id} in @slackwater/database`);
+  return station;
+}
+const fh = referenceStation('noaa/9449880');
 // The database stores values as 32-bit floats; round off the float32 noise so
 // the fixture holds the source data's precision (NOAA publishes 1-3 decimals).
 const round = (value) => Number(value.toPrecision(6));
@@ -54,7 +59,7 @@ console.log(`offset=${offset.toFixed(3)}m, ${official.length} official extremes,
 // Use the ordinary catalog lines at both stations so the native test only needs
 // the harmonic constants and NOAA's independent MSL heights.
 const yearlyStations = [];
-for (const station of [fh, stations.find((s) => s.id === 'noaa/8443970')]) {
+for (const station of [fh, referenceStation('noaa/8443970')]) {
   const id = station.id.split('/')[1];
   const source = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20261231&end_date=20270101`
     + `&station=${id}&product=predictions&datum=MSL&interval=h&units=metric&time_zone=gmt&format=json`;
@@ -64,7 +69,9 @@ for (const station of [fh, stations.find((s) => s.id === 'noaa/8443970')]) {
   yearlyStations.push({
     station: station.id,
     source,
-    constituents: station.harmonic_constituents.map(({ name, amplitude, phase }) => ({ name, amplitude, phase })),
+    constituents: station.harmonic_constituents.map(({ name, amplitude, phase }) => ({
+      name, amplitude: round(amplitude), phase: round(phase),
+    })),
     official: hours.map(({ t, v }, i) => {
       const time = new Date(start + i * 3600_000).toISOString();
       if (t !== time.slice(0, 16).replace('T', ' ') || typeof v !== 'string' || !v.trim() || !Number.isFinite(Number(v))) {

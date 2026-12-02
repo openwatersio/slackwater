@@ -7,187 +7,187 @@
       "constituents": [
         {
           "name": "M2",
-          "amplitude": 0.5569999814033508,
-          "phase": 10.600000381469727
+          "amplitude": 0.557,
+          "phase": 10.6
         },
         {
           "name": "S2",
-          "amplitude": 0.13199999928474426,
-          "phase": 35.70000076293945
+          "amplitude": 0.132,
+          "phase": 35.7
         },
         {
           "name": "N2",
-          "amplitude": 0.11999999731779099,
+          "amplitude": 0.12,
           "phase": 343
         },
         {
           "name": "K1",
-          "amplitude": 0.7599999904632568,
-          "phase": 280.3999938964844
+          "amplitude": 0.76,
+          "phase": 280.4
         },
         {
           "name": "M4",
-          "amplitude": 0.01600000075995922,
-          "phase": 124.5999984741211
+          "amplitude": 0.016,
+          "phase": 124.6
         },
         {
           "name": "O1",
-          "amplitude": 0.4339999854564667,
-          "phase": 258.70001220703125
+          "amplitude": 0.434,
+          "phase": 258.7
         },
         {
           "name": "M6",
-          "amplitude": 0.004999999888241291,
-          "phase": 237.1999969482422
+          "amplitude": 0.005,
+          "phase": 237.2
         },
         {
           "name": "MK3",
-          "amplitude": 0.012000000104308128,
+          "amplitude": 0.012,
           "phase": 27.5
         },
         {
           "name": "S4",
-          "amplitude": 0.0020000000949949026,
+          "amplitude": 0.002,
           "phase": 157
         },
         {
           "name": "MN4",
-          "amplitude": 0.007000000216066837,
+          "amplitude": 0.007,
           "phase": 92
         },
         {
           "name": "NU2",
-          "amplitude": 0.024000000208616257,
-          "phase": 350.1000061035156
+          "amplitude": 0.024,
+          "phase": 350.1
         },
         {
           "name": "S6",
-          "amplitude": 0.0010000000474974513,
-          "phase": 255.89999389648438
+          "amplitude": 0.001,
+          "phase": 255.9
         },
         {
           "name": "MU2",
-          "amplitude": 0.017000000923871994,
-          "phase": 266.6000061035156
+          "amplitude": 0.017,
+          "phase": 266.6
         },
         {
           "name": "2N2",
-          "amplitude": 0.013000000268220901,
-          "phase": 309.3999938964844
+          "amplitude": 0.013,
+          "phase": 309.4
         },
         {
           "name": "OO1",
-          "amplitude": 0.029999999329447746,
-          "phase": 325.70001220703125
+          "amplitude": 0.03,
+          "phase": 325.7
         },
         {
           "name": "LAM2",
-          "amplitude": 0.00800000037997961,
+          "amplitude": 0.008,
           "phase": 60
         },
         {
           "name": "S1",
-          "amplitude": 0.024000000208616257,
-          "phase": 26.799999237060547
+          "amplitude": 0.024,
+          "phase": 26.8
         },
         {
           "name": "M1",
-          "amplitude": 0.02500000037252903,
+          "amplitude": 0.025,
           "phase": 298
         },
         {
           "name": "J1",
-          "amplitude": 0.041999999433755875,
-          "phase": 315.1000061035156
+          "amplitude": 0.042,
+          "phase": 315.1
         },
         {
           "name": "MM",
-          "amplitude": 0.008999999612569809,
-          "phase": 168.8000030517578
+          "amplitude": 0.009,
+          "phase": 168.8
         },
         {
           "name": "SSA",
-          "amplitude": 0.02199999988079071,
+          "amplitude": 0.022,
           "phase": 227.5
         },
         {
           "name": "SA",
-          "amplitude": 0.07599999755620956,
+          "amplitude": 0.076,
           "phase": 274.5
         },
         {
           "name": "MSF",
-          "amplitude": 0.007000000216066837,
-          "phase": 265.1000061035156
+          "amplitude": 0.007,
+          "phase": 265.1
         },
         {
           "name": "MF",
-          "amplitude": 0.020999999716877937,
-          "phase": 156.39999389648438
+          "amplitude": 0.021,
+          "phase": 156.4
         },
         {
           "name": "RHO",
-          "amplitude": 0.013000000268220901,
-          "phase": 245.89999389648438
+          "amplitude": 0.013,
+          "phase": 245.9
         },
         {
           "name": "Q1",
-          "amplitude": 0.0729999989271164,
-          "phase": 250.6999969482422
+          "amplitude": 0.073,
+          "phase": 250.7
         },
         {
           "name": "T2",
-          "amplitude": 0.010999999940395355,
-          "phase": 39.900001525878906
+          "amplitude": 0.011,
+          "phase": 39.9
         },
         {
           "name": "R2",
-          "amplitude": 0.0020000000949949026,
-          "phase": 313.6000061035156
+          "amplitude": 0.002,
+          "phase": 313.6
         },
         {
           "name": "2Q1",
-          "amplitude": 0.00800000037997961,
+          "amplitude": 0.008,
           "phase": 253.5
         },
         {
           "name": "P1",
-          "amplitude": 0.23499999940395355,
+          "amplitude": 0.235,
           "phase": 278
         },
         {
           "name": "2SM2",
-          "amplitude": 0.0020000000949949026,
-          "phase": 289.1000061035156
+          "amplitude": 0.002,
+          "phase": 289.1
         },
         {
           "name": "M3",
-          "amplitude": 0.0010000000474974513,
-          "phase": 127.0999984741211
+          "amplitude": 0.001,
+          "phase": 127.1
         },
         {
           "name": "L2",
-          "amplitude": 0.020999999716877937,
-          "phase": 52.400001525878906
+          "amplitude": 0.021,
+          "phase": 52.4
         },
         {
           "name": "2MK3",
-          "amplitude": 0.008999999612569809,
+          "amplitude": 0.009,
           "phase": 19.5
         },
         {
           "name": "K2",
-          "amplitude": 0.03500000014901161,
+          "amplitude": 0.035,
           "phase": 44
         },
         {
           "name": "M8",
-          "amplitude": 0.0010000000474974513,
-          "phase": 105.19999694824219
+          "amplitude": 0.001,
+          "phase": 105.2
         },
         {
           "name": "MS4",
-          "amplitude": 0.009999999776482582,
+          "amplitude": 0.01,
           "phase": 134
         }
       ],
@@ -392,97 +392,97 @@
       "constituents": [
         {
           "name": "M2",
-          "amplitude": 1.371000051498413,
-          "phase": 109.19999694824219
+          "amplitude": 1.371,
+          "phase": 109.2
         },
         {
           "name": "S2",
-          "amplitude": 0.20800000429153442,
-          "phase": 146.1999969482422
+          "amplitude": 0.208,
+          "phase": 146.2
         },
         {
           "name": "N2",
-          "amplitude": 0.3050000071525574,
-          "phase": 76.69999694824219
+          "amplitude": 0.305,
+          "phase": 76.7
         },
         {
           "name": "K1",
-          "amplitude": 0.14300000667572021,
-          "phase": 205.60000610351562
+          "amplitude": 0.143,
+          "phase": 205.6
         },
         {
           "name": "M4",
-          "amplitude": 0.023000000044703484,
+          "amplitude": 0.023,
           "phase": 29
         },
         {
           "name": "O1",
-          "amplitude": 0.11599999666213989,
-          "phase": 187.10000610351562
+          "amplitude": 0.116,
+          "phase": 187.1
         },
         {
           "name": "M6",
-          "amplitude": 0.028999999165534973,
-          "phase": 281.29998779296875
+          "amplitude": 0.029,
+          "phase": 281.3
         },
         {
           "name": "MK3",
-          "amplitude": 0.006000000052154064,
-          "phase": 231.8000030517578
+          "amplitude": 0.006,
+          "phase": 231.8
         },
         {
           "name": "S4",
-          "amplitude": 0.0020000000949949026,
-          "phase": 119.30000305175781
+          "amplitude": 0.002,
+          "phase": 119.3
         },
         {
           "name": "MN4",
-          "amplitude": 0.010999999940395355,
-          "phase": 13.699999809265137
+          "amplitude": 0.011,
+          "phase": 13.7
         },
         {
           "name": "NU2",
-          "amplitude": 0.06599999964237213,
+          "amplitude": 0.066,
           "phase": 84
         },
         {
           "name": "S6",
-          "amplitude": 0.0020000000949949026,
-          "phase": 246.8000030517578
+          "amplitude": 0.002,
+          "phase": 246.8
         },
         {
           "name": "MU2",
-          "amplitude": 0.009999999776482582,
-          "phase": 53.29999923706055
+          "amplitude": 0.01,
+          "phase": 53.3
         },
         {
           "name": "2N2",
-          "amplitude": 0.04100000113248825,
-          "phase": 53.70000076293945
+          "amplitude": 0.041,
+          "phase": 53.7
         },
         {
           "name": "OO1",
-          "amplitude": 0.004000000189989805,
-          "phase": 218.6999969482422
+          "amplitude": 0.004,
+          "phase": 218.7
         },
         {
           "name": "LAM2",
-          "amplitude": 0.019999999552965164,
-          "phase": 140.10000610351562
+          "amplitude": 0.02,
+          "phase": 140.1
         },
         {
           "name": "S1",
-          "amplitude": 0.004999999888241291,
-          "phase": 131.60000610351562
+          "amplitude": 0.005,
+          "phase": 131.6
         },
         {
           "name": "M1",
-          "amplitude": 0.004999999888241291,
-          "phase": 223.1999969482422
+          "amplitude": 0.005,
+          "phase": 223.2
         },
         {
           "name": "J1",
-          "amplitude": 0.009999999776482582,
+          "amplitude": 0.01,
           "phase": 210
         },
         {
@@ -492,13 +492,13 @@
         },
         {
           "name": "SSA",
-          "amplitude": 0.02199999988079071,
+          "amplitude": 0.022,
           "phase": 97.5
         },
         {
           "name": "SA",
-          "amplitude": 0.04899999871850014,
-          "phase": 136.3000030517578
+          "amplitude": 0.049,
+          "phase": 136.3
         },
         {
           "name": "MSF",
@@ -512,67 +512,67 @@
         },
         {
           "name": "RHO",
-          "amplitude": 0.004999999888241291,
-          "phase": 179.3000030517578
+          "amplitude": 0.005,
+          "phase": 179.3
         },
         {
           "name": "Q1",
-          "amplitude": 0.01899999938905239,
-          "phase": 172.10000610351562
+          "amplitude": 0.019,
+          "phase": 172.1
         },
         {
           "name": "T2",
-          "amplitude": 0.017999999225139618,
-          "phase": 120.0999984741211
+          "amplitude": 0.018,
+          "phase": 120.1
         },
         {
           "name": "R2",
-          "amplitude": 0.004000000189989805,
-          "phase": 13.100000381469727
+          "amplitude": 0.004,
+          "phase": 13.1
         },
         {
           "name": "2Q1",
-          "amplitude": 0.0020000000949949026,
-          "phase": 211.3000030517578
+          "amplitude": 0.002,
+          "phase": 211.3
         },
         {
           "name": "P1",
-          "amplitude": 0.04699999839067459,
-          "phase": 204.8000030517578
+          "amplitude": 0.047,
+          "phase": 204.8
         },
         {
           "name": "2SM2",
-          "amplitude": 0.003000000026077032,
-          "phase": 110.30000305175781
+          "amplitude": 0.003,
+          "phase": 110.3
         },
         {
           "name": "M3",
-          "amplitude": 0.0020000000949949026,
-          "phase": 149.1999969482422
+          "amplitude": 0.002,
+          "phase": 149.2
         },
         {
           "name": "L2",
-          "amplitude": 0.06800000369548798,
-          "phase": 160.39999389648438
+          "amplitude": 0.068,
+          "phase": 160.4
         },
         {
           "name": "2MK3",
-          "amplitude": 0.007000000216066837,
-          "phase": 204.6999969482422
+          "amplitude": 0.007,
+          "phase": 204.7
         },
         {
           "name": "K2",
-          "amplitude": 0.05900000035762787,
-          "phase": 146.10000610351562
+          "amplitude": 0.059,
+          "phase": 146.1
         },
         {
           "name": "M8",
-          "amplitude": 0.006000000052154064,
-          "phase": 241.3000030517578
+          "amplitude": 0.006,
+          "phase": 241.3
         },
         {
           "name": "MS4",
-          "amplitude": 0.008999999612569809,
+          "amplitude": 0.009,
           "phase": 74
         }
       ],
