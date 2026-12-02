@@ -55,13 +55,13 @@ if (args[0] === "api") {
   ]));
 } else {
   assert.equal(args[2], ${JSON.stringify(tag)});
-  console.log(JSON.stringify({tagName: args[2], isDraft:false, assets:[]}));
+  console.log(JSON.stringify({tagName: args[2], isDraft:false, assets:process.env.MOCK_CHECKSUM ? [{name:"checksums.txt",state:"uploaded"}] : []}));
 }
 `,
     { mode: 0o755 },
   );
   const output = join(dir, "output");
-  function resolve(candidate, expected = 0) {
+  function resolve(candidate, expected = 0, inputs = {}) {
     writeFileSync(output, "");
     const result = spawnSync("bash", ["-eo", "pipefail", "-c", shellStep("Resolve tag")], {
       cwd: dir,
@@ -71,6 +71,9 @@ if (args[0] === "api") {
         PATH: dir + delimiter + process.env.PATH,
         CANDIDATE: candidate,
         DISPATCH_TAG: "",
+        ARCHIVE_RUN: "",
+        MOCK_CHECKSUM: "",
+        ...inputs,
         GITHUB_EVENT_NAME: "workflow_dispatch",
         GITHUB_REF: "refs/heads/main",
         GITHUB_OUTPUT: output,
@@ -81,6 +84,19 @@ if (args[0] === "api") {
     return expected ? result.stdout : readFileSync(output, "utf8").trim().split("\n");
   }
   assert.deepEqual(resolve(""), [`tag=${tag}`, "should_release=true", "needs_binaries=true"]);
+  assert.deepEqual(
+    resolve("", 0, { DISPATCH_TAG: tag, ARCHIVE_RUN: "123", MOCK_CHECKSUM: "yes" }),
+    [`tag=${tag}`, "should_release=true", "needs_binaries=false"],
+  );
+  assert.match(
+    resolve("", 1, { DISPATCH_TAG: tag, ARCHIVE_RUN: "bad" }),
+    /requires a numeric run ID/,
+  );
+  assert.match(resolve("", 1, { ARCHIVE_RUN: "123" }), /an explicit release tag/);
+  assert.match(
+    resolve("", 1, { DISPATCH_TAG: tag, ARCHIVE_RUN: "123" }),
+    /existing published checksum manifest/,
+  );
   writeFileSync(gh, "#!/bin/sh\necho '[[]]'\n");
   assert.match(resolve("", 1), /A published CLI release tag is required/);
   writeFileSync(gh, "#!/bin/sh\nexit 72\n");

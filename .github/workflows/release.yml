@@ -36,7 +36,8 @@ jobs:
     with:
       candidate: true
     permissions:
-      contents: write # Callee restricts the candidate build to contents: read.
+      contents: write # Required for the reusable release job permission check.
+      actions: read # Required for the reusable archive download permission check.
 
   prepare:
     runs-on: ubuntu-latest

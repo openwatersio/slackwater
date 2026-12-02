@@ -71,7 +71,10 @@ jobs:
               echo "::error::Archive recovery requires a numeric run ID and an explicit release tag."
               exit 1
             fi
-            jq -e 'any(.assets[]; .name == "checksums.txt" and .state == "uploaded")' <<< "$release" >/dev/null
+            if ! jq -e 'any(.assets[]; .name == "checksums.txt" and .state == "uploaded")' <<< "$release" >/dev/null; then
+              echo "::error::Retained archives require an existing published checksum manifest."
+              exit 1
+            fi
             needs_binaries=false
           fi
           {
