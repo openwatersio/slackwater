@@ -214,4 +214,29 @@ describe("liveLevels", () => {
     });
     expect(liveLevels(hourly, timeline)!.stretches).toHaveLength(1);
   });
+
+  it("does not let one stray reading bridge an outage", () => {
+    // Five-minute readings to minute 900, one reading an hour on, then five-minute readings from minute 1080.
+    const live = liveLevels(
+      [
+        ...readings(600, 900, () => 0.4),
+        ...readings(960, 960, () => 0.4),
+        ...readings(1080, 1300, () => 0.4),
+      ],
+      timeline,
+    )!;
+    expect(live.stretches.map((s) => [s.from, s.newest])).toEqual([
+      [T0 + 600 * MIN, T0 + 900 * MIN],
+      [T0 + 1080 * MIN, T0 + 1300 * MIN],
+    ]);
+  });
+
+  it("does not join coarse readings to fine ones across a long hole", () => {
+    const live = liveLevels(
+      [...readings(600, 720, () => 0.4, 60), ...readings(840, 1000, () => 0.4)],
+      timeline,
+    )!;
+    expect(live.gapAt(T0 + 800 * MIN)).toBeUndefined();
+    expect(live.stretches).toHaveLength(2);
+  });
 });

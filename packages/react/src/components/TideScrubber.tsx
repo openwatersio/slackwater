@@ -489,6 +489,12 @@ function TideStrip({
     [live, timeline, time],
   );
   const rise = useRise(levels !== undefined, time !== undefined);
+  // What the readings hold, not which array holds them: a host that builds the array as it renders passes nothing new.
+  const liveKey = useMemo(
+    () =>
+      `${live?.length ?? 0}:${live?.reduce((max, p) => Math.max(max, p.time.getTime() || 0), 0) ?? 0}`,
+    [live],
+  );
   /** The live level where there is one, part-way up from the prediction while it rises; else the prediction. */
   const readLevel = useCallback(
     (t: number) => {
@@ -740,7 +746,7 @@ function TideStrip({
       onNow={onNow}
       onView={onView}
       onClock={setClock}
-      fresh={live}
+      fresh={liveKey}
     />
   );
 }

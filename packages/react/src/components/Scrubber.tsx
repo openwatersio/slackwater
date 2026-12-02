@@ -194,8 +194,8 @@ export interface ScrubberProps {
   onView?: (time: number, span: number) => void;
   /** Called with the strip's now each time it reads one: the `now` prop, or its own clock once mounted. */
   onClock?: (now: number) => void;
-  /** When this changes on a strip that keeps its own clock, the clock is read again, as on a return to the page: for data that arrives while the page stays open. */
-  fresh?: unknown;
+  /** When this changes on a strip that keeps its own clock, the clock is read again, as on a return to the page: for data that arrives while the page stays open. Compared by identity, so pass a value that changes only when the data does. */
+  fresh?: string | number;
 }
 
 const SYMBOL = {

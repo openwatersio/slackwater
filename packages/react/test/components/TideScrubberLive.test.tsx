@@ -312,4 +312,19 @@ describe("TideScrubber live readings on a page left open", () => {
     expect(spoken()).toContain("3.7");
     expect(spoken()).toContain("live reading");
   });
+
+  test("the same readings in a new array move nothing", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const onSelect = vi.fn();
+    const view = render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M), onSelect }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    const heard = onSelect.mock.calls.length;
+    const said = spoken();
+    // A host that builds its array while rendering, a minute on with nothing new from the gauge.
+    clock.mockReturnValue(NOW + M);
+    view.rerender(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M), onSelect }));
+    await new Promise((done) => setTimeout(done, 300));
+    expect(onSelect.mock.calls.length).toBe(heard);
+    expect(spoken()).toBe(said);
+  });
 });

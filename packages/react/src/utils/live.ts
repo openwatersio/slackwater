@@ -83,12 +83,16 @@ export function liveLevels(
   const gaps = [...byTime].map(([t, gap]) => ({ t, gap })).sort((a, b) => a.t - b.t);
 
   const spacing = (i: number) => (i > 0 && i < gaps.length ? gaps[i].t - gaps[i - 1].t : Infinity);
+  /** The wider of two spacings, counting only those that exist; 0 when neither does. */
+  const side = (a: number, b: number) =>
+    Math.max(...[spacing(a), spacing(b)].filter(Number.isFinite), 0);
   const runs: Gap[][] = [];
   for (let i = 0; i < gaps.length; i++) {
-    // Judged against the readings beside it, so a coarse stretch elsewhere doesn't excuse a hole in a fine one;
-    // the wider of the two, so one off-beat reading doesn't cut a coarse run either side of itself.
-    const beside = Math.max(...[spacing(i - 1), spacing(i + 1)].filter(Number.isFinite), 0);
-    const hole = Math.max(LIVE_FRESH_MS, HOLE_SPACINGS * beside);
+    // Judged against the readings beside it, so a coarse stretch elsewhere doesn't excuse a hole in a fine one.
+    // Each side counts its wider nearby spacing, so one off-beat reading doesn't cut a coarse run;
+    // the finer side decides, so one stray reading doesn't bridge an outage.
+    const sides = [side(i - 1, i - 2), side(i + 1, i + 2)].filter((s) => s > 0);
+    const hole = Math.max(LIVE_FRESH_MS, HOLE_SPACINGS * (sides.length ? Math.min(...sides) : 0));
     if (i === 0 || spacing(i) > hole) runs.push([]);
     runs[runs.length - 1].push(gaps[i]);
   }
