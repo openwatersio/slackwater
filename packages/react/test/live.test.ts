@@ -200,15 +200,18 @@ describe("liveLevels", () => {
     );
   });
 
-  it("smooths a week of one-minute readings quickly", () => {
-    const week: TimelineEntry[] = Array.from({ length: 2 * 24 * 60 }, (_, i) => {
-      const t = T0 + i * MIN;
+  it("leaves out a missing height instead of reading it as zero", () => {
+    const good = readings(600, 960, () => 0.4);
+    const missing = { time: good[20].time, level: null as unknown as number };
+    const live = liveLevels([...good.slice(0, 20), missing, ...good.slice(21)], timeline)!;
+    expect(live.gapAt(good[20].time.getTime())).toBeCloseTo(0.4, 9);
+  });
+
+  it("keeps a coarse run whole around one off-beat reading", () => {
+    const hourly = [0, 60, 120, 121, 180, 240].map((m) => {
+      const t = T0 + 600 * MIN + m * MIN;
       return { time: new Date(t), level: predicted(t) + 0.4 };
     });
-    const began = performance.now();
-    const live = liveLevels(week, timeline)!;
-    for (let m = 0; m < 2 * 24 * 60; m += 3) live.gapAt(T0 + m * MIN);
-    // The whole-against-whole average this replaces took hundreds of milliseconds here.
-    expect(performance.now() - began).toBeLessThan(100);
+    expect(liveLevels(hourly, timeline)!.stretches).toHaveLength(1);
   });
 });

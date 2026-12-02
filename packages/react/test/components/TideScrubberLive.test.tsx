@@ -229,9 +229,10 @@ describe("TideScrubber live readings and the clock", () => {
   });
 
   test("a server render leaves out readings beyond its first view", () => {
-    const far = readings(2, 4, NOW - 60 * H);
-    const html = renderToString(strip({ live: far, selected: NOW }));
-    expect(html).not.toContain("data-live");
+    // Readings the strip holds, three days from the moment the server draws.
+    const live = readings(2, 4, t0 + 8 * H);
+    expect(renderToString(strip({ live, selected: t0 + 6 * H }))).toContain("data-live");
+    expect(renderToString(strip({ live, selected: t0 + 80 * H }))).not.toContain("data-live");
   });
 
   test("the spoken reading names the gauge last, clear of the predicted rate", async () => {
@@ -283,5 +284,32 @@ describe("TideScrubber live drawing beside the prediction's marks", () => {
     // Up the strip in the middle, where the gauge read highest.
     expect(line[1][1]).toBeLessThan(line[0][1]);
     expect(line[1][1]).toBeLessThan(line[2][1]);
+  });
+
+  test("the curve hands over to the live line across the stretch's fade-in", async () => {
+    const view = render(strip({ live: readings(2, 12) }));
+    await settles(() => expect(stretches(view.container)).toHaveLength(1));
+    const hole = view.container.querySelector('mask[id$="liveholes"] rect[fill^="url"]')!;
+    const fill = view.container.ownerDocument.getElementById(
+      /url\(#(.+)\)/.exec(hole.getAttribute("fill")!)![1],
+    )!;
+    const fade = view.container.querySelector('[id*="livefade"]')!;
+    for (const edge of ["x1", "x2"]) {
+      expect(fill.getAttribute(edge)).toBe(fade.getAttribute(edge));
+    }
+  });
+});
+
+describe("TideScrubber live readings on a page left open", () => {
+  test("with the reader's own clock, newer readings are read at their own time", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const view = render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M) }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    // Half an hour on, the host passes the gauge's newer readings; the prediction there is 1.71 m.
+    clock.mockReturnValue(NOW + 30 * M);
+    view.rerender(strip({ now: undefined, live: readings(2, 6, NOW + 28 * M) }));
+    await settles(() => expect(spoken()).toContain("1:30"));
+    expect(spoken()).toContain("3.7");
+    expect(spoken()).toContain("live reading");
   });
 });
