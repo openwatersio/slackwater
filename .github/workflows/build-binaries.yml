@@ -12,6 +12,9 @@ on:
       tag:
         description: "Published @slackwater/cli@<version> tag (defaults to the most recent CLI GitHub release)"
         type: string
+      archive_run:
+        description: Original Actions run ID containing archives that match the published checksum manifest
+        type: string
   push:
     branches-ignore: [main]
     tags: ["**"]
@@ -36,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ inputs.candidate }}
           DISPATCH_TAG: ${{ inputs.tag }}
+          ARCHIVE_RUN: ${{ inputs.archive_run }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [[ "$CANDIDATE" != "true" && "$GITHUB_EVENT_NAME" == "release" && "$RELEASE_TAG" == @slackwater/cli@* ]]; then
@@ -62,6 +66,14 @@ jobs:
           release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,assets)
           jq -e --arg tag "$TAG" '.tagName == $tag and (.isDraft | not)' <<< "$release" >/dev/null
           needs_binaries=$(jq -r '([ "slackwater-linux-x64.tar.gz", "slackwater-darwin-arm64.tar.gz", "slackwater-win-x64.zip" ] - [.assets[].name]) | length > 0' <<< "$release")
+          if [[ -n "${ARCHIVE_RUN:-}" ]]; then
+            if [[ ! "$ARCHIVE_RUN" =~ ^[0-9]+$ || -z "$DISPATCH_TAG" ]]; then
+              echo "::error::Archive recovery requires a numeric run ID and an explicit release tag."
+              exit 1
+            fi
+            jq -e 'any(.assets[]; .name == "checksums.txt" and .state == "uploaded")' <<< "$release" >/dev/null
+            needs_binaries=false
+          fi
           {
             echo "tag=$TAG"
             echo "should_release=true"
@@ -151,6 +163,7 @@ jobs:
     # The write job handles archive bytes only and never checks out or runs release code.
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Download built archives
         if: needs.build.result == 'success'
@@ -160,13 +173,28 @@ jobs:
           path: built
           merge-multiple: true
 
+      - name: Recover retained archives
+        if: inputs.archive_run != ''
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: slackwater-*
+          path: built
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.archive_run }}
+
       - name: Reconcile release archives and checksums
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.resolve-tag.outputs.tag }}
+          ARCHIVE_RUN: ${{ inputs.archive_run }}
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets > release.json
           jq -r '.assets[].name' release.json > asset-names
+          if [[ -n "${ARCHIVE_RUN:-}" ]] && ! grep -Fxq checksums.txt asset-names; then
+            echo "::error::Retained archives require an existing published checksum manifest."
+            exit 1
+          fi
           mkdir published
           archives=(slackwater-linux-x64.tar.gz slackwater-darwin-arm64.tar.gz slackwater-win-x64.zip)
           missing=()

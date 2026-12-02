@@ -114,7 +114,7 @@ else if (operation==="download") {
 `,
     { mode: 0o755 },
   );
-  const run = () => {
+  const run = (archiveRun = "") => {
     rmSync(join(dir, "published"), { recursive: true, force: true });
     return spawnSync("bash", ["-eo", "pipefail", "-c", script], {
       cwd: dir,
@@ -123,6 +123,7 @@ else if (operation==="download") {
         ...process.env,
         PATH: join(dir, "bin") + delimiter + process.env.PATH,
         TAG: tag,
+        ARCHIVE_RUN: archiveRun,
         GITHUB_REPOSITORY: "openwatersio/slackwater",
       },
     });
@@ -157,4 +158,20 @@ test("a missing archive can only be repaired if it matches an existing manifest"
   writeFileSync(join(dir, "built", archives[0]), "build " + archives[0]);
   const repair = run();
   assert.equal(repair.status, 0, repair.stderr);
+});
+
+test("retained archive recovery requires the original published manifest", (t) => {
+  const { dir, run } = fixture(t);
+  const rejected = run("123");
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stdout, /require an existing published checksum manifest/);
+  assert.deepEqual(readdirSync(join(dir, "remote")), []);
+
+  assert.equal(run().status, 0);
+  const original = readFileSync(join(dir, "remote", "checksums.txt"), "utf8");
+  rmSync(join(dir, "remote", archives[0]));
+  const repaired = run("123");
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.equal(readFileSync(join(dir, "remote", archives[0]), "utf8"), "build " + archives[0]);
+  assert.equal(readFileSync(join(dir, "remote", "checksums.txt"), "utf8"), original);
 });

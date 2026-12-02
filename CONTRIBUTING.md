@@ -171,6 +171,8 @@ To repair binaries, checksums, or the Homebrew formula for an existing CLI relea
 gh workflow run build-binaries.yml --ref main -f tag='@slackwater/cli@<version>'
 ```
 
+If an archive is missing and the release already has checksums, provide the original Actions run with `-f archive_run='<run-id>'`. The repair uses retained archives and checks their bytes against the published manifest before upload. Some older tags do not contain the current binary toolchain, and a rebuild can produce different archive bytes. When the original archives are unavailable, ship a new CLI version with new checksums.
+
 Each changeset summary becomes a line in the release notes, so write it for the people using Slackwater: say what changed for them, not how it was implemented, and keep to one change per changeset. Follow the org guidance on [release titles and notes](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md#release-notes).
 
 After the release workflow publishes, give the release for the umbrella `slackwater` package a headline that says what changed, in sentence case with no version and no closing period: `gh release edit slackwater@<version> --repo openwatersio/slackwater --title "<headline>"`. The [openwaters.io/updates](https://openwaters.io/updates/) page groups one publish run into one entry titled from that release.
