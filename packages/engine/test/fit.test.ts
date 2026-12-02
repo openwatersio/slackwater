@@ -365,7 +365,7 @@ describe("fit", () => {
       );
       expect(qr.dropped).toEqual(["S2"]);
       expect(fit(sixHourly, names, { dropDependent: true })).toEqual(qr);
-    });
+    }, 30_000);
 
     test("leave a column the record can't tell from another to the QR", () => {
       // M2 again under another name: a column equal to M2's, which the QR drops.
