@@ -183,3 +183,21 @@ describe("a turn the two days' parameters put either side of midnight", () => {
     expect(Math.abs(found[0].time.getTime() - midnightMs)).toBeLessThan(2000);
   });
 });
+
+it("finds subordinate turns in the requested window after applying uneven offsets", () => {
+  const offsets = { time: { high: 239, low: -227 } };
+  const start = new Date(t0);
+  const end = new Date(t0 + 24 * HOUR);
+  const wider = victoriaPredictor.getExtremesPrediction({
+    start: new Date(+start - 12 * HOUR),
+    end: new Date(+end + 12 * HOUR),
+  });
+  const expected = wider
+    .map((turn) => ({ ...turn, time: new Date(+turn.time + (turn.high ? 239 : -227) * 60_000) }))
+    .filter((turn) => turn.time >= start && turn.time <= end)
+    .sort((a, b) => +a.time - +b.time);
+  expect(expected.length).toBeGreaterThan(2);
+  expect(victoriaPredictor.getExtremesPrediction({ start, end, offsets }).map(key)).toEqual(
+    expected.map(key),
+  );
+});

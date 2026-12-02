@@ -116,14 +116,26 @@ The check compares the engine's extremes with the official hi/lo tables publishe
   - Read its LAT offset from `stations/<id>/metadata`, using the height type whose code is `LAT` in `height-types`.
   - Fetch `stations/<id>/data?time-series-code=wlp-hilo&from=2025-01-01T00:00:00Z&to=2026-01-01T00:00:00Z`.
   - CHS rows carry no high or low label, so label each row by comparing it with the next one, and the last row with the previous one. Shift levels from chart datum to LAT by subtracting the LAT offset.
-- Matching uses the same code as `benchmarks/noaa.ts` and `benchmarks/chs.ts`.
+- The 2025 comparison used the matching rule now shared by `benchmarks/noaa.ts` and `benchmarks/chs.ts`.
   - Highs are matched with highs and lows with lows, separately, in time order.
   - For each official event, model events more than 3 hours earlier count as extra.
   - The closer of the next two model events is matched if it lies within 3 hours, and each model event matches at most once.
   - Otherwise the official event counts as missed.
-  - Model events left over at the end count as extra.
+  - Every unmatched model event counts as extra, including an earlier candidate passed over for a closer one.
 
-`benchmarks/extremes.ts` (`npm run benchmarks:extremes`) repeats the alternation half of this check locally. It covers every tide station for two calendar years from `YEAR` (default 2025) and writes per-station counts to `benchmarks/extremes.csv`. The NOAA and CHS benchmarks write matched, missed and extra counts for each station to `noaa.csv` and `chs.csv` over a rolling window, so running them on two commits reproduces the official-table comparison.
+`benchmarks/extremes.ts` (`npm run benchmarks:extremes`) checks reference-station alternation locally. It also requires subordinate turns to be chronological and inside the requested window, and reports same-kind neighbours after time offsets have been applied. It covers every tide station for two calendar years from `YEAR` (default 2025) and writes per-station counts to `benchmarks/extremes.csv`. The NOAA and CHS benchmarks write matched, missed and extra counts for each station to `noaa.csv` and `chs.csv` over a rolling window, so comparisons between commits should use the same reference window and scorer.
+
+### Regression coverage
+
+NOAA's subordinate tables can list a low before a high whose timestamp is earlier. At Shark River entrance on July 23, 2026, the 04:03 UTC low appears before the 03:57 high. The benchmark checks that successive highs and successive lows each advance in time, retains both kinds, and uses the earliest and latest timestamps to set the model window. [NOAA Shark River predictions](https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station=8724769&datum=MLLW&begin_date=20260723&end_date=20260723&product=predictions&interval=hilo&time_zone=gmt&units=metric&format=json)
+
+CI compares three days on branches and 365 days on main. The NOAA branch check replays the last three days of the December 2026 annual agency tables from `benchmarks/noaa-quick.json.gz`. Live windows are anchored at the first UTC midnight of the current month. NOAA's window ends then and CHS's begins then. NOAA sometimes gives its explicit no-predictions response for a window that has data. During the December cold run, station 8414776 in MLLW returned that message and later supplied 1,410 turns for the same annual query. When NOAA returns this exact HTTP 200 response for a range ending at midnight, the benchmark retries once using explicit start and end dates for the same UTC window. At Galveston (8771450) the explicit dates returned 1,051 turns after the range query returned no predictions twice. The harness logs each station and datum still without predictions and leaves it uncached for the next run. HTTP failures, other API errors, empty prediction arrays and malformed tables fail the check.
+
+Recent full runs scored 3,470–3,472 of 3,479 NOAA stations. The regression floor requires 99.7% of eligible NOAA stations in both modes (at least 3,469 in that catalog). A run stops once its omissions make the floor unreachable, even if every omitted station returned the recognized no-predictions response.
+
+In the November and December reports, each scored station had at least five turns over three days and 723 over a year. The longest shortfall between a requested duration and the span of its published turns was under 29 hours. The regression check requires at least one turn per requested day on average, with all turns inside the requested window and at most 36 hours uncovered at its two ends combined. This detects a truncated response before it enters the cache.
+
+At the least-matched stations in those reports, at least 58% of published turns and 68% of model turns matched. Across each provider the corresponding minima were 98.66% and 99.00%. The regression floors are 50% in each direction at every scored station and 98% in each direction across each provider. At least 75% of eligible CHS stations must score, compared with 180 of 236 in both monthly reports. The CHS station listing identifies which products it publishes. Station listings, datum metadata and predictions share the monthly cache date so coverage is checked again in the next window. The benchmark skips stations whose product list omits `wlp-hilo`, including Lyell Bay (09756). A missing or malformed product list, or a failed request for an advertised series, fails the run. These coverage checks accompany the existing height and timing limits. [December full run](https://github.com/openwatersio/slackwater/actions/runs/46589325019) · [November full run](https://github.com/openwatersio/slackwater/actions/runs/46541299624) · [November quick run](https://github.com/openwatersio/slackwater/actions/runs/46516517961) · [December quick run](https://github.com/openwatersio/slackwater/actions/runs/46583150795)
 
 ### Results for 2025
 
@@ -139,11 +151,13 @@ The check compares the engine's extremes with the official hi/lo tables publishe
 | CHS tables, 54 stations: matched                              | 69,264                     | 69,087                     |
 | CHS tables: missed plus extra                                 | 3,493                      | 3,294                      |
 
+The 2025 scorer missed an extra event whenever it chose the second of two model turns and passed over the first. The table's extra and missed-plus-extra counts are lower bounds for each filter. Comparing those counts with a new run requires rescoring both filters on the same 2025 tables. Matched events and their height and time errors used the same pairs as today.
+
 Under pair removal, every same-kind pair left spans a node-correction refresh, and each one also appears under single removal. Persistence, below, leaves none.
 
 Pair removal matches slightly fewer events, for two reasons.
 
-Some official tables keep a stand that the model puts under 1 cm. At NOAA 1612376, for example, the table lists a low of 0.215 m and a high of 0.253 m 55 minutes apart. Single removal kept the model's stranded high, which happened to coincide with the table's high. Pair removal reports neither, so both count as missed. Where a table has no stand, the same stranded high counts as extra, which is why extra events fall much further than matched events.
+Some official tables keep a stand that the model puts under 1 cm. At NOAA 1612376, for example, the table lists a low of 0.215 m and a high of 0.253 m 55 minutes apart. Single removal kept the model's stranded high, which happened to coincide with the table's high. Pair removal reports neither, so both count as missed. Where a table has no stand, the same stranded high contributes an extra event under single removal.
 
 NOAA's tables for Galveston's subordinate stations (8764634, TEC4723 and 8764256) keep the later and lower of a flat double high. NOAA's own 6-minute curve for Galveston (8771450) puts the higher high first, and Galveston's own hi/lo table lists both. Pair removal keeps the higher, earlier one, which is more than 3 hours from the subordinate table's high, and those stations gain up to 38 missed plus extra events a year.
 

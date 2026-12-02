@@ -52,12 +52,7 @@ On par with the tide engine's 7.9 min. **The phase convention is confirmed `majo
 
 ## Scope of the strict tolerance
 
-Tight tolerance applies to **navigationally significant currents** (≥ 0.75 kn). Mixed-tide
-stations have weak sub-¾-knot *relaxation* extrema where the velocity curve is nearly flat
-(timing ill-conditioned) or straddles zero (flood/ebb sign ambiguous — NOAA −0.13 vs engine
-+0.02 kn). These disagree by tens of minutes but are ill-conditioned in NOAA's computation
-too and operationally irrelevant; they're reported, not gated. The strong currents that
-matter — Rosario's −4 kn ebb, +3 kn flood — match to 1–2 minutes.
+The six home-pass stations use the 20-minute and 0.35-kn limits for every NOAA slack row and for extrema with speeds of at least 0.75 kn. The suite reports the number of weaker extrema separately. The timing and speed tolerances for PUG1741 and the subordinate stations apply across their full published event tables. See the [current physical accuracy contract](../../../docs/CONTRACT.md#physical-accuracy).
 
 ## Two bugs a diverse batch caught (n=1 wouldn't have)
 

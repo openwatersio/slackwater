@@ -1,0 +1,27 @@
+{
+  "harmonic": {
+    "PUG1741": {"bin": 27, "events": 17, "slacks": 6}
+  },
+  "subordinate": {
+    "PCT0236": {"bin": 1, "events": 23, "slacks": 12}
+  },
+  "home": {
+    "PUG1701": {"bin": 33, "events": 24, "slacks": 12},
+    "PUG1702": {"bin": 16, "events": 17, "slacks": 6},
+    "PUG1703": {"bin": 17, "events": 21, "slacks": 10},
+    "PUG1717": {"bin": 35, "events": 24, "slacks": 12},
+    "PUG1616": {"bin": 31, "events": 18, "slacks": 9},
+    "PUG1640": {"bin": 18, "events": 17, "slacks": 6}
+  },
+  "sub-batch": {
+    "PCT0236": {"bin": 1, "events": 23, "slacks": 12},
+    "ACT0101": {"bin": 1, "events": 23, "slacks": 11},
+    "ACT0221": {"bin": 1, "events": 23, "slacks": 11},
+    "ACT0116": {"bin": 1, "events": 23, "slacks": 12},
+    "ACT0121": {"bin": 1, "events": 23, "slacks": 12},
+    "ACT0091": {"bin": 1, "events": 23, "slacks": 11},
+    "COI0211": {"bin": 7, "events": 24, "slacks": 12},
+    "COR0301": {"bin": 5, "events": 23, "slacks": 12},
+    "PCT0016": {"bin": 1, "events": 24, "slacks": 12}
+  }
+}

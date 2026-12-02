@@ -24,7 +24,9 @@ dependencies {
 }
 tasks.test {
     useJUnitPlatform()
-    systemProperty("fixtures", layout.projectDirectory.dir("../fixtures").asFile.absolutePath)
+    val fixtures = layout.projectDirectory.dir("../fixtures")
+    inputs.files(fixtures.asFileTree.matching { include("*.json"); exclude("iwls-fetch.json") })
+    systemProperty("fixtures", fixtures.asFile.absolutePath)
 }
 // The engine and sources jars carry Foreman's tables from UTide, whose notice is in the root LICENSE.
 tasks.withType<Jar>().configureEach { from(layout.projectDirectory.file("../LICENSE")) { into("META-INF") } }

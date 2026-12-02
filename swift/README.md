@@ -183,7 +183,8 @@ node fixtures/generate/gen-realworld.mjs    # refresh the NOAA tide real-world f
 > ```sh
 > npx --package=@openwaters/noaa-current-stations@0.4.0 noaa-current-stations golden <out.json> --station ID --bin N --start ISO --end ISO
 > ```
-> regenerates a NOAA currents oracle fixture.
+> captures the harmonic constants and published event rows for one station and bin.
+> The checked-in event fixtures use NOAA’s UTC `Time` and signed `Velocity_Major` in knots for every row, including slack. The CLI calls this field `velocityMajor`. Map `flood` to `maxFlood`, `ebb` to `maxEbb`, and keep `slack`. For a subordinate, request `currents_predictions` with its own station ID and bin, `interval=max_slack`, `units=english`, and `time_zone=gmt`. The reference bin supplies the harmonic constants.
 
 ## Layout
 

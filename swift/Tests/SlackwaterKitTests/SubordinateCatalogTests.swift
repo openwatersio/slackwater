@@ -7,13 +7,8 @@ private struct SubBatch: Decodable {
 
     struct Station: Decodable {
         let id: String
-        let events: [Event]
-    }
-
-    struct Event: Decodable {
-        let time: String
-        let speed: Double
-        let kind: String
+        let bin: Int
+        let events: [NOAACurrentEvent]
     }
 }
 
@@ -26,17 +21,20 @@ private func nearestSameKind(_ events: [CurrentEvent], _ kind: CurrentEventKind,
 @Test func subordinateBatchMatchesNOAA() throws {
     let batch: SubBatch = try loadFixture("currents-golden-sub-batch", as: SubBatch.self)
     let catalog = CurrentCatalog.shared
+    try checkNOAACoverage("sub-batch", batch.stations.map { ($0.id, $0.bin, $0.events) })
 
     var worstTime = 0.0, worstSpeed = 0.0, stationsChecked = 0
     for station in batch.stations {
-        guard !station.events.isEmpty, let current = catalog.station(station.id) else { continue }
+        try #require(!station.events.isEmpty, "\(station.id) has no NOAA events")
+        let current = try #require(catalog.station(station.id), "missing subordinate \(station.id)")
         if case .harmonic = current { Issue.record("\(station.id) is not subordinate"); continue }
         let times = station.events.map { parseISO($0.time) }
         let computed = current.events(from: times.min()!.addingTimeInterval(-3600), to: times.max()!.addingTimeInterval(3600))
+        try checkNOAASlacks(station.events, computed: computed, minutes: 30, knots: 0.4)
         var maxTime = 0.0, maxSpeed = 0.0, checked = 0
         for event in station.events where event.kind != "slack" {
             let time = parseISO(event.time)
-            let kind: CurrentEventKind = event.kind == "maxFlood" ? .maxFlood : .maxEbb
+            let kind = try currentEventKind(event.kind)
             let matched = try #require(nearestSameKind(computed, kind, to: time), "\(station.id): no computed \(event.kind) near \(event.time)")
             let timeError = abs(matched.time.timeIntervalSince1970 - time.timeIntervalSince1970) / 60
             let speedError = abs(abs(matched.speed) - abs(event.speed))
@@ -48,7 +46,6 @@ private func nearestSameKind(_ events: [CurrentEvent], _ kind: CurrentEventKind,
         worstTime = max(worstTime, maxTime); worstSpeed = max(worstSpeed, maxSpeed); stationsChecked += 1
         print("  \(station.id): \(checked) max events, \(String(format: "%.1f", maxTime)) min / \(String(format: "%.3f", maxSpeed)) kn")
     }
-    #expect(stationsChecked >= 8, "expected the full batch; checked \(stationsChecked)")
     print("Subordinate batch vs NOAA — \(stationsChecked) stations, worst \(String(format: "%.1f", worstTime)) min / \(String(format: "%.3f", worstSpeed)) kn")
 }
 
@@ -76,7 +73,10 @@ private func nearestSameKind(_ events: [CurrentEvent], _ kind: CurrentEventKind,
     #expect(worst < 1e-3, "\(worstId) differs by \(worst) kn between a held list and the search")
 
     // The per-day lists themselves: a day's events do not depend on the range asked for.
-    guard case .subordinate(let sub)? = catalog.station("ACT8791") else { return }
+    guard case .subordinate(let sub)? = catalog.station("ACT8791") else {
+        Issue.record("missing subordinate ACT8791")
+        return
+    }
     let day = parseISO("2026-03-07T00:00:00Z")
     let narrow = sub.reference.eventsByDay(from: day, to: day.addingTimeInterval(86_400 - 1))
     let wide = sub.reference.eventsByDay(from: day.addingTimeInterval(-5 * 86_400), to: day.addingTimeInterval(5 * 86_400))

@@ -116,10 +116,16 @@ export function createTidePredictor(
     },
 
     getExtremesPrediction: ({ start, end, labels, offsets }: ExtremesInput): Extreme[] => {
-      return harmonics(harmonicsOptions)
-        .setTimeSpan(start, end)
+      const high = (offsets?.time?.high ?? 0) * 60_000;
+      const low = (offsets?.time?.low ?? 0) * 60_000;
+      const prediction = harmonics(harmonicsOptions)
+        .setTimeSpan(new Date(+start - Math.max(high, low)), new Date(+end - Math.min(high, low)))
         .prediction()
         .getExtremesPrediction({ labels, offsets });
+      if (high === 0 && low === 0) return prediction;
+      return prediction
+        .filter(({ time }) => time >= start && time <= end)
+        .sort((a, b) => +a.time - +b.time);
     },
 
     getWaterLevelAtTime: ({

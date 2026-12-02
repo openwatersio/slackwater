@@ -1,6 +1,12 @@
 name: CI
 on:
+  workflow_call:
   push:
+    branches-ignore: [main]
+    tags: ["**"]
+
+permissions:
+  contents: read
 
 jobs:
   changes:
@@ -19,44 +25,40 @@ jobs:
       - id: filter
         run: |
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            echo 'typescript=true' >> "$GITHUB_OUTPUT"
-            echo 'kotlin=true' >> "$GITHUB_OUTPUT"
-            echo 'swift=true' >> "$GITHUB_OUTPUT"
-            echo 'fixtures=true' >> "$GITHUB_OUTPUT"
-            echo 'homebrew=true' >> "$GITHUB_OUTPUT"
+            for suite in typescript kotlin swift fixtures homebrew; do
+              echo "$suite=true" >> "$GITHUB_OUTPUT"
+            done
             exit 0
           fi
           changed=$(git diff --name-only origin/main...HEAD)
           echo "$changed"
           if [ -z "$changed" ]; then
-            echo 'typescript=false' >> "$GITHUB_OUTPUT"
-            echo 'kotlin=false' >> "$GITHUB_OUTPUT"
-            echo 'swift=false' >> "$GITHUB_OUTPUT"
-            echo 'fixtures=false' >> "$GITHUB_OUTPUT"
-            echo 'homebrew=false' >> "$GITHUB_OUTPUT"
+            for suite in typescript kotlin swift fixtures homebrew; do
+              echo "$suite=false" >> "$GITHUB_OUTPUT"
+            done
             exit 0
           fi
-          if printf '%s\n' "$changed" | grep -qEv '^(swift/|kotlin/|Package\.swift$)'; then
+          if grep -qEv '^(swift/|kotlin/|Package\.swift$)' <<< "$changed"; then
             echo 'typescript=true' >> "$GITHUB_OUTPUT"
           else
             echo 'typescript=false' >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(kotlin/|fixtures/|docs/iwls-fetch\.md$|packages/engine/|package\.json$|\.github/workflows/)'; then
+          if grep -qE '^(kotlin/|fixtures/|docs/iwls-fetch\.md$|packages/engine/|package\.json$|\.github/workflows/)' <<< "$changed"; then
             echo 'kotlin=true' >> "$GITHUB_OUTPUT"
           else
             echo 'kotlin=false' >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(swift/|fixtures/|docs/iwls-fetch\.md$|packages/engine/|Package\.swift$|mise\.toml$|\.github/workflows/)'; then
+          if grep -qE '^(swift/|fixtures/|docs/iwls-fetch\.md$|packages/engine/|Package\.swift$|mise\.toml$|\.github/workflows/)' <<< "$changed"; then
             echo 'swift=true' >> "$GITHUB_OUTPUT"
           else
             echo 'swift=false' >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(fixtures/|packages/engine/|swift/Sources/SlackwaterKit/Resources/|kotlin/src/main/kotlin/io/openwaters/slackwater/(Catalog|Foreman)Data\.kt$|package(-lock)?\.json$|tsconfig\.json$|tsdown\.config\.js$|\.github/workflows/)'; then
+          if grep -qE '^(fixtures/|packages/engine/|swift/Sources/SlackwaterKit/Resources/|kotlin/src/main/kotlin/io/openwaters/slackwater/(Catalog|Foreman)Data\.kt$|package(-lock)?\.json$|tsconfig\.json$|tsdown\.config\.js$|\.github/workflows/)' <<< "$changed"; then
             echo 'fixtures=true' >> "$GITHUB_OUTPUT"
           else
             echo 'fixtures=false' >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(packages/cli/homebrew/|\.github/workflows/)'; then
+          if grep -qE '^(packages/cli/homebrew/|\.github/workflows/)' <<< "$changed"; then
             echo 'homebrew=true' >> "$GITHUB_OUTPUT"
           else
             echo 'homebrew=false' >> "$GITHUB_OUTPUT"
@@ -94,25 +96,6 @@ jobs:
           brew style "$tap/Formula/slackwater.rb"
           brew readall --os=all --arch=all openwatersio/check
 
-  changeset:
-    needs: changes
-    if: github.ref != 'refs/heads/main' && needs.changes.outputs.typescript == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: mise.toml
-
-      - name: Install modules
-        run: npm ci
-
-      - name: Fetch base branch
-        run: git fetch origin main --depth=1
-
   lint:
     needs: changes
     if: needs.changes.outputs.typescript == 'true'
@@ -134,9 +117,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -156,12 +136,12 @@ jobs:
       - name: Test
         run: npm run coverage
 
-      - name: Report coverage
-        uses: codecov/codecov-action@v7.1.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          use_oidc: true
-          fail_ci_if_error: true
-          files: ./coverage/coverage-final.json
+          name: typescript-coverage
+          path: coverage/coverage-final.json
+          if-no-files-found: error
+          overwrite: true
 
   swift:
     needs: changes
@@ -265,9 +245,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -284,6 +261,8 @@ jobs:
         run: npm run test:release
 
       - name: Publish to pkg.pr.new
+        if: github.event_name == 'push'
+        continue-on-error: ${{ github.ref == 'refs/heads/main' }}
         run: npx pkg-pr-new publish ./packages/*
 
   benchmarks:
