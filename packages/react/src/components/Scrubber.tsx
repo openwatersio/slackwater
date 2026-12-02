@@ -160,7 +160,8 @@ export interface Track {
   /** The curve's y at `t`, which the riding dot follows. */
   y: (t: number) => number;
   /** The riding dot's diameter and glow radius. */
-  dot: { size: number; glow: number };
+  /** `color` inks the dot by the moment it reads; white when left out. */
+  dot: { size: number; glow: number; color?: (t: number) => string };
   /** The water stops the commentary walks. */
   stops: Stop[];
   /** The magnet's targets among the reachable stops, inside [first, last]. */
@@ -1080,7 +1081,9 @@ export function Scrubber({
               width: track.dot.size,
               height: track.dot.size,
               transform: "translate(-50%, -50%)",
-              boxShadow: `0 0 ${track.dot.glow}px rgb(255 255 255 / 0.9)`,
+              backgroundColor: track.dot.color?.(selected),
+              transition: track.dot.color && "background-color 200ms, box-shadow 200ms",
+              boxShadow: `0 0 ${track.dot.glow}px ${track.dot.color?.(selected) ?? "rgb(255 255 255 / 0.9)"}`,
             }}
           />
         )}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 
 import type { Extreme, TimelineEntry, Units } from "../types.js";
 import { EDGE_MS, awayFromEdges, targetsWithin, thinLabels } from "../utils/scrubber.js";
+import { liveLevels } from "../utils/live.js";
 import { leadTime } from "../utils/time.js";
 import {
   EMPTY_TIDE_MESSAGE,
@@ -51,6 +52,8 @@ export interface TideScrubberProps extends Pick<
 > {
   timeline: TimelineEntry[];
   extremes: Extreme[];
+  /** Gauge readings behind now, in the timeline's units and datum. The strip reads them ahead of the prediction. */
+  live?: TimelineEntry[];
   timezone: string;
   latitude: number;
   longitude: number;
@@ -228,6 +231,37 @@ function drawTide(
   );
 }
 
+/** How finely a stretch of live levels is sampled when fitting the scale. */
+const LIVE_SCAN_MS = 10 * 60_000;
+/** How long readings take to rise out of the prediction when they arrive on a drawn strip. */
+const RISE_MS = 900;
+
+/**
+ * How far the strip has risen from the prediction to its live levels, 0 to 1.
+ * Readings present when the strip mounts are drawn in place; readings that
+ * arrive later rise once, and more of them don't replay it.
+ */
+function useRise(has: boolean): number {
+  const [rise, setRise] = useState(has ? 1 : 0);
+  const was = useRef(has);
+  useEffect(() => {
+    if (has === was.current) return;
+    was.current = has;
+    if (!has) return setRise(0);
+    if (prefersReducedMotion()) return setRise(1);
+    let frame = 0;
+    const began = performance.now();
+    const step = (time: number) => {
+      const f = Math.min((time - began) / RISE_MS, 1);
+      setRise(eased(f));
+      if (f < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [has]);
+  return rise;
+}
+
 /**
  * A continuously scrolling tide strip under a fixed reading line, after the
  * app's tide detail: heights above chart datum, the curve colored by how fast
@@ -244,6 +278,7 @@ export function TideScrubber(props: TideScrubberProps) {
 function TideStrip({
   timeline,
   extremes,
+  live,
   timezone,
   latitude,
   longitude,
@@ -260,6 +295,35 @@ function TideStrip({
 }: TideScrubberProps) {
   const id = useId().replace(/\W/g, "");
   const rates = useMemo(() => tideRates(timeline, units), [timeline, units]);
+  const levels = useMemo(() => liveLevels(live, timeline, now), [live, timeline, now]);
+  const rise = useRise(levels !== undefined);
+  /** The live level where there is one, part-way up from the prediction while it rises; else the prediction. */
+  const readLevel = useCallback(
+    (t: number) => {
+      const predicted = levelAt(timeline, new Date(t));
+      const gap = levels?.gapAt(t);
+      return predicted === undefined || gap === undefined ? predicted : predicted + gap * rise;
+    },
+    [timeline, levels, rise],
+  );
+  /** The water's range over a span of the strip, live levels included. */
+  const rangeIn = useCallback(
+    (from: number, to: number) => {
+      const r = levelRange(timeline, new Date(from), new Date(to));
+      if (!r || !levels) return r;
+      let { min, max } = r;
+      for (const s of levels.stretches) {
+        for (let t = Math.max(s.from, from); t <= Math.min(s.to, to); t += LIVE_SCAN_MS) {
+          const level = levels.levelAt(t);
+          if (level === undefined) continue;
+          min = Math.min(min, level);
+          max = Math.max(max, level);
+        }
+      }
+      return { min, max };
+    },
+    [timeline, levels],
+  );
   const peaks = useMemo(() => flowPeaks(rates, FAST_RATE), [rates]);
 
   // The drawn scale, and the governor's target it glides toward. Without a moment the
@@ -287,7 +351,7 @@ function TideStrip({
   const onView = useCallback(
     (t: number, span: number) => {
       const half = Math.max(span, 6 * HOUR) / 2 + HOUR;
-      const r = levelRange(timeline, new Date(t - half), new Date(t + half));
+      const r = rangeIn(t - half, t + half);
       if (!r) return;
       const next = governScale(held.current, r.min, r.max);
       if (next === held.current) return;
@@ -306,8 +370,20 @@ function TideStrip({
       };
       glide.current = requestAnimationFrame(frame);
     },
-    [timeline],
+    [rangeIn],
   );
+  // Readings that arrive on a resting strip refit it; nothing else would until the reader moves.
+  const viewed = useRef<{ t: number; span: number } | undefined>(undefined);
+  const refit = useCallback(
+    (t: number, span: number) => {
+      viewed.current = { t, span };
+      onView(t, span);
+    },
+    [onView],
+  );
+  useEffect(() => {
+    if (levels && viewed.current) onView(viewed.current.t, viewed.current.span);
+  }, [levels, onView]);
 
   const lineGradient = useCallback(
     (view: Stretch) => {
@@ -344,8 +420,13 @@ function TideStrip({
       label: "Tide timeline",
       start,
       end,
-      y: (t) => y(levelAt(timeline, new Date(t)) ?? scale.mid),
-      dot: { size: 13, glow: 4 },
+      y: (t) => y(readLevel(t) ?? scale.mid),
+      dot: {
+        size: 13,
+        glow: 4,
+        // The dot takes the ink of the line it rides.
+        color: levels && ((t) => (levels.gapAt(t) === undefined ? C.line : C.paper)),
+      },
       stops: tideStops(extremes, peaks),
       targets: (stops, first, last) =>
         targetsWithin(
@@ -354,14 +435,18 @@ function TideStrip({
           last,
         ),
       lead: (t) => {
-        const reading = readTide(new Date(t), timeline, rates, extremes);
-        if (!reading) return undefined;
+        const predicted = readTide(new Date(t), timeline, rates, extremes);
+        if (!predicted) return undefined;
+        const isLive = levels?.gapAt(t) !== undefined;
+        const reading = isLive
+          ? { ...predicted, level: readLevel(t) ?? predicted.level }
+          : predicted;
         const fast =
           reading.state === "Rising" || reading.state === "Falling"
             ? fastTideText(reading.rate, units, locale)
             : undefined;
         return {
-          spoken: spokenTide(reading, t, timezone, units, locale),
+          spoken: spokenTide(reading, t, timezone, units, locale, isLive),
           content: (
             <>
               <div
@@ -429,6 +514,8 @@ function TideStrip({
     chartDatum,
     timezone,
     locale,
+    levels,
+    readLevel,
   ]);
 
   return (
@@ -445,7 +532,7 @@ function TideStrip({
       onSelect={onSelect}
       moveTo={moveTo}
       onNow={onNow}
-      onView={onView}
+      onView={refit}
     />
   );
 }
