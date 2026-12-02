@@ -124,6 +124,10 @@ function drawTide(
           ? []
           : [{ x: g.x(t), y: y(level), predicted: y(predicted) }];
       });
+      // No more than a point a pixel: a long stretch of close readings draws no finer than the screen shows.
+      for (let i = points.length - 2; i > 0; i--) {
+        if (points[i + 1].x - points[i - 1].x < 1) points.splice(i, 1);
+      }
       const path = (at: (p: (typeof points)[number]) => number) =>
         points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${at(p).toFixed(1)}`).join("");
       const last = points[points.length - 1];
@@ -143,6 +147,19 @@ function drawTide(
       };
     })
     .filter((s) => s.first && s.last.x > s.first.x);
+
+  const predictedLine = (
+    <g mask={pastMask}>
+      <path
+        d={curve}
+        fill="none"
+        stroke={`url(#${id}line)`}
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
 
   return (
     <>
@@ -232,22 +249,17 @@ function drawTide(
             </mask>
           </defs>
         )}
-        {/* While the reader is on live readings the prediction steps back behind them. */}
-        <g
-          mask={live && `url(#${id}liveholes)`}
-          style={live ? { ...fades, opacity: front ? BEHIND_OPACITY : 1 } : undefined}
-        >
-          <g mask={pastMask}>
-            <path
-              d={curve}
-              fill="none"
-              stroke={`url(#${id}line)`}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+        {/* While the reader is on live readings the prediction steps back behind them. Without readings the curve keeps the nesting it always had, so markup rendered before `live` existed still hydrates. */}
+        {live ? (
+          <g
+            mask={`url(#${id}liveholes)`}
+            style={{ ...fades, opacity: front ? BEHIND_OPACITY : 1 }}
+          >
+            {predictedLine}
           </g>
-        </g>
+        ) : (
+          predictedLine
+        )}
       </g>
 
       {stretches.map((s) => (
@@ -489,12 +501,6 @@ function TideStrip({
     [live, timeline, time],
   );
   const rise = useRise(levels !== undefined, time !== undefined);
-  // What the readings hold, not which array holds them: a host that builds the array as it renders passes nothing new.
-  const liveKey = useMemo(
-    () =>
-      `${live?.length ?? 0}:${live?.reduce((max, p) => Math.max(max, p.time.getTime() || 0), 0) ?? 0}`,
-    [live],
-  );
   /** The live level where there is one, part-way up from the prediction while it rises; else the prediction. */
   const readLevel = useCallback(
     (t: number) => {
@@ -508,8 +514,9 @@ function TideStrip({
   const rangeIn = useCallback(
     (from: number, to: number) => {
       const r = levelRange(timeline, new Date(from), new Date(to));
-      if (!r || !levels) return r;
-      let { min, max } = r;
+      if (!levels) return r;
+      // Sparse predictions can leave a span with no sample of its own, yet live levels in it still need room.
+      let { min, max } = r ?? { min: Infinity, max: -Infinity };
       for (const stretch of levels.stretches) {
         for (const t of liveTimes(stretch, timeline, from, to)) {
           const level = levels.levelAt(t);
@@ -518,7 +525,7 @@ function TideStrip({
           max = Math.max(max, level);
         }
       }
-      return { min, max };
+      return min <= max ? { min, max } : undefined;
     },
     [timeline, levels],
   );
@@ -746,7 +753,6 @@ function TideStrip({
       onNow={onNow}
       onView={onView}
       onClock={setClock}
-      fresh={liveKey}
     />
   );
 }

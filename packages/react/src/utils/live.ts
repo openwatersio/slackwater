@@ -1,12 +1,12 @@
 import { levelAt } from "@slackwater/engine";
 import type { TimelineEntry } from "../types.js";
 
-/** Half-width of the triangular window the gap from the prediction is smoothed over. */
+/** Half-width of the triangular window the gap from the prediction is smoothed over. A display choice, like `LIVE_FRESH_MS`: neither is fitted to gauge records. */
 export const LIVE_SMOOTH_MS = 45 * 60_000;
-/** How long past its newest reading a gauge still speaks for the water. */
+/** How long past a reading a gauge still speaks for the water: past its newest, and across a hole between two. */
 export const LIVE_FRESH_MS = 20 * 60_000;
-/** A hole wider than this many of the spacings beside it ends a stretch, when that is longer than `LIVE_FRESH_MS`. */
-const HOLE_SPACINGS = 2.5;
+/** Readings closer together than this are thinned to one; the smoothing window makes a denser feed no smoother. */
+const LIVE_THIN_MS = 60_000;
 
 /** One unbroken run of readings. */
 export interface LiveStretch {
@@ -72,28 +72,24 @@ export function liveLevels(
 ): LiveLevels | undefined {
   const byTime = new Map<number, number>();
   for (const p of live ?? []) {
+    // A feed straight from JSON carries strings and nulls where the type says Date and number.
+    if (!(p.time instanceof Date) || typeof p.level !== "number") continue;
     const t = p.time.getTime();
     // A NaN time compares false both ways, so it is turned away by name.
     if (!Number.isFinite(t) || (now !== undefined && t > now)) continue;
-    // A feed's missing height arrives as null, which arithmetic would read as a level of 0.
-    if (typeof p.level !== "number") continue;
     const gap = p.level - (levelAt(timeline, p.time) ?? NaN);
+    // Of two readings at one instant the later in the list stands, as a correction would.
     if (Number.isFinite(gap)) byTime.set(t, gap);
   }
-  const gaps = [...byTime].map(([t, gap]) => ({ t, gap })).sort((a, b) => a.t - b.t);
+  const sorted = [...byTime].map(([t, gap]) => ({ t, gap })).sort((a, b) => a.t - b.t);
+  const gaps = sorted.filter(
+    (p, i) =>
+      i === 0 || Math.floor(p.t / LIVE_THIN_MS) !== Math.floor(sorted[i - 1].t / LIVE_THIN_MS),
+  );
 
-  const spacing = (i: number) => (i > 0 && i < gaps.length ? gaps[i].t - gaps[i - 1].t : Infinity);
-  /** The wider of two spacings, counting only those that exist; 0 when neither does. */
-  const side = (a: number, b: number) =>
-    Math.max(...[spacing(a), spacing(b)].filter(Number.isFinite), 0);
   const runs: Gap[][] = [];
   for (let i = 0; i < gaps.length; i++) {
-    // Judged against the readings beside it, so a coarse stretch elsewhere doesn't excuse a hole in a fine one.
-    // Each side counts its wider nearby spacing, so one off-beat reading doesn't cut a coarse run;
-    // the finer side decides, so one stray reading doesn't bridge an outage.
-    const sides = [side(i - 1, i - 2), side(i + 1, i + 2)].filter((s) => s > 0);
-    const hole = Math.max(LIVE_FRESH_MS, HOLE_SPACINGS * (sides.length ? Math.min(...sides) : 0));
-    if (i === 0 || spacing(i) > hole) runs.push([]);
+    if (i === 0 || gaps[i].t - gaps[i - 1].t > LIVE_FRESH_MS) runs.push([]);
     runs[runs.length - 1].push(gaps[i]);
   }
   // Smoothing the gap, not the level: the gap moves slowly, so the average doesn't lag the tide at the newest end.

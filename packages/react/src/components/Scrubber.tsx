@@ -194,8 +194,6 @@ export interface ScrubberProps {
   onView?: (time: number, span: number) => void;
   /** Called with the strip's now each time it reads one: the `now` prop, or its own clock once mounted. */
   onClock?: (now: number) => void;
-  /** When this changes on a strip that keeps its own clock, the clock is read again, as on a return to the page: for data that arrives while the page stays open. Compared by identity, so pass a value that changes only when the data does. */
-  fresh?: string | number;
 }
 
 const SYMBOL = {
@@ -605,7 +603,6 @@ export function Scrubber({
   onNow,
   onView,
   onClock,
-  fresh,
 }: ScrubberProps) {
   const rowOffset = track.hasMaxTimes ? 20 : 0;
   // The server can't know the reader's clock, so neither it nor the hydrating render reads one.
@@ -859,29 +856,23 @@ export function Scrubber({
     } else goTo(selectedRef.current, false);
   }, [g, goTo, bounded]);
 
-  // Now is sampled on open, on the Now pill, on returning to the page, and when
-  // the host says its data is fresh; never on a timer. A selection that was home follows it.
-  const resample = useCallback(() => {
-    if (document.visibilityState !== "visible") return;
-    const read = Date.now();
-    const home =
-      Math.abs(
-        selectedRef.current - reachable(nowRef.current!, g.start, g.end, viewport(), bounded),
-      ) <= NEAR_NOW_MS;
-    setClock(read);
-    if (home) goTo(read, true);
-  }, [goTo, g, bounded]);
+  // Now is sampled on open, on the Now pill, and on returning to the page;
+  // never on a timer. A selection that was home follows it.
   useEffect(() => {
     if (nowProp !== undefined) return;
-    document.addEventListener("visibilitychange", resample);
-    return () => document.removeEventListener("visibilitychange", resample);
-  }, [nowProp, resample]);
-  const freshWas = useRef(fresh);
-  useEffect(() => {
-    if (fresh === freshWas.current) return;
-    freshWas.current = fresh;
-    if (nowProp === undefined && nowRef.current !== undefined) resample();
-  }, [fresh, nowProp, resample]);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const fresh = Date.now();
+      const home =
+        Math.abs(
+          selectedRef.current - reachable(nowRef.current!, g.start, g.end, viewport(), bounded),
+        ) <= NEAR_NOW_MS;
+      setClock(fresh);
+      if (home) goTo(fresh, true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [nowProp, goTo, g, bounded]);
 
   useEffect(
     () => () => {

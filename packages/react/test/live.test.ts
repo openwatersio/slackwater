@@ -150,16 +150,16 @@ describe("liveLevels", () => {
   });
 
   it("weights neighbors by a triangle, checked by hand", () => {
-    // Flat prediction; gaps 0, 1, 0 at 0, 30 and 60 minutes. Each neighbor 30 minutes away weighs 1/3:
-    // the middle is 1 / (1 + 2/3) = 0.6, and each end is (1/3) / (1 + 1/3) = 0.25.
+    // Flat prediction; gaps 0, 1, 0 at 0, 15 and 30 minutes. A neighbor 15 minutes away weighs 2/3 and one 30 away 1/3:
+    // the middle is 1 / (1 + 2/3 + 2/3) = 3/7, and each end is (2/3) / (1 + 2/3 + 1/3) = 1/3.
     const flat: TimelineEntry[] = [0, 60].map((m) => ({ time: new Date(T0 + m * MIN), level: 0 }));
     const live = liveLevels(
-      [0, 30, 60].map((m, i) => ({ time: new Date(T0 + m * MIN), level: i === 1 ? 1 : 0 })),
+      [0, 15, 30].map((m, i) => ({ time: new Date(T0 + m * MIN), level: i === 1 ? 1 : 0 })),
       flat,
     )!;
-    expect(live.gapAt(T0)).toBeCloseTo(0.25, 12);
-    expect(live.gapAt(T0 + 30 * MIN)).toBeCloseTo(0.6, 12);
-    expect(live.gapAt(T0 + 60 * MIN)).toBeCloseTo(0.25, 12);
+    expect(live.gapAt(T0)).toBeCloseTo(1 / 3, 12);
+    expect(live.gapAt(T0 + 15 * MIN)).toBeCloseTo(3 / 7, 12);
+    expect(live.gapAt(T0 + 30 * MIN)).toBeCloseTo(1 / 3, 12);
   });
 
   it("keeps a hole in fine readings when older, coarser readings are added", () => {
@@ -207,14 +207,6 @@ describe("liveLevels", () => {
     expect(live.gapAt(good[20].time.getTime())).toBeCloseTo(0.4, 9);
   });
 
-  it("keeps a coarse run whole around one off-beat reading", () => {
-    const hourly = [0, 60, 120, 121, 180, 240].map((m) => {
-      const t = T0 + 600 * MIN + m * MIN;
-      return { time: new Date(t), level: predicted(t) + 0.4 };
-    });
-    expect(liveLevels(hourly, timeline)!.stretches).toHaveLength(1);
-  });
-
   it("does not let one stray reading bridge an outage", () => {
     // Five-minute readings to minute 900, one reading an hour on, then five-minute readings from minute 1080.
     const live = liveLevels(
@@ -237,6 +229,47 @@ describe("liveLevels", () => {
       timeline,
     )!;
     expect(live.gapAt(T0 + 800 * MIN)).toBeUndefined();
-    expect(live.stretches).toHaveLength(2);
+    // The hourly readings are each alone; only the fine run is a stretch.
+    expect(live.stretches.map((stretch) => stretch.from)).toEqual([T0 + 840 * MIN]);
+  });
+
+  it("breaks at every hole longer than the gauge stays fresh, whatever the readings around it", () => {
+    // Hourly readings are each alone, so none of them is a stretch.
+    expect(
+      liveLevels(
+        readings(300, 900, () => 0.4, 60),
+        timeline,
+      ),
+    ).toBeUndefined();
+    // An outage after an earlier outage is still an outage.
+    const live = liveLevels(
+      [0, 5, 10, 15, 20, 80, 85, 145].map((m) => {
+        const t = T0 + 600 * MIN + m * MIN;
+        return { time: new Date(t), level: predicted(t) + 0.4 };
+      }),
+      timeline,
+    )!;
+    expect(live.gapAt(T0 + 715 * MIN)).toBeUndefined();
+  });
+
+  it("leaves out a reading whose time isn't a Date instead of throwing", () => {
+    const good = readings(600, 960, () => 0.4);
+    const odd = [
+      { time: "2026-11-30T10:00:00Z" as unknown as Date, level: 5 },
+      { time: null as unknown as Date, level: 5 },
+    ];
+    const live = liveLevels([...odd, ...good], timeline)!;
+    expect(live.stretches).toHaveLength(1);
+    expect(live.gapAt(T0 + 780 * MIN)).toBeCloseTo(0.4, 9);
+  });
+
+  it("keeps one reading a minute from a denser feed", () => {
+    const dense: TimelineEntry[] = Array.from({ length: 3600 }, (_, i) => {
+      const t = T0 + 600 * MIN + i * 1000;
+      return { time: new Date(t), level: predicted(t) + 0.4 };
+    });
+    const [stretch] = liveLevels(dense, timeline)!.stretches;
+    expect(stretch.times).toHaveLength(60);
+    expect(stretch.newest).toBe(T0 + 600 * MIN + 59 * MIN);
   });
 });

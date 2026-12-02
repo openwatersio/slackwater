@@ -266,12 +266,12 @@ describe("TideScrubber live drawing beside the prediction's marks", () => {
   });
 
   test("the line bends where the readings do, between the prediction's samples", async () => {
-    // A flat prediction sampled hourly; the gauge reads 0, 1 and 0 above it over the last hour.
+    // A flat prediction sampled hourly; the gauge reads 0, 1 and 0 above it over the last half hour.
     const timeline = Array.from({ length: 97 }, (_, i) => ({
       time: new Date(t0 + i * H),
       level: 1,
     }));
-    const live = [60, 30, 0].map((m, i) => ({
+    const live = [30, 15, 0].map((m, i) => ({
       time: new Date(NOW - m * M),
       level: i === 1 ? 2 : 1,
     }));
@@ -300,31 +300,29 @@ describe("TideScrubber live drawing beside the prediction's marks", () => {
   });
 });
 
-describe("TideScrubber live readings on a page left open", () => {
-  test("with the reader's own clock, newer readings are read at their own time", async () => {
-    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
-    const view = render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M) }));
-    await settles(() => expect(spoken()).toContain("3.5"));
-    // Half an hour on, the host passes the gauge's newer readings; the prediction there is 1.71 m.
-    clock.mockReturnValue(NOW + 30 * M);
-    view.rerender(strip({ now: undefined, live: readings(2, 6, NOW + 28 * M) }));
-    await settles(() => expect(spoken()).toContain("1:30"));
-    expect(spoken()).toContain("3.7");
-    expect(spoken()).toContain("live reading");
+describe("TideScrubber without live readings", () => {
+  test("nests the prediction's curve as it always has, so a page rendered before live readings existed still hydrates", () => {
+    const view = render(strip());
+    const curve = view.container.querySelector('path[stroke^="url("]')!;
+    // The past mask directly inside the halo mask, with no layer between them.
+    expect(curve.parentElement!.getAttribute("mask")).toContain("past");
+    expect(curve.parentElement!.parentElement!.getAttribute("mask")).toContain("halo");
   });
+});
 
-  test("the same readings in a new array move nothing", async () => {
-    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
-    const onSelect = vi.fn();
-    const view = render(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M), onSelect }));
-    await settles(() => expect(spoken()).toContain("3.5"));
-    const heard = onSelect.mock.calls.length;
-    const said = spoken();
-    // A host that builds its array while rendering, a minute on with nothing new from the gauge.
-    clock.mockReturnValue(NOW + M);
-    view.rerender(strip({ now: undefined, live: readings(2, 6, NOW - 2 * M), onSelect }));
-    await new Promise((done) => setTimeout(done, 300));
-    expect(onSelect.mock.calls.length).toBe(heard);
-    expect(spoken()).toBe(said);
+describe("TideScrubber live readings between sparse predictions", () => {
+  test("fits the scale to readings that fall between the prediction's samples", async () => {
+    // Two predictions a day apart, both 1 m; the gauge reads 3 m around noon.
+    const timeline = [0, 24].map((h) => ({ time: new Date(t0 + h * H), level: 1 }));
+    const noon = t0 + 12 * H;
+    const live = [10, 5, 0].map((m) => ({ time: new Date(noon - m * M), level: 3 }));
+    const view = render(strip({ timeline, extremes: [], now: noon, bounded: true }));
+    view.rerender(strip({ timeline, extremes: [], now: noon, bounded: true, live }));
+    await settles(() => expect(spoken()).toContain("3.00"));
+    await settles(() => {
+      const top = parseFloat(ridingDot(view.container).style.top);
+      expect(top).toBeGreaterThan(G.plotTop);
+      expect(top).toBeLessThan(G.plotBottom);
+    });
   });
 });
