@@ -4,7 +4,7 @@ import kotlin.math.*
 
 // Port of packages/engine/src/node-corrections/schureman.ts. A missing formula lets the
 // catalog resolve the constituent through its members.
-internal fun schuremanCorrection(name: String, a: Astro, perigeeTurns: Double): NodeCorrection? {
+internal fun schuremanCorrection(name: String, a: Astro, perigeeTurns: Double, epochPerigee: Double? = null): NodeCorrection? {
     val omega = D2R * a["omega"]
     val i = D2R * a["i"]
     val inclination = D2R * a["I"]
@@ -57,7 +57,7 @@ internal fun schuremanCorrection(name: String, a: Astro, perigeeTurns: Double): 
             // atan2 keeps Q in P's half-turn. Equation 202 uses an argument without p.
             val q = R2D * atan2(k * sin(perigee), cos(perigee))
             NodeCorrection(schuremanO1(omega, cosHalfIOrbit, sinI, cosHalfI) * amplitude,
-                wrapDegrees(xiDegrees - nuDegrees + q - perigeeTurns * a["p"]))
+                wrapDegrees(xiDegrees - nuDegrees + q - perigeeTurns * (epochPerigee ?: a["p"])))
         }
         "M3" -> NodeCorrection(schuremanM2(omega, cosHalfIOrbit, cosHalfI).pow(1.5), 1.5 * uM2) // Equation 149
         else -> null

@@ -44,6 +44,8 @@ export interface TidePredictionOptions {
    * apply them, take the site's `latitude` and refuse the catalog's Sa, S1 and OQ2.
    */
   nodeCorrections?: NodeCorrections;
+  /** Use UTC January 1 arguments and July 2 corrections for each calendar year. */
+  nodal?: "yearly";
   /** Degrees north, for Foreman's corrections. */
   latitude?: number;
   prominenceThreshold?: number;
@@ -88,6 +90,8 @@ export function createTidePredictor(
   constituents: HarmonicConstituent[],
   options: TidePredictionOptions = {},
 ): TidePredictor {
+  if (options.nodal !== undefined && options.nodal !== "yearly")
+    throw new RangeError(`invalidNodal: ${String(options.nodal)}`);
   const { nodeCorrections, latitude, definitions, ...harmonicsOpts } = options;
   const models = constituentModels(definitions);
   const harmonicsOptions = {

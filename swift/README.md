@@ -159,6 +159,8 @@ Stations predict with IHO's nodal corrections by default. Pass `.schureman` for 
 let station = try Station(constituents: kartverket, nodeCorrections: .foreman(latitude: 59.9))
 ```
 
+For NOAA tide constants, initialize `Station` with `nodeCorrections: .schureman, nodal: .yearly`. Each UTC calendar year uses its January 1 equilibrium arguments and July 2 corrections. A subordinate uses its harmonic reference's timing.
+
 `CurrentStation(constituents:…:nodeCorrections:)` takes the same set for both axes, and a `SubordinateTideStation` or current `SubordinateStation` predicts with its reference's. A latitude outside -90 to 90 throws `NodeCorrectionsError.invalidLatitude`. The catalog's Sa, S1 and OQ2, by any of their names, and t_tide's H1 and H2 throw `NodeCorrectionsError.notForemanLine`, since t_tide's lines by those names are SA_KV, S1_KV, OQ2_KV, alpha2 and M(KS)2. The same arguments are refused when provided under aliases, as equivalent compounds or with a phase offset of whole turns. A source definition with a distinct argument keeps its own line. A definition under H1 or H2 takes the corrections of alpha2 or M(KS)2. The fitter takes IHO's corrections only. `fixtures/foreman-utide.json` holds UTide's own f and u and `fixtures/prediction-foreman.json` the TypeScript engine's predictions, which all three engines check.
 
 ## Develop

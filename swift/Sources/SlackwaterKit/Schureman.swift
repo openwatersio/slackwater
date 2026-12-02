@@ -6,7 +6,7 @@ private let r2d = 180 / Double.pi
 
 /// Schureman's amplitude factor and phase in degrees for a fundamental.
 /// A missing formula lets the catalog resolve the constituent through its members.
-func schuremanCorrection(_ name: String, _ a: Astro, perigeeTurns: Double) -> (f: Double, u: Double)? {
+func schuremanCorrection(_ name: String, _ a: Astro, perigeeTurns: Double, epochPerigee: Double? = nil) -> (f: Double, u: Double)? {
     let omega = d2r * a.omega
     let i = d2r * a.i
     let inclination = d2r * a.I
@@ -56,7 +56,7 @@ func schuremanCorrection(_ name: String, _ a: Astro, perigeeTurns: Double) -> (f
         // atan2 keeps Q in P's half-turn. Equation 202 uses an argument without p.
         let q = r2d * atan2(k * sin(perigee), cos(perigee))
         return (schuremanO1(omega, cosHalfIOrbit, sinI, cosHalfI) * amplitude,
-                wrapDegrees(a.xi - a.nu + q - perigeeTurns * a.p))
+                wrapDegrees(a.xi - a.nu + q - perigeeTurns * (epochPerigee ?? a.p)))
     case "M3": // Equation 149
         return (pow(schuremanM2(omega, cosHalfIOrbit, cosHalfI), 1.5), 1.5 * uM2)
     default:

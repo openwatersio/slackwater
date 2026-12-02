@@ -28,7 +28,7 @@ export type DatumPredictionOptions = Omit<TidePredictionOptions, "prominenceThre
  */
 export type DatumModelOptions = Pick<
   TidePredictionOptions,
-  "nodeCorrections" | "latitude" | "definitions"
+  "nodeCorrections" | "nodal" | "latitude" | "definitions"
 >;
 
 export interface TidalDatumsResult {

@@ -63,7 +63,7 @@ struct Catalog: Sendable {
     private(set) var index: [String: Int]
     /// Degrees per hour of each Doodson argument, from the engine.
     let argumentRates: [Double]
-    private var formula: @Sendable (String, Astro, Double) -> (f: Double, u: Double)? = ihoCorrection
+    private var formula: @Sendable (String, Astro, Double, Double?) -> (f: Double, u: Double)? = ihoCorrection
     /// Turns of the perigee p in each argument, counted once the members are set.
     private(set) var perigeeTurns: [Double] = []
 
@@ -134,7 +134,7 @@ struct Catalog: Sendable {
             return catalog
         case let .foreman(latitude):
             let foreman = try ForemanCorrections(latitude: latitude, table: Self.foremanTable)
-            catalog.formula = { foreman.correction($0, $1, perigeeTurns: $2) }
+            catalog.formula = { foreman.correction($0, $1, perigeeTurns: $2, epochPerigee: $3) }
         }
         for name in names {
             // t_tide's H1 and H2 aren't catalog names; they're refused with the line they mean, not dropped.
@@ -264,9 +264,9 @@ struct Catalog: Sendable {
 
     /// Node correction (f, u°). The correction set's formula if the constituent has one, else
     /// combined from members: f = Π f_memberᵃᵇˢ⁽ᶠᵃᶜᵗᵒʳ⁾, u = Σ factor·u_member.
-    func correction(_ name: String, _ a: Astro) -> (f: Double, u: Double) {
-        guard let i = index[name] else { return formula(name, a, 0) ?? (1, 0) }
-        return correction(at: i, a)
+    func correction(_ name: String, _ a: Astro, epochPerigee: Double? = nil) -> (f: Double, u: Double) {
+        guard let i = index[name] else { return formula(name, a, 0, epochPerigee) ?? (1, 0) }
+        return correction(at: i, a, epochPerigee)
     }
 
     private mutating func countPerigeeTurns() {
@@ -280,15 +280,15 @@ struct Catalog: Sendable {
         return e.members.reduce(0) { $0 + $1.factor * turns(at: $1.index) }
     }
 
-    private func correction(at i: Int, _ a: Astro) -> (f: Double, u: Double) {
+    private func correction(at i: Int, _ a: Astro, _ epochPerigee: Double?) -> (f: Double, u: Double) {
         let e = entries[i]
         for name in e.formulaNames {
-            if let fundamental = formula(name, a, perigeeTurns[i]) { return fundamental }
+            if let fundamental = formula(name, a, perigeeTurns[i], epochPerigee) { return fundamental }
         }
         var f = 1.0
         var u = 0.0
         for m in e.members {
-            let c = correction(at: m.index, a)
+            let c = correction(at: m.index, a, epochPerigee)
             u += m.factor * c.u
             f *= pow(c.f, abs(m.factor))
         }

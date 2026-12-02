@@ -31,6 +31,8 @@ Subordinate current time adjustments are seconds in all low-level engines (`Subo
 
 The TypeScript station helpers read the database's `node_corrections`, `node_corrections_latitude` and `constituent_definitions` when available. Swift and Kotlin clients pass the same values from their database readers when constructing harmonic tide and current predictors. A subordinate's model follows the station that supplies the harmonic constants. Foreman's corrections use that station's latitude.
 
+For yearly tide prediction, TypeScript reads `tide_nodal: "yearly"` and Swift and Kotlin pass the yearly mode when they construct the harmonic station. A subordinate’s database record carries the harmonic reference’s timing. With manually supplied TypeScript records, `useStation` takes the timing from the station first, then from its harmonic reference. Null or missing station metadata is treated as absent.
+
 ## Public API correspondence
 
 | Capability                   | TypeScript                                                         | Swift                                                                                | Kotlin                                                          |
@@ -97,13 +99,14 @@ These gates compare Swift and Kotlin results with fixtures generated from the Ty
 
 Swift and Kotlin compare tides with checked-in NOAA CO-OPS predictions. TypeScript, Swift and Kotlin compare currents with the same NOAA event tables.
 
-| Area                           | Stations                                        | Tolerance               | Swift observed maximum |
-| ------------------------------ | ----------------------------------------------- | ----------------------- | ---------------------- |
-| Harmonic tides                 | Friday Harbor 9449880                           | `< 15 min`; `< 0.15 m`  | `1.3 min`; `0.008 m`   |
-| Subordinate tides              | Nurse Channel TEC4635 and Kamalo Harbor 1613077 | `< 15 min`; `< 0.15 m`  | `1.0 min`; `0.002 m`   |
-| Harmonic currents              | PUG1741                                         | `< 20 min`; `< 0.30 kn` | `3.2 min`; `0.036 kn`  |
-| Significant home-pass currents | Six Salish Sea stations, events `>= 0.75 kn`    | `< 20 min`; `< 0.35 kn` | `2.9 min`; `0.072 kn`  |
-| Subordinate currents           | PCT0236 and nine-station batch                  | `< 30 min`; `< 0.40 kn` | `1.4 min`; `0.020 kn`  |
+| Area                           | Stations                                        | Tolerance                | Swift observed maximum |
+| ------------------------------ | ----------------------------------------------- | ------------------------ | ---------------------- |
+| Harmonic tides                 | Friday Harbor 9449880                           | `< 15 min`; `< 0.15 m`   | `1.3 min`; `0.008 m`   |
+| Yearly harmonic tide heights   | Friday Harbor 9449880 and Boston 8443970        | `< 0.002 m` at each hour | `0.0011 m`             |
+| Subordinate tides              | Nurse Channel TEC4635 and Kamalo Harbor 1613077 | `< 15 min`; `< 0.15 m`   | `1.0 min`; `0.002 m`   |
+| Harmonic currents              | PUG1741                                         | `< 20 min`; `< 0.30 kn`  | `3.2 min`; `0.036 kn`  |
+| Significant home-pass currents | Six Salish Sea stations, events `>= 0.75 kn`    | `< 20 min`; `< 0.35 kn`  | `2.9 min`; `0.072 kn`  |
+| Subordinate currents           | PCT0236 and nine-station batch                  | `< 30 min`; `< 0.40 kn`  | `1.4 min`; `0.020 kn`  |
 
 The current rows in the table give maximum errors for extrema. The three ports also check every published slack row in these fixtures, including those at the six home passes. Each row must match one modeled event within the station's existing time and speed tolerances. The checks reject extra modeled reversals between the first and last published events. Across 16 stations the fixtures contain 166 distinct slack rows. The three ports check station IDs, bins, event counts, and slack counts against `fixtures/currents-noaa-coverage.json`, recorded from the same NOAA tables. A true reversal matches a modeled slack. When the published peaks on both sides have the same phase, the row matches a near-zero modeled minimum of that phase. At Admiralty Inlet on June 2 at 11:24 UTC, NOAA labels a −0.10 kn ebb lull as slack. The fixtures preserve NOAA’s signed major-axis velocity in knots for every event. [NOAA CO-OPS event table for PUG1616, bin 31](https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20260602&end_date=20260602&station=PUG1616&bin=31&product=currents_predictions&interval=max_slack&units=english&time_zone=gmt&format=json)
 

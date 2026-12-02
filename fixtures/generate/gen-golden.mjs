@@ -161,4 +161,39 @@ write('prediction-schureman.json', {
   }),
 });
 
+// Each sampled year has its own terms. The one-line cases catch an extremum
+// crossing midnight in either direction as those terms change.
+const yearlyConstants = [
+  { name: 'M2', amplitude: 1.2, phase: 100 },
+  { name: 'M1', amplitude: 0.25, phase: 300 },
+];
+const yearly = createTidePredictor(yearlyConstants, { nodeCorrections: 'schureman', nodal: 'yearly' });
+const midnight = new Date('2027-01-01T00:00:00Z');
+const yearlyBoundary = { start: new Date('2026-12-31T23:40:00Z'), end: new Date('2027-01-01T00:10:00Z') };
+const yearlyExtremes = { start: new Date('2026-12-31T16:00:00Z'), end: new Date('2027-01-01T12:00:00Z') };
+const yearlyPoint = ({ time, level }) => ({ time: iso(time), level });
+write('yearly-tide-prediction.json', {
+  constants: yearlyConstants,
+  points: yearly.getTimelinePrediction({
+    start: new Date('2026-12-31T23:00:00Z'), end: new Date('2027-01-01T01:00:00Z'), timeFidelity: 3600,
+  }).map(yearlyPoint),
+  boundaryStart: iso(yearlyBoundary.start),
+  boundaryEnd: iso(yearlyBoundary.end),
+  boundaryConstants: [
+    { name: 'M2', amplitude: 1, phase: 167.15 },
+    { name: 'O1', amplitude: 1, phase: 149.35 },
+  ].map((constant) => {
+    const p = createTidePredictor([constant], { nodal: 'yearly', prominenceThreshold: 0 });
+    const turns = p.getExtremesPrediction(yearlyBoundary);
+    if (turns.length !== 1 || !turns[0].high) {
+      throw new Error(`Expected one yearly high near midnight for ${constant.name}`);
+    }
+    return { ...constant, ...yearlyPoint(turns[0]) };
+  }),
+  ihoAtMidnight: createTidePredictor(yearlyConstants, { nodal: 'yearly' }).getWaterLevelAtTime({ time: midnight }).level,
+  extremeStart: iso(yearlyExtremes.start),
+  extremeEnd: iso(yearlyExtremes.end),
+  extremes: yearly.getExtremesPrediction(yearlyExtremes).map(yearlyPoint),
+});
+
 console.log('done');
