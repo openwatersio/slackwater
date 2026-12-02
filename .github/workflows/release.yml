@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   ci:
+    if: ${{ !inputs.rehearsal }}
     uses: ./.github/workflows/ci.yml
 
   lockfile:
@@ -30,6 +31,7 @@ jobs:
     uses: ./.github/workflows/verify-actions-lock.yml
 
   binaries:
+    if: ${{ !inputs.rehearsal }}
     uses: ./.github/workflows/build-binaries.yml
     with:
       candidate: true
@@ -68,9 +70,34 @@ jobs:
           if [[ "$REHEARSAL" == true ]]; then
             node scripts/release.mjs pack-all "$SELECTION" "$RUNNER_TEMP/npm-release"
             consumer=$(mktemp -d)
-            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz
+            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz maplibre-gl react-map-gl
             cd "$consumer"
-            node --input-type=module -e 'await import("@slackwater/engine"); await import("slackwater"); await import("@slackwater/react/map");'
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { registerHooks } from "node:module";
+              registerHooks({
+                load(url, context, next) {
+                  if (url.endsWith("/maplibre-gl/dist/maplibre-gl.css"))
+                    return { format: "module", source: "", shortCircuit: true };
+                  return next(url, context);
+                },
+              });
+              const read = (name) => JSON.parse(readFileSync(name));
+              const { packages } = read("package-lock.json");
+              const local = Object.keys(read("package.json").dependencies).filter(
+                (name) => name === "slackwater" || name.startsWith("@slackwater/"),
+              );
+              for (const name of local) {
+                const expected = "node_modules/" + name;
+                if (Object.keys(packages).some((path) => path.endsWith("/" + expected)) ||
+                    !packages[expected]?.resolved?.startsWith("file:") ||
+                    read(expected + "/package.json").gitHead !== process.env.GITHUB_SHA)
+                  throw new Error("Unexpected installed package " + name);
+              }
+              await import("@slackwater/engine");
+              await import("slackwater");
+              await import("@slackwater/react/map");
+            '
           else
             node scripts/release.mjs pack "$SELECTION" "$RUNNER_TEMP/npm-release"
           fi

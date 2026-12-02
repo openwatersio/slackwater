@@ -1,10 +1,5 @@
 import { expect } from "vitest";
-import {
-  checkReferenceWindow,
-  checkEventCoverage,
-  matchTideEvents,
-  type Extreme,
-} from "./tide-events.ts";
+import { checkEventCoverage, matchTideEvents, type Extreme } from "./tide-events.ts";
 import { gunzipSync } from "node:zlib";
 import { readFile, mkdir } from "fs/promises";
 import {
