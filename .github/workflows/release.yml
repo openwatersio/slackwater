@@ -4,9 +4,13 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      rehearsal:
+        description: Build and validate every public package without publishing
+        type: boolean
+        default: false
       recover:
         description: Full SHA of the version-changing main commit to recover
-        required: true
+        required: false
         type: string
 
 env:
@@ -38,7 +42,7 @@ jobs:
       count: ${{ steps.plan.outputs.count }}
     steps:
       - name: Require the main branch
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && !inputs.rehearsal
         run: |
           echo "::error::Recover a release from the maintained main branch."
           exit 1
@@ -50,17 +54,28 @@ jobs:
         with:
           node-version-file: mise.toml
       - id: plan
+        if: ${{ !inputs.rehearsal }}
         run: |
           count=$(node scripts/release.mjs count "$SELECTION")
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Build and validate npm tarballs
-        if: steps.plan.outputs.count != '0'
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
+        if: inputs.rehearsal || steps.plan.outputs.count != '0'
         run: |
           npm ci
           npm run build
-          node scripts/release.mjs pack "$SELECTION" "$RUNNER_TEMP/npm-release"
+          if [[ "$REHEARSAL" == true ]]; then
+            node scripts/release.mjs pack-all "$SELECTION" "$RUNNER_TEMP/npm-release"
+            consumer=$(mktemp -d)
+            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz
+            cd "$consumer"
+            node --input-type=module -e 'await import("@slackwater/engine"); await import("slackwater"); await import("@slackwater/react/map");'
+          else
+            node scripts/release.mjs pack "$SELECTION" "$RUNNER_TEMP/npm-release"
+          fi
       - uses: actions/upload-artifact@v7.0.2
-        if: steps.plan.outputs.count != '0'
+        if: inputs.rehearsal || steps.plan.outputs.count != '0'
         with:
           name: npm-release-packages
           path: ${{ runner.temp }}/npm-release/*.tgz
@@ -84,7 +99,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          npm run version
+          pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md -print -quit)
+          if [[ -n "$pending" ]] || { [[ -f .changeset/pre.json ]] && jq -e '.mode == "exit"' .changeset/pre.json >/dev/null; }; then
+            npm run version
+          fi
           git add --intent-to-add --all
           git diff --binary HEAD > "$RUNNER_TEMP/version.patch"
       - uses: actions/upload-artifact@v7.0.2
@@ -128,7 +146,7 @@ jobs:
   publish:
     name: Publish tested npm tarballs
     needs: [ci, lockfile, actions-lock, binaries, prepare]
-    if: needs.prepare.outputs.count != '0'
+    if: "!inputs.rehearsal && needs.prepare.outputs.count != '0'"
     runs-on: ubuntu-latest
     concurrency:
       group: npm-publish-main

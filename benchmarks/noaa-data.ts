@@ -48,6 +48,18 @@ export function predictions(data: NoaaResponse | null, pair: string): Extreme[] 
   return events.sort((a, b) => a.time - b.time);
 }
 
+export function checkNoaaWindow(events: Extreme[], start: number, end: number, label: string) {
+  checkReferenceWindow(events, start, end, label);
+  const day = 86_400_000;
+  const dates = new Set(events.map(({ time }) => Math.floor(time / day)));
+  for (let date = Math.floor(start / day); date < end / day; date++) {
+    if (!dates.has(date))
+      throw new Error(
+        `${label}: no reference turns on ${new Date(date * day).toISOString().slice(0, 10)}`,
+      );
+  }
+}
+
 export async function loadNoaaEvents(
   station: string,
   datum: string,
@@ -69,7 +81,7 @@ export async function loadNoaaEvents(
   const path = join(cacheDir, `${station}-${datum}-${days}d-${stamp}.json`);
   function decode(data: NoaaResponse) {
     const events = predictions(data, pair);
-    if (events) checkReferenceWindow(events, start, end.getTime(), "NOAA " + pair);
+    if (events) checkNoaaWindow(events, start, end.getTime(), "NOAA " + pair);
     return events;
   }
   try {

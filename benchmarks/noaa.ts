@@ -7,7 +7,12 @@ import {
 } from "./tide-events.ts";
 import { gunzipSync } from "node:zlib";
 import { readFile, mkdir } from "fs/promises";
-import { checkNoaaStationCoverage, loadNoaaEvents, predictions } from "./noaa-data.ts";
+import {
+  checkNoaaStationCoverage,
+  checkNoaaWindow,
+  loadNoaaEvents,
+  predictions,
+} from "./noaa-data.ts";
 import { createWriteStream } from "fs";
 import { join } from "path";
 import { findStation } from "slackwater";
@@ -45,12 +50,12 @@ interface Stat {
 
 const stats: Stat[] = [];
 const MATCH_WINDOW = 3 * 60 * 60 * 1000; // 3 hours
-const scheme = (process.env.SCHEME ?? "iho") as "iho" | "schureman";
+const scheme = process.env.SCHEME as "iho" | "schureman" | undefined;
 const FAST = !!process.env.FAST;
 const RANGE_DAYS = FAST ? 3 : 365;
 
 console.log(
-  `Testing tide predictions against ${stations.length} NOAA stations (scheme=${scheme}, days=${RANGE_DAYS})`,
+  `Testing tide predictions against ${stations.length} NOAA stations (scheme=${scheme ?? "station default"}, days=${RANGE_DAYS})`,
 );
 
 // The quick replay uses the last three days of the December 2026 annual NOAA tables.
@@ -75,7 +80,7 @@ for (const id of stations) {
       : undefined
     : await loadNoaaEvents(id, datum, RANGE_DAYS, endOfRange);
   if (FAST && noaaEvents)
-    checkReferenceWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
+    checkNoaaWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
   if (!noaaEvents) {
     const pair = `${id} (${datum})`;
     console.log(`\nNo NOAA predictions for ${pair}.`);
@@ -88,17 +93,13 @@ for (const id of stations) {
   const start = new Date(noaaEvents[0].time - MATCH_WINDOW);
   const end = new Date(noaaEvents[noaaEvents.length - 1].time + MATCH_WINDOW);
 
-  const highOffset = (station.offsets?.time?.high ?? 0) * 60_000;
-  const lowOffset = (station.offsets?.time?.low ?? 0) * 60_000;
   const slackwaterEvents: Extreme[] = station
     .getExtremesPrediction({
-      start: new Date(+start - Math.max(highOffset, lowOffset)),
-      end: new Date(+end - Math.min(highOffset, lowOffset)),
+      start,
+      end,
       nodeCorrections: scheme,
     })
-    .extremes.filter((e) => +e.time >= +start && +e.time <= +end)
-    .sort((a, b) => +a.time - +b.time)
-    .map((e) => ({
+    .extremes.map((e) => ({
       time: e.time.getTime(),
       level: e.level,
       type: e.high ? "H" : "L",
@@ -129,7 +130,7 @@ for (const id of stations) {
 
   stats.push({
     station: station.source.id,
-    scheme,
+    scheme: scheme ?? station.node_corrections ?? "iho",
     type: station.type,
     start_utc: start.toISOString(),
     end_utc: end.toISOString(),
@@ -205,7 +206,13 @@ const p95MAE = ntile(maeValues, 0.95);
 const medAbsDtValues = sort(stats.map((s) => s.med_abs_dt_min));
 const p95MedAbsDt = ntile(medAbsDtValues, 0.95);
 
-console.log(`\n${scheme}:`, { count: stats.length, p50MAE, p90MAE, p95MAE, p95MedAbsDt });
+console.log(`\n${scheme ?? "station default"}:`, {
+  count: stats.length,
+  p50MAE,
+  p90MAE,
+  p95MAE,
+  p95MedAbsDt,
+});
 
 // Baseline expectations
 expect(p50MAE, "MAE p50").toBeLessThan(0.02); // 2 cm

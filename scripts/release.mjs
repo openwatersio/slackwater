@@ -248,11 +248,14 @@ function finalize(packages, sha) {
 
 if (import.meta.main) {
   const [operation, selection, dir] = process.argv.slice(2);
-  const packages = candidates(selection);
+  const packages =
+    operation === "pack-all"
+      ? [...workspacesAt("HEAD").values()].filter((pkg) => !pkg.private)
+      : candidates(selection);
   const sha = git("rev-parse", "HEAD");
   if (operation === "count") console.log(packages.length);
-  else if (operation === "pack") pack(packages, sha, dir);
+  else if (operation === "pack" || operation === "pack-all") pack(packages, sha, dir);
   else if (operation === "publish") await publish(packages, sha, dir);
   else if (operation === "finalize") finalize(packages, sha);
-  else throw new Error("Expected count, pack, publish or finalize");
+  else throw new Error("Expected count, pack, pack-all, publish or finalize");
 }
