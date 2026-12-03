@@ -1,4 +1,4 @@
-import type { AstroData } from "../astronomy/index.js";
+import type { AstroData } from "../tidal-astronomy.js";
 
 export interface NodalCorrection {
   f: number; // amplitude factor

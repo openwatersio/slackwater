@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import constituents from "../../src/constituents/index.js";
-import astro from "../../src/astronomy/index.js";
-import { iho } from "../../src/node-corrections/index.js";
+import { astro } from "../../src/tidal-astronomy.js";
+import { foreman, iho, schureman } from "../../src/node-corrections/index.js";
 
 const sampleTime = new Date("2019-10-04T10:15:40.010Z");
 const testAstro = astro(sampleTime);
@@ -491,5 +491,20 @@ describe("Compound members", () => {
       .filter((c) => !c.members.length && !Object.hasOwn(iho, c.name))
       .map(({ name }) => name);
     expect(uncorrected.sort()).toEqual([...unity, ...undecomposed].sort());
+  });
+});
+
+describe("Corrections shared through a memo", () => {
+  it.each([
+    ["iho", iho],
+    ["schureman", schureman],
+    ["foreman", foreman(48)],
+  ] as const)("equal those computed alone, with %s's formulas", (_, fundamentals) => {
+    const memo = new Map();
+    for (const c of new Set(Object.values(constituents)))
+      expect(c.correction(testAstro, fundamentals, undefined, memo)).toEqual(
+        c.correction(testAstro, fundamentals),
+      );
+    expect(memo.size).toBe(new Set(Object.values(constituents)).size);
   });
 });

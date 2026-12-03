@@ -2,7 +2,7 @@ import prediction from "./prediction.js";
 import defaultConstituentModels from "../constituents/index.js";
 import type { Constituent } from "../constituents/types.js";
 import { iho, Fundamentals } from "../node-corrections/index.js";
-import { d2r } from "../astronomy/constants.js";
+import { d2r } from "../tidal-astronomy.js";
 import type { HarmonicConstituent, Prediction } from "./prediction.js";
 
 export type * from "./prediction.js";
@@ -12,6 +12,7 @@ export interface HarmonicsOptions {
   constituentModels?: Record<string, Constituent>;
   offset: number | false;
   fundamentals?: Fundamentals;
+  nodal?: "yearly";
   prominenceThreshold?: number;
 }
 
@@ -59,13 +60,18 @@ const getTimeline = (start: Date, end: Date, seconds: number = 10 * 60) => {
   };
 };
 
+type PreparedHarmonics = Omit<Harmonics, "predictionAt"> & {
+  predictionAt: (time: Date) => ReturnType<typeof prediction>;
+};
+
 const harmonicsFactory = ({
   harmonicConstituents,
   constituentModels = defaultConstituentModels,
   offset,
   fundamentals = iho,
+  nodal,
   prominenceThreshold,
-}: HarmonicsOptions): Harmonics => {
+}: HarmonicsOptions): PreparedHarmonics => {
   if (!Array.isArray(harmonicConstituents)) {
     throw new Error("Harmonic constituents are not an array");
   }
@@ -93,7 +99,7 @@ const harmonicsFactory = ({
   let start = new Date();
   let end = new Date();
 
-  const harmonics: Harmonics = {} as Harmonics;
+  const harmonics = {} as PreparedHarmonics;
 
   harmonics.setTimeSpan = (startTime: Date | number, endTime: Date | number): Harmonics => {
     start = getDate(startTime);
@@ -117,11 +123,12 @@ const harmonicsFactory = ({
       start: new Date(snap(from, seconds, Math.floor) * 1000),
       end: new Date(snap(to, seconds, Math.ceil) * 1000),
       fundamentals,
+      nodal,
       prominenceThreshold: opts.prominenceThreshold ?? prominenceThreshold,
     });
   };
 
-  harmonics.predictionAt = (time: Date): Prediction =>
+  harmonics.predictionAt = (time: Date) =>
     prediction({
       timeline: () => ({ items: [time], hours: [0] }),
       constituents,
@@ -129,6 +136,7 @@ const harmonicsFactory = ({
       start: time,
       end: time,
       fundamentals,
+      nodal,
       prominenceThreshold,
     });
 

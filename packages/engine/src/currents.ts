@@ -1,4 +1,4 @@
-import { d2r } from "./astronomy/constants.js";
+import { d2r } from "./tidal-astronomy.js";
 import { constituentModels } from "./constituents/index.js";
 import type { Constituent, ConstituentDefinition } from "./constituents/types.js";
 import { predictionCorrections, type NodeCorrections } from "./node-corrections/resolve.js";

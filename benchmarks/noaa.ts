@@ -1,18 +1,19 @@
 import { expect } from "vitest";
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { checkEventCoverage, matchTideEvents, type Extreme } from "./tide-events.ts";
+import { gunzipSync } from "node:zlib";
+import { readFile, mkdir } from "fs/promises";
+import {
+  checkNoaaStationCoverage,
+  checkNoaaWindow,
+  loadNoaaEvents,
+  predictions,
+} from "./noaa-data.ts";
 import { createWriteStream } from "fs";
 import { join } from "path";
 import { findStation } from "slackwater";
 import { loadStations } from "@slackwater/database";
-import createFetch from "make-fetch-happen";
 
 const __dirname = new URL(".", import.meta.url).pathname;
-const fetch = createFetch.defaults({
-  cachePath: join(__dirname, ".cache"),
-  cache: "force-cache",
-  retry: 10,
-});
-
 const { accepted: db } = await loadStations();
 const stations = db
   .filter((station) => station.kind === "tide" && station.source.url.includes("noaa.gov"))
@@ -44,34 +45,44 @@ interface Stat {
 
 const stats: Stat[] = [];
 const MATCH_WINDOW = 3 * 60 * 60 * 1000; // 3 hours
-const scheme = (process.env.SCHEME ?? "iho") as "iho" | "schureman";
+const scheme = process.env.SCHEME as "iho" | "schureman" | undefined;
 const FAST = !!process.env.FAST;
 const RANGE_DAYS = FAST ? 3 : 365;
 
 console.log(
-  `Testing tide predictions against ${stations.length} NOAA stations (scheme=${scheme}, days=${RANGE_DAYS})`,
+  `Testing tide predictions against ${stations.length} NOAA stations (scheme=${scheme ?? "station default"}, days=${RANGE_DAYS})`,
 );
 
-type Extreme = {
-  time: number;
-  level: number;
-  type: "H" | "L";
-};
-
+// The quick replay uses the last three days of the December 2026 annual NOAA tables.
+const quick = FAST
+  ? JSON.parse(gunzipSync(await readFile(join(__dirname, "noaa-quick.json.gz"))).toString())
+  : undefined;
+const now = FAST ? new Date("2026-12-01T00:00:00Z") : new Date();
+const endOfRange = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+const skipped: string[] = [];
+const unavailableQuick = new Set(["8519024-MTL", "TEC2869-MLLW", "TWC0509-MLLW"]);
 for (const id of stations) {
   const station = await findStation(["noaa", id].join("/"));
   const datum = station.defaultDatum ?? "MTL";
 
-  const noaaEvents: Extreme[] | undefined = (await fetchNOAAdata(id, datum)).predictions?.map(
-    (e: { t: string; v: string; type: "H" | "L" }) => ({
-      time: new Date(e.t + " GMT").getTime(),
-      level: parseFloat(e.v),
-      type: e.type,
-    }),
-  );
-
-  // No predictions available
-  if (!noaaEvents) continue;
+  const key = id + "-" + datum;
+  const rows = quick?.[key];
+  if (FAST && !rows && !unavailableQuick.has(key))
+    throw new Error(`Missing NOAA quick fixture for ${key}; refresh the pinned panel`);
+  const noaaEvents = FAST
+    ? rows
+      ? predictions({ predictions: rows }, id)
+      : undefined
+    : await loadNoaaEvents(id, datum, RANGE_DAYS, endOfRange);
+  if (FAST && noaaEvents)
+    checkNoaaWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
+  if (!noaaEvents) {
+    const pair = `${id} (${datum})`;
+    console.log(`\nNo NOAA predictions for ${pair}.`);
+    skipped.push(pair);
+    checkNoaaStationCoverage(stations.length - skipped.length, stations.length);
+    continue;
+  }
 
   // Get start/end dates to match NOAA data
   const start = new Date(noaaEvents[0].time - MATCH_WINDOW);
@@ -89,80 +100,14 @@ for (const id of stations) {
       type: e.high ? "H" : "L",
     }));
 
-  let matched = 0;
-  let missed = 0;
-  let extra = 0;
-
-  const dtMinutes: number[] = [];
-  const dhMeters: number[] = [];
-
-  const noaa = Object.groupBy(noaaEvents, (e) => e.type) as Record<
-    "H" | "L",
-    Extreme[] | undefined
-  >;
-  const slackwater = Object.groupBy(slackwaterEvents, (e) => e.type) as Record<
-    "H" | "L",
-    Extreme[] | undefined
-  >;
-
-  const matchAndCollect = (noaaList: Extreme[], slackwaterList: Extreme[]) => {
-    let j = 0;
-
-    for (let i = 0; i < noaaList.length; i++) {
-      const noaa = noaaList[i];
-
-      // Count model events that are too early to ever match this NOAA event as "extra"
-      while (j < slackwaterList.length && slackwaterList[j].time < noaa.time - MATCH_WINDOW) {
-        extra += 1;
-        j += 1;
-      }
-
-      if (j >= slackwaterList.length) {
-        missed += 1;
-        continue;
-      }
-
-      // Consider the closest of current or next model event
-      let bestIndex = j;
-      let bestAbsDt = Math.abs(slackwaterList[j].time - noaa.time);
-
-      if (j + 1 < slackwaterList.length) {
-        const nextAbsDt = Math.abs(slackwaterList[j + 1].time - noaa.time);
-        if (nextAbsDt < bestAbsDt) {
-          bestIndex = j + 1;
-          bestAbsDt = nextAbsDt;
-        }
-      }
-
-      // If closest is outside the matching window, treat NOAA event as missed
-      if (bestAbsDt > MATCH_WINDOW) {
-        missed += 1;
-        continue;
-      }
-
-      const match = slackwaterList[bestIndex];
-
-      // Advance pointer past the matched event (one-to-one matching)
-      j = bestIndex + 1;
-
-      matched += 1;
-
-      const dtMin = (match.time - noaa.time) / 60000;
-      const dh = match.level - noaa.level;
-
-      dtMinutes.push(dtMin);
-      dhMeters.push(dh);
-    }
-
-    // Any remaining model events are "extra"
-    extra += Math.max(0, slackwaterList.length - j);
-  };
-
-  matchAndCollect(noaa.H ?? [], slackwater.H ?? []);
-  matchAndCollect(noaa.L ?? [], slackwater.L ?? []);
-
-  const events_noaa = (noaa.H?.length ?? 0) + (noaa.L?.length ?? 0);
-  const events_model = (slackwater.H?.length ?? 0) + (slackwater.L?.length ?? 0);
+  const { matched, missed, extra, dtMinutes, dhMeters } = matchTideEvents(
+    noaaEvents,
+    slackwaterEvents,
+    MATCH_WINDOW,
+  );
+  const events_noaa = noaaEvents.length;
+  const events_model = slackwaterEvents.length;
+  checkEventCoverage(id, matched, events_noaa, events_model, 0.5);
 
   // Timing metrics (minutes)
   const absDt = sort(dtMinutes.map((v) => Math.abs(v)));
@@ -180,7 +125,7 @@ for (const id of stations) {
 
   stats.push({
     station: station.source.id,
-    scheme,
+    scheme: scheme ?? station.node_corrections ?? "iho",
     type: station.type,
     start_utc: start.toISOString(),
     end_utc: end.toISOString(),
@@ -200,6 +145,10 @@ for (const id of stations) {
   });
   process.stdout.write(".");
 }
+
+console.log(
+  `\nScored ${stats.length}/${stations.length} NOAA stations. No predictions: ${skipped.join(", ") || "none"}`,
+);
 
 // Write stats to file for later analysis
 const summary = createWriteStream(join(__dirname, "noaa.csv"));
@@ -233,6 +182,16 @@ stats.forEach((s) => {
 });
 summary.end();
 
+checkNoaaStationCoverage(stats.length, stations.length);
+
+checkEventCoverage(
+  "NOAA",
+  stats.reduce((sum, row) => sum + row.matched, 0),
+  stats.reduce((sum, row) => sum + row.events_noaa, 0),
+  stats.reduce((sum, row) => sum + row.events_model, 0),
+  0.98,
+);
+
 // Baseline expectations based on current performance. The goal should be to move these toward zero over time.
 const maeValues = sort(stats.map((s) => s.mae_dh_m));
 const p50MAE = ntile(maeValues, 0.5);
@@ -242,38 +201,19 @@ const p95MAE = ntile(maeValues, 0.95);
 const medAbsDtValues = sort(stats.map((s) => s.med_abs_dt_min));
 const p95MedAbsDt = ntile(medAbsDtValues, 0.95);
 
-console.log(`\n${scheme}:`, { count: stats.length, p50MAE, p90MAE, p95MAE, p95MedAbsDt });
+console.log(`\n${scheme ?? "station default"}:`, {
+  count: stats.length,
+  p50MAE,
+  p90MAE,
+  p95MAE,
+  p95MedAbsDt,
+});
 
 // Baseline expectations
 expect(p50MAE, "MAE p50").toBeLessThan(0.02); // 2 cm
 expect(p90MAE, "MAE p90").toBeLessThan(0.025); // 2.5 cm
 expect(p95MAE, "MAE p95").toBeLessThan(0.03); // 3 cm
 expect(p95MedAbsDt, "Median |dt| p95 across stations").toBeLessThanOrEqual(10);
-
-async function fetchNOAAdata(station: string, datum = "MLLW") {
-  const filePath = `./.test-cache/${station}-${datum}-${RANGE_DAYS}d.json`;
-
-  try {
-    return await readFile(filePath, "utf-8").then((data) => JSON.parse(data));
-  } catch {
-    const url = new URL("https://api.tidesandcurrents.noaa.gov/api/prod/datagetter");
-    url.search = new URLSearchParams({
-      datum,
-      station,
-      range: (RANGE_DAYS * 24).toString(),
-      product: "predictions",
-      time_zone: "gmt",
-      units: "metric",
-      format: "json",
-      interval: "hilo",
-    }).toString();
-
-    const res = await fetch(url.toString());
-    const data = await res.json();
-    await writeFile(filePath, JSON.stringify(data));
-    return data;
-  }
-}
 
 function sort(data: number[]) {
   return data.sort((a, b) => a - b);

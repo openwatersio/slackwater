@@ -73,7 +73,7 @@ The error also rejects cases that would come out right, such as ratios of exactl
 
 ### Extremes
 
-`getExtremesPrediction` (`packages/engine/src/harmonics/prediction.ts`) finds the reference's high and low waters in the requested window and corrects each one. A ratio multiplies the level, a fixed offset adds to it, and the time moves by `time.high` or `time.low` minutes. Because it searches the reference's window, extremes near the edges can be lost or land outside the window; see [known gaps](#known-gaps).
+`getExtremesPrediction` searches the reference on a window adjusted by both high- and low-water time offsets. It then shifts each turn, applies the height correction and returns the turns inside the requested window in time order.
 
 ### Timeline
 
@@ -117,13 +117,9 @@ The TypeScript suite also compares Content Keys (`noaa/8724307`, ratio) with NOA
 
 ## Known gaps
 
-### Extremes near the window edges
-
-TypeScript searches for reference extremes inside the requested window and then shifts their times ([#363](https://github.com/openwatersio/slackwater/issues/363)). A positive time offset can push an extreme past `end`, and an extreme just after `start` is missed when its reference extreme falls before `start`. For 2026-10-06, a window ending at midnight UTC gives `noaa/1619645` (offsets +64 and +75 minutes) a high water at 00:16 the next day, and a window starting at midnight UTC misses the extreme at 00:20 for `noaa/8218361` (+53 and +56 minutes). Swift pads its search and filters the results instead. The TypeScript timeline isn't affected, because of its 36-hour buffer.
-
 ### Opposite-sign time offsets
 
-A positive high water offset, a negative low water offset and a short interval between the two can put the timeline keyframes out of order, and then the interpolated level stops moving ([#362](https://github.com/openwatersio/slackwater/issues/362)). TypeScript also returns extremes in reference order without re-sorting them, while Swift sorts them.
+A positive high water offset, a negative low water offset and a short interval between the two can put the timeline keyframes out of order, and then the interpolated level stops moving ([#362](https://github.com/openwatersio/slackwater/issues/362)).
 
 ### Entries that aren't datums
 

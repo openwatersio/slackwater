@@ -1,5 +1,23 @@
 # @neaps/cli
 
+## 1.0.0-beta.12
+
+### Patch Changes
+
+- [#598](https://github.com/openwatersio/slackwater/pull/598) [`b3b0bd5`](https://github.com/openwatersio/slackwater/commit/b3b0bd55963c27a18374e0898146d292563e2e12) Thanks [@clarkbw](https://github.com/clarkbw)! - Use Almanac for the astronomical arguments behind tide and current predictions. The engine continues to export `astro(date)`. Its argument rates are finite at J2000 noon. An invalid Date now throws a RangeError.
+
+## 1.0.0-beta.11
+
+### Patch Changes
+
+- [#580](https://github.com/openwatersio/slackwater/pull/580) [`00b1b16`](https://github.com/openwatersio/slackwater/commit/00b1b16d660a7833b49e29ec44ac1a43254f998a) Thanks [@clarkbw](https://github.com/clarkbw)! - Use the constituent definitions and nodal corrections supplied on tide and current station records. The NOAA and Kartverket defaults take effect in Slackwater, the API and CLI with the pinned database prerelease. Records without this metadata still use IHO, and callers can override the correction set.
+
+  Prediction throws if a supplied reference does not match the subordinate station's reference ID. Foreman rejects source definitions that reproduce the catalog's incompatible Sa, S1 or OQ2 arguments, including equivalent compounds and full-turn phase offsets.
+
+- Updated dependencies [[`00b1b16`](https://github.com/openwatersio/slackwater/commit/00b1b16d660a7833b49e29ec44ac1a43254f998a)]:
+  - @slackwater/api@1.0.0-beta.10
+  - slackwater@1.0.0-beta.10
+
 ## 1.0.0-beta.10
 
 ### Major Changes

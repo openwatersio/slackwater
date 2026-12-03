@@ -2,7 +2,7 @@
 
 A harmonic prediction sums constituents of the form `f · H · cos(V0 + ω·t + u − G)`. `H` and `G` come from the station. `V0` (the equilibrium argument), `ω` (the speed), `f` (the nodal amplitude factor) and `u` (the nodal phase correction) come from the engine. This note covers where the engine gets those, what was checked, and where the known gaps are.
 
-The TypeScript code is in `src/astronomy`, `src/constituents` and `src/node-corrections`. The Swift port mirrors it in `Astronomy.swift`, `Constituent.swift`, `NodeCorrections.swift`, `Schureman.swift` and `Foreman.swift`, with the constituent table and Foreman's tables generated into `Resources/catalog.json`. The Kotlin port has the same files, with the tables generated into `CatalogData.kt` and `ForemanData.kt`.
+The TypeScript engine uses `tidalAstronomy` from [Almanac](https://github.com/openwatersio/almanac/blob/main/docs/CONTRACT.md#tidal-astronomy). Slackwater’s constituent and correction code lives in `src/constituents` and `src/node-corrections`. The Swift port mirrors it in `Astronomy.swift`, `Constituent.swift`, `NodeCorrections.swift`, `Schureman.swift` and `Foreman.swift`, with the constituent table and Foreman's tables generated into `Resources/catalog.json`. The Kotlin port has the same files, with the tables generated into `CatalogData.kt` and `ForemanData.kt`.
 
 ## Astronomical arguments
 
@@ -20,7 +20,7 @@ The TypeScript code is in `src/astronomy`, `src/constituents` and `src/node-corr
 
 τ (`T+h-s`) is built from T, the hour angle of the mean sun, which comes from the fractional Julian date and is 180° at 00:00 UTC. Schureman's derived angles I, ν, ξ, ν′ and ν″ are computed from N, i and ω with his exact spherical formulas (ν′ and ν″ from equations 224 and 232).
 
-The polynomials are evaluated in UTC rather than Terrestrial Time. ΔT is about 69 s, which moves `s` by about 0.01°, so the difference doesn't show in predictions. Speeds from `astro()` are derivatives of the same polynomials. Prediction and fitting don't use them; the speed check below does.
+The polynomials are evaluated in UTC rather than Terrestrial Time. ΔT is about 69 s, which moves `s` by about 0.01°, so the difference doesn't show in predictions. Speeds from `astro()` are derivatives of the same polynomials. An invalid JavaScript `Date` throws a `RangeError`. Prediction and fitting don't use them; the speed check below does.
 
 Small errors in these constants and a NaN at exactly J2000 are tracked in [#362](https://github.com/openwatersio/slackwater/issues/362).
 
@@ -95,7 +95,7 @@ These checks found every issue linked above. Run them after changing `data.json`
 ```ts
 import { astro, constituents } from "@slackwater/engine";
 
-const a = astro(new Date("2026-06-01T00:00:00Z")); // any instant except exactly J2000
+const a = astro(new Date("2026-06-01T00:00:00Z"));
 const rates = [a["T+h-s"].speed, a.s.speed, a.h.speed, a.p.speed, -a.N.speed, a.pp.speed, 0];
 for (const c of new Set(Object.values(constituents))) {
   if (!c.coefficients) continue;

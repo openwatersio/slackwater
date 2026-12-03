@@ -1,55 +1,217 @@
 name: Release
-
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Build and validate every public package without publishing
+        type: boolean
+        default: false
+      recover:
+        description: Full SHA of the version-changing main commit to recover
+        required: false
+        type: string
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+env:
+  SELECTION: ${{ github.event_name == 'workflow_dispatch' && format('recover:{0}', inputs.recover) || github.event.before }}
+
+permissions:
+  contents: read
 
 jobs:
-  release:
-    name: Release
+  ci:
+    if: ${{ !inputs.rehearsal }}
+    uses: ./.github/workflows/ci.yml
+
+  lockfile:
+    uses: ./.github/workflows/lockfile.yml
+
+  actions-lock:
+    uses: ./.github/workflows/verify-actions-lock.yml
+
+  binaries:
+    if: ${{ !inputs.rehearsal }}
+    uses: ./.github/workflows/build-binaries.yml
+    with:
+      candidate: true
+    permissions:
+      contents: write # Required for the reusable release job permission check.
+      actions: read # Required for the reusable archive download permission check.
+
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main' && !inputs.rehearsal
+        run: |
+          echo "::error::Recover a release from the maintained main branch."
+          exit 1
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: mise.toml
+      - id: plan
+        if: ${{ !inputs.rehearsal }}
+        run: |
+          count=$(node scripts/release.mjs count "$SELECTION")
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Build and validate npm tarballs
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
+        if: inputs.rehearsal || steps.plan.outputs.count != '0'
+        run: |
+          npm ci
+          npm run build
+          if [[ "$REHEARSAL" == true ]]; then
+            node scripts/release.mjs pack-all "$SELECTION" "$RUNNER_TEMP/npm-release"
+            consumer=$(mktemp -d)
+            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz maplibre-gl react-map-gl
+            cd "$consumer"
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { registerHooks } from "node:module";
+              registerHooks({
+                load(url, context, next) {
+                  if (url.endsWith("/maplibre-gl/dist/maplibre-gl.css"))
+                    return { format: "module", source: "", shortCircuit: true };
+                  return next(url, context);
+                },
+              });
+              const read = (name) => JSON.parse(readFileSync(name));
+              const { packages } = read("package-lock.json");
+              const local = Object.keys(read("package.json").dependencies).filter(
+                (name) => name === "slackwater" || name.startsWith("@slackwater/"),
+              );
+              for (const name of local) {
+                const expected = "node_modules/" + name;
+                if (Object.keys(packages).some((path) => path.endsWith("/" + expected)) ||
+                    !packages[expected]?.resolved?.startsWith("file:") ||
+                    read(expected + "/package.json").gitHead !== process.env.GITHUB_SHA)
+                  throw new Error("Unexpected installed package " + name);
+              }
+              await import("@slackwater/engine");
+              await import("slackwater");
+              await import("@slackwater/react/map");
+            '
+          else
+            node scripts/release.mjs pack "$SELECTION" "$RUNNER_TEMP/npm-release"
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: inputs.rehearsal || steps.plan.outputs.count != '0'
+        with:
+          name: npm-release-packages
+          path: ${{ runner.temp }}/npm-release/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  version-patch:
+    if: github.event_name == 'push'
+    needs: [ci, lockfile, actions-lock, binaries, prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: mise.toml
+      - run: npm ci --ignore-scripts
+      - name: Generate version patch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md -print -quit)
+          if [[ -n "$pending" ]] || { [[ -f .changeset/pre.json ]] && jq -e '.mode == "exit"' .changeset/pre.json >/dev/null; }; then
+            npm run version
+          fi
+          git add --intent-to-add --all
+          git diff --binary HEAD > "$RUNNER_TEMP/version.patch"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: version-patch
+          path: ${{ runner.temp }}/version.patch
+          if-no-files-found: error
+          overwrite: true
+
+  version:
+    name: Prepare Version Packages PR
+    if: github.event_name == 'push'
+    needs: version-patch
+    runs-on: ubuntu-latest
+    concurrency:
+      group: version-main
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: version-patch
+          path: ${{ runner.temp }}
+      - name: Check whether main still points to this run
+        id: main
+        run: |
+          head=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${head%%[[:space:]]*}" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: changesets/action@v2.1.2
+        if: steps.main.outputs.current == 'true'
+        with:
+          version-script: bash scripts/apply-version-patch.sh
+
+  publish:
+    name: Publish tested npm tarballs
+    needs: [ci, lockfile, actions-lock, binaries, prepare]
+    if: "!inputs.rehearsal && needs.prepare.outputs.count != '0'"
+    runs-on: ubuntu-latest
+    concurrency:
+      group: npm-publish-main
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: mise.toml
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: npm-release-packages
+          path: ${{ runner.temp }}/npm-release
+      - run: node scripts/release.mjs publish "$SELECTION" "$RUNNER_TEMP/npm-release"
+
+  finalize:
+    name: Reconcile tags, release notes and CLI distribution
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: write
-      pull-requests: write
-      id-token: write
     steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
-          # Existing tags let `changeset git-tag` skip releases that are already tagged
           fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: mise.toml
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Create Release Pull Request or Publish to npm
-        id: changesets
-        uses: changesets/action@v2.1.2
-        with:
-          # changeset version bumps workspace versions without touching
-          # package-lock.json; the version script refreshes it so the release
-          # PR passes the lockfile check.
-          version-script: npm run version
-          publish-script: npm run release
-        env:
-          NPM_CONFIG_PROVENANCE: true
-
-      # Releases created with the workflow token don't trigger `release` events, but dispatches do
-      - name: Build CLI binaries
-        if: steps.changesets.outputs.published == 'true' && contains(steps.changesets.outputs['published-packages'], '"name":"@slackwater/cli"')
-        run: gh workflow run build-binaries.yml --ref "$GITHUB_REF_NAME"
+          package-manager-cache: false
+      - run: node scripts/release.mjs finalize "$SELECTION"
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}

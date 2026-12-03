@@ -138,6 +138,8 @@ Stations predict with IHO's nodal corrections by default. Pass `NodeCorrections.
 val station = Station(kartverket, nodeCorrections = NodeCorrections.Foreman(59.9))
 ```
 
+For NOAA tide constants, construct `Station` with `nodeCorrections = NodeCorrections.Schureman, nodal = NodalMethod.YEARLY`. Each UTC calendar year uses its January 1 equilibrium arguments and July 2 corrections. A subordinate uses its harmonic reference's timing.
+
 `CurrentStation` takes `nodeCorrections` for both axes, and a `SubordinateTideStation` or `SubordinateCurrentStation` predicts with its reference's. A latitude outside -90 to 90 throws `NodeCorrectionsException.InvalidLatitude`. The catalog's Sa, S1 and OQ2, by any of their names, and t_tide's H1 and H2 throw `NodeCorrectionsException.NotForemanLine`, since t_tide's lines by those names are SA_KV, S1_KV, OQ2_KV, alpha2 and M(KS)2. The same arguments are refused when provided under aliases, as equivalent compounds or with a phase offset of whole turns. A source definition with a distinct argument keeps its own line. A definition under H1 or H2 takes the corrections of alpha2 or M(KS)2. `fit` takes IHO's corrections only. `ForemanTest` checks f and u against UTide's own in `fixtures/foreman-utide.json` and predictions against `fixtures/prediction-foreman.json`, which the TypeScript engine generates and Swift checks too.
 
 ## Readings
@@ -205,6 +207,15 @@ val subordinateCurrent = SubordinateCurrentStation(
 ```
 
 The harmonic sum is relative to mean sea level; `Station.offsetMetres` adds a caller-resolved datum offset. Ratio tide reductions require the reference in chart datum. Apply any final chart-to-requested-datum difference after reduction. Ratios must be nonnegative; fixed corrections can be negative. All subordinate time offsets are seconds (convert database/NOAA minutes before construction).
+
+Prepare a curve once for a loaded chart window, then read a height in metres as the selection moves.
+
+```kotlin
+val curve = subordinateTide.curve(from, to)
+val height = curve.height(selected)
+```
+
+The height equals the first point of `heights(selected, selected.plusSeconds(1), 1.0)`, which floors the sample time to a whole second. Prepare the curve with the first and last plotted sample times if the chart uses a snapped timeline. Both endpoints are included. An invalid window or a selection outside it throws `IllegalArgumentException`. Preparation searches the entire window synchronously.
 
 Subordinate curves interpolate corrected events with a half cosine. Short requests expand their event context until corrected knots bracket both timeline boundaries, with the longest active constituent period bounding that expansion. An oscillating reference that still cannot supply surrounding knots causes an explicit error. Empty event tables from non-oscillating references retain the zero curve. These curves approximate the official event table rather than reconstruct local hydraulics. Corrected events are sorted; coincident knots use the last value. Current slack offsets follow the next maximum's phase, using an adaptive search up to the longest active constituent period when a short request lacks that maximum. A required phase that still cannot be resolved causes an explicit error; standalone table reduction retains the flood fallback. Current slacks are exactly zero after reduction.
 

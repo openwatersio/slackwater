@@ -35,12 +35,59 @@ private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
         height: h.type == "ratio" ? .ratio(high: h.high, low: h.low) : .fixed(high: h.high, low: h.low))
 }
 
+@Test func preparedSubordinateCurveMatchesPointHeights() throws {
+    let fixture = try loadFixture("realworld-subordinates", as: SubordinateFixture.self)
+    let from = parseISO(fixture.start).addingTimeInterval(0.25)
+    let to = from.addingTimeInterval(3 * 86400)
+    let small = Station(constituents: [HarmonicConstituent(name: "M2", amplitude: 0.004, phase: 20)])
+    let flat = Station(constituents: [])
+    let stations = fixture.cases.map(build) + [small, flat].map {
+        SubordinateTideStation(reference: $0, highTimeOffset: 900, lowTimeOffset: -300,
+                               height: .fixed(high: 0.1, low: -0.2))
+    }
+    for station in stations {
+        let curve = try station.curve(from: from, to: to)
+        for offset in (0...24).reversed() {
+            let at = from.addingTimeInterval(Double(offset) * 10800)
+            let expected = try #require(station.heights(from: at, to: at.addingTimeInterval(1), step: 1).first)
+            #expect(try curve.height(at: at).bitPattern == expected.height.bitPattern)
+        }
+    }
+}
+
+@Test func preparedSubordinateCurveRejectsInvalidTimes() throws {
+    let station = SubordinateTideStation(reference: Station(constituents: []),
+                                         highTimeOffset: 0, lowTimeOffset: 0,
+                                         height: .fixed(high: 0, low: 0))
+    let time = parseISO("2026-01-01T00:00:00Z")
+    let later = time.addingTimeInterval(1)
+    #expect(throws: SubordinateTideCurveError.invalidWindow) {
+        try station.curve(from: later, to: time)
+    }
+    #expect(throws: SubordinateTideCurveError.invalidWindow) {
+        try station.curve(from: time, to: .init(timeIntervalSince1970: .infinity))
+    }
+    let tooFar = Date(timeIntervalSince1970: 10_000_000_000_000_000)
+    #expect(throws: SubordinateTideCurveError.invalidWindow) {
+        try station.curve(from: tooFar, to: tooFar)
+    }
+    #expect(station.heights(from: tooFar, to: tooFar, step: 1).isEmpty)
+    for step in [0.0, -600, .nan, .infinity] {
+        #expect(station.heights(from: time, to: later, step: step).isEmpty)
+    }
+    let curve = try station.curve(from: time, to: time)
+    #expect(try curve.height(at: time) == 0)
+    #expect(throws: SubordinateTideCurveError.outsideWindow) { try curve.height(at: later) }
+}
+
 /// Reproduce NOAA's OWN hi/lo for two subordinate stations — one ratio, one fixed —
 /// from the reference's constituents plus the subordinate's offsets. Same real-world
 /// tolerances as Friday Harbor: ±15 min, ±0.15 m.
 @Test func subordinatesMatchNOAA() throws {
     let fx = try loadFixture("realworld-subordinates", as: SubordinateFixture.self)
+    #expect(Set(fx.cases.map(\.station)) == ["noaa/TEC4635", "noaa/1613077"])
     for c in fx.cases {
+        try #require(!c.official.isEmpty, "missing NOAA heights at \(c.station)")
         let sub = build(c)
         let computed = sub.extremes(from: parseISO(fx.start).addingTimeInterval(-3600),
                                     to: parseISO(fx.end).addingTimeInterval(3600))
@@ -81,7 +128,7 @@ private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
 /// neighbours, and the rate series shares its timeline and sign with the curve.
 @Test func subordinateCurveInterpolatesBetweenExtremes() throws {
     let fx = try loadFixture("realworld-subordinates", as: SubordinateFixture.self)
-    let sub = build(fx.cases[0])
+    let sub = build(try #require(fx.cases.first))
     let from = parseISO(fx.start), to = parseISO(fx.end)
     let extremes = sub.extremes(from: from, to: to)
     let heights = sub.heights(from: from, to: to, step: 60)

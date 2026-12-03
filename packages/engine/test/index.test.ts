@@ -7,6 +7,71 @@ const startDate = new Date("2019-09-01T00:00:00Z");
 const endDate = new Date("2019-09-01T06:00:00Z");
 
 describe("Tidal station", () => {
+  it("reuses subordinate turns for exact point predictions in any order", () => {
+    const start = new Date("2026-06-01T03:09:00.125Z");
+    const end = new Date(start.getTime() + 3 * 86400000);
+    const offsets: ExtremeOffsets = {
+      height: { high: 1.1, low: 0.9, type: "ratio" },
+      time: { high: 15, low: -20 },
+    };
+    for (const constituents of [mockConstituents, [{ name: "M2", amplitude: 0.001, phase: 0 }]]) {
+      const predictor = createTidePredictor(constituents);
+      const curve = predictor.subordinateCurve({ start, end, offsets });
+      const turns = predictor.getExtremesPrediction({ start, end, offsets });
+      for (const time of [end, start, ...turns.reverse().map((turn) => turn.time)]) {
+        expect(curve.height(time)).toBe(predictor.getWaterLevelAtTime({ time, offsets }).level);
+      }
+      expect(() => curve.height(new Date(start.getTime() - 1))).toThrow(RangeError);
+      expect(() => curve.height(new Date(end.getTime() + 1))).toThrow(RangeError);
+      expect(() => curve.height(new Date(NaN))).toThrow(RangeError);
+      expect(() => predictor.subordinateCurve({ start: end, end: start, offsets })).toThrow(
+        RangeError,
+      );
+    }
+  });
+
+  it("prepares a single instant with zero prominence and keeps the supplied offsets", () => {
+    const predictor = createTidePredictor([{ name: "M2", amplitude: 0.001, phase: 30 }], {
+      prominenceThreshold: 0,
+    });
+    const time = new Date("2026-06-01T03:09:00.125Z");
+    const offsets: ExtremeOffsets = { height: { type: "fixed", high: 0.2 } };
+    const curve = predictor.subordinateCurve({ start: time, end: time, offsets });
+    const expected = predictor.getWaterLevelAtTime({ time, offsets }).level;
+    offsets.height!.high = 0.5;
+    expect(curve.height(time)).toBe(expected);
+    expect(() => predictor.subordinateCurve({ start: time, end: new Date(NaN), offsets })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("preserves getter-backed height and time corrections when preparing a curve", () => {
+    const time = new Date("2026-06-01T03:09:00.125Z");
+    const predictor = createTidePredictor([{ name: "M2", amplitude: 1, phase: 30 }]);
+    class Heights {
+      get type() {
+        return "fixed" as const;
+      }
+      get high() {
+        return 0.2;
+      }
+      get low() {
+        return -0.1;
+      }
+    }
+    class Times {
+      get high() {
+        return 15;
+      }
+      get low() {
+        return -20;
+      }
+    }
+    const offsets = { height: new Heights(), time: new Times() };
+    const curve = predictor.subordinateCurve({ start: time, end: time, offsets });
+    expect(curve.height(time)).toBe(predictor.getWaterLevelAtTime({ time, offsets }).level);
+  });
+
   it("it is created correctly", () => {
     let stationCreated = true;
 

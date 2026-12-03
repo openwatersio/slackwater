@@ -1,5 +1,21 @@
 # @neaps/react
 
+## 1.0.0-beta.12
+
+### Patch Changes
+
+- [#598](https://github.com/openwatersio/slackwater/pull/598) [`b3b0bd5`](https://github.com/openwatersio/slackwater/commit/b3b0bd55963c27a18374e0898146d292563e2e12) Thanks [@clarkbw](https://github.com/clarkbw)! - Use Almanac for the astronomical arguments behind tide and current predictions. The engine continues to export `astro(date)`. Its argument rates are finite at J2000 noon. An invalid Date now throws a RangeError.
+- Updated dependencies [[`bfe73f9`](https://github.com/openwatersio/slackwater/commit/bfe73f9d62faa93f0885581e81b224634e78687b), [`b3b0bd5`](https://github.com/openwatersio/slackwater/commit/b3b0bd55963c27a18374e0898146d292563e2e12), [`3330bc8`](https://github.com/openwatersio/slackwater/commit/3330bc83e64f6b074ea192d2755a8dcee1ef0d4b), [`999eecd`](https://github.com/openwatersio/slackwater/commit/999eecd7f23d6a9f9302ba0b722f0cb76e2e29ef)]:
+  - @slackwater/engine@1.0.0-beta.18
+
+## 1.0.0-beta.11
+
+### Patch Changes
+
+- [#595](https://github.com/openwatersio/slackwater/pull/595) [`210ee9a`](https://github.com/openwatersio/slackwater/commit/210ee9a8d3b34bc3a6bc1af594e4c492bb4cd0c8) Thanks [@gmann14](https://github.com/gmann14)! - `StationsMap` lists only the stations in view when the map crosses the dateline, instead of every station in that latitude band around the world. These views send one `bbox` whose west longitude is greater than its east longitude. `@slackwater/api` lists both sides of such a box from 1.0.0-beta.4; an older self-hosted API, or an injected data source that assumes west ≤ east, returns no stations for it, so update those before this client.
+- Updated dependencies [[`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`1ed20dd`](https://github.com/openwatersio/slackwater/commit/1ed20dd28bfaae09c29f385870ef363430631e96), [`00b1b16`](https://github.com/openwatersio/slackwater/commit/00b1b16d660a7833b49e29ec44ac1a43254f998a)]:
+  - @slackwater/engine@1.0.0-beta.17
+
 ## 1.0.0-beta.10
 
 ### Major Changes

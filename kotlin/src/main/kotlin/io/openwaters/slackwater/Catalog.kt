@@ -52,7 +52,7 @@ internal data class CatalogEntry(val name: String, val speed: Double, val coeffi
 internal class Catalog private constructor(
     private val entries: List<Entry>,
     private val index: Map<String, Int>,
-    private val formula: (String, Astro, Double) -> NodeCorrection? = ::ihoCorrection,
+    private val formula: (String, Astro, Double, Double?) -> NodeCorrection? = ::ihoCorrection,
 ) {
     private class Link(val index: Int, val factor: Double)
     private class Entry(
@@ -222,17 +222,17 @@ internal class Catalog private constructor(
         return Catalog(entries, index, foreman::correction)
     }
 
-    fun correction(name: String, a: Astro): NodeCorrection {
-        val i = index[name] ?: return formula(name, a, 0.0) ?: NodeCorrection(1.0, 0.0)
-        return correction(i, a)
+    fun correction(name: String, a: Astro, epochPerigee: Double? = null): NodeCorrection {
+        val i = index[name] ?: return formula(name, a, 0.0, epochPerigee) ?: NodeCorrection(1.0, 0.0)
+        return correction(i, a, epochPerigee)
     }
-    private fun correction(i: Int, a: Astro): NodeCorrection {
+    private fun correction(i: Int, a: Astro, epochPerigee: Double?): NodeCorrection {
         val e = entries[i]
-        for (name in e.formulaNames) formula(name, a, perigeeTurns[i])?.let { return it }
+        for (name in e.formulaNames) formula(name, a, perigeeTurns[i], epochPerigee)?.let { return it }
         var f = 1.0
         var u = 0.0
         for (m in e.members) {
-            val c = correction(m.index, a)
+            val c = correction(m.index, a, epochPerigee)
             f *= c.f.pow(abs(m.factor))
             u += m.factor * c.uDegrees
         }

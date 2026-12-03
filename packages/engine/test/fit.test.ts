@@ -3,16 +3,18 @@ import input from "../../../fixtures/harmonic-fit.json";
 import parity from "../../../fixtures/harmonic-fit-parity.json";
 import invalid from "../../../fixtures/harmonic-fit-invalid.json";
 import { astro, constituents, fit, type HarmonicFit, type HarmonicSample } from "../src/index.js";
+import { Matrix, SingularValueDecomposition } from "ml-matrix";
+import { fitLimits } from "../src/fit.js";
 import { foreman, schureman, type Fundamentals } from "../src/node-corrections/index.js";
 
 const astronomy = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../src/astronomy/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/astronomy/index.js")>();
+vi.mock("../src/tidal-astronomy.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/tidal-astronomy.js")>();
   return {
     ...actual,
-    default: (time: Date) => {
+    astro: (time: Date) => {
       astronomy.calls++;
-      return actual.default(time);
+      return actual.astro(time);
     },
   };
 });
@@ -292,6 +294,308 @@ describe("fit", () => {
     astronomy.calls = 0;
     fit(samples, input.basis, { nodal: "yearly" });
     expect(astronomy.calls).toBe(2 * years.size);
+  });
+
+  describe("on records large enough for the normal equations", () => {
+    // Two years hourly of 20 constituents with noise: enough rows and columns that the
+    // fit solves the normal equations rather than the QR.
+    const basis = ["M2", "S2", "N2", "K2", "K1", "O1", "P1", "Q1", "M4", "MS4"];
+    const names = [...basis, "2N2", "mu2", "nu2", "L2", "T2", "J1", "OO1", "M3", "MN4", "M6"];
+    const record = (() => {
+      let seed = 7;
+      const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2;
+      return Array.from({ length: 2 * 8760 }, (_, i) => {
+        const time = new Date(Date.UTC(2015, 0, 1) + i * 3600000);
+        const state = astro(time);
+        const value = basis.reduce((sum, name, j) => {
+          const c = constituents[name];
+          const { f, u } = c.correction(state);
+          return (
+            sum + (1 / (j + 1)) * f * Math.cos(((c.value(state) + u - 37 * j) * Math.PI) / 180)
+          );
+        }, 1.5 + noise());
+        return { time, value };
+      });
+    })();
+    const close = (a: HarmonicFit, b: HarmonicFit) => {
+      expect(a.constituents.map((c) => c.name)).toEqual(b.constituents.map((c) => c.name));
+      expect(Math.abs(a.offset - b.offset)).toBeLessThan(1e-12);
+      expect(Math.abs(a.rms - b.rms)).toBeLessThan(1e-12);
+      a.constituents.forEach((c, i) => {
+        const d = b.constituents[i];
+        expect(Math.abs(c.amplitude - d.amplitude)).toBeLessThan(1e-12);
+        expect(angleDiff(c.phase, d.phase)).toBeLessThan(1e-9);
+        if (c.snr !== undefined) expect(Math.abs(c.snr / d.snr! - 1)).toBeLessThan(1e-9);
+        if (c.amplitudeInterval !== undefined)
+          expect(Math.abs(c.amplitudeInterval - d.amplitudeInterval!)).toBeLessThan(1e-12);
+      });
+    };
+    const withLimits = <T>(limits: Partial<typeof fitLimits>, run: () => T): T => {
+      const saved = { ...fitLimits };
+      Object.assign(fitLimits, limits);
+      try {
+        return run();
+      } finally {
+        Object.assign(fitLimits, saved);
+      }
+    };
+
+    test.each([
+      ["plain", {}],
+      ["robust, with intervals", { robust: true, confidence: true }],
+    ] as const)(
+      "fit as the QR does: %s",
+      (_, options) => {
+        const qr = withLimits({ normalLeastWork: Infinity }, () => fit(record, names, options));
+        close(fit(record, names, options), qr);
+      },
+      60_000,
+    );
+
+    test("leave a column of rounding noise to the QR, which finds it dependent", () => {
+      // Six-hourly values at 00, 06, 12 and 18 UTC: S2's argument is a multiple of 180° at
+      // each, so its sine column is rounding noise, and its variance isn't inflated.
+      const sixHourly = Array.from({ length: 365 * 4 }, (_, i) => {
+        const time = new Date(Date.UTC(2015, 0, 1) + i * 6 * 3600000);
+        return { time, value: record[i].value };
+      });
+      // With the shorter record, only the full basis should reach the normal equations.
+      const normalLeastWork = sixHourly.length * (1 + 2 * names.length) ** 2;
+      withLimits({ normalLeastWork }, () => {
+        expect(() => fit(sixHourly, names)).toThrow("rankDeficient");
+      });
+      const qr = withLimits({ normalLeastWork: Infinity }, () =>
+        fit(sixHourly, names, { dropDependent: true }),
+      );
+      expect(qr.dropped).toEqual(["S2"]);
+      const fallback = withLimits({ normalLeastWork }, () =>
+        fit(sixHourly, names, { dropDependent: true }),
+      );
+      expect(fallback).toEqual(qr);
+    });
+
+    test("leave a column the record can't tell from another to the QR", () => {
+      // M2 again under another name: a column equal to M2's, which the QR drops.
+      const definitions = [
+        {
+          name: "M2_AGAIN",
+          speed: constituents.M2.speed,
+          coefficients: constituents.M2.coefficients,
+          members: [["M2", 1]] as [string, number][],
+        },
+      ];
+      const result = fit(record, [...names, "M2_AGAIN"], { definitions, dropDependent: true });
+      expect(result.dropped).toEqual(["M2_AGAIN"]);
+      close(result, fit(record, names));
+      expect(() => fit(record, [...names, "M2_AGAIN"], { definitions })).toThrow("rankDeficient");
+    }, 60_000);
+
+    test("solve them, not the QR", () => {
+      const qr = withLimits({ normalLeastWork: Infinity }, () => fit(record, names));
+      // Rounding differs between the two, so equal results would mean one path ran twice.
+      expect(fit(record, names)).not.toEqual(qr);
+    });
+
+    // Robust at 1e150, which reaches a later pass that skips the normal equations; plain at
+    // 1e-170, where the QR's robust loop squares its residual norm to zero and stops early.
+    test.each([
+      [1e150, { robust: true }],
+      [1e-170, {}],
+    ] as const)(
+      "leave values whose squares the normal equations can't hold to the QR: %s",
+      (scale, options) => {
+        const reference = fit(record, names, options);
+        const scaled = fit(
+          record.map(({ time, value }) => ({ time, value: value * scale })),
+          names,
+          options,
+        );
+        expect(scaled.rms).toBeGreaterThan(0);
+        expect(Math.abs(scaled.offset / scale / reference.offset - 1)).toBeLessThan(1e-9);
+        expect(Math.abs(scaled.rms / scale / reference.rms - 1)).toBeLessThan(1e-9);
+        scaled.constituents.forEach((c, i) => {
+          const d = reference.constituents[i];
+          expect(Math.abs(c.amplitude / scale / d.amplitude - 1)).toBeLessThan(1e-9);
+          expect(angleDiff(c.phase, d.phase)).toBeLessThan(1e-7);
+        });
+      },
+      60_000,
+    );
+
+    test("leave out samples weighted zero", () => {
+      const weights = record.map((_, i) => (i % 7 ? 1 : 0));
+      close(
+        fit(record, names, { weights }),
+        fit(
+          record.filter((_, i) => weights[i]),
+          names,
+        ),
+      );
+    });
+
+    test("fit exact data by the QR, as exactly", () => {
+      const exact = fit(record, names);
+      const fitted = record.map(({ time }) => {
+        const state = astro(time);
+        return {
+          time,
+          value: exact.constituents.reduce((sum, { name, amplitude, phase }) => {
+            const c = constituents[name];
+            const { f, u } = c.correction(state);
+            return sum + amplitude * f * Math.cos(((c.value(state) + u - phase) * Math.PI) / 180);
+          }, exact.offset),
+        };
+      });
+      expect(fit(fitted, names).rms).toBeLessThan(1e-12);
+    });
+
+    test("compute the rows past the cache as the cached ones", () => {
+      const options = { robust: true, confidence: true };
+      const cached = fit(record, names, options);
+      // Room for a hundred rows: the rest are computed again on each pass.
+      const rowCacheBytes = 100 * 8 * (1 + 2 * names.length);
+      expect(fit(record, names, { ...options, rowCacheBytes })).toEqual(cached);
+      expect(fit(record, names, { ...options, rowCacheBytes: 0 })).toEqual(cached);
+    }, 60_000);
+
+    test("free the rows when the fit returns, and when it throws", () => {
+      const buffers: Float64Array[] = [];
+      const allocate = (length: number) => {
+        const rows = new Float64Array(length);
+        buffers.push(rows);
+        return rows;
+      };
+      withLimits({ allocate }, () => fit(record, names, { robust: true }));
+      expect(buffers.length).toBeGreaterThan(0);
+      expect(buffers.every((rows) => rows.buffer.byteLength === 0)).toBe(true);
+      buffers.length = 0;
+      const definitions = [
+        {
+          name: "M2_AGAIN",
+          speed: constituents.M2.speed,
+          coefficients: constituents.M2.coefficients,
+          members: [["M2", 1]] as [string, number][],
+        },
+      ];
+      expect(() =>
+        withLimits({ allocate }, () =>
+          fit(record, [...names, "M2_AGAIN"], { definitions, robust: true }),
+        ),
+      ).toThrow("rankDeficient");
+      expect(buffers.length).toBeGreaterThan(0);
+      expect(buffers.every((rows) => rows.buffer.byteLength === 0)).toBe(true);
+    }, 60_000);
+
+    test("keep no rows where the runtime won't give the memory", () => {
+      const options = { robust: true, confidence: true };
+      const cached = fit(record, names, options);
+      const refused = () => {
+        throw new RangeError("Array buffer allocation failed");
+      };
+      expect(withLimits({ allocate: refused }, () => fit(record, names, options))).toEqual(cached);
+      const broken = () => {
+        throw new TypeError("not memory");
+      };
+      expect(() => withLimits({ allocate: broken }, () => fit(record, names, options))).toThrow(
+        "not memory",
+      );
+    }, 60_000);
+
+    test.each([-1, NaN, null, "100", true])("reject a row cache of %s bytes", (rowCacheBytes) => {
+      expect(() => fit(record, names, { rowCacheBytes: rowCacheBytes as number })).toThrow(
+        "invalidRowCacheBytes",
+      );
+    });
+
+    test("fit a constant record as the QR does, not with the normal equations' rounding", () => {
+      const flat = record.map(({ time }) => ({ time, value: 1 }));
+      const qr = withLimits({ normalLeastWork: Infinity }, () =>
+        fit(flat, names, { confidence: true }),
+      );
+      expect(fit(flat, names, { confidence: true })).toEqual(qr);
+    });
+
+    test.each([
+      ["plain", {}],
+      ["robust, with intervals", { robust: true, confidence: true }],
+    ] as const)(
+      "compute each sample's astronomy once: %s",
+      (_, options) => {
+        astronomy.calls = 0;
+        fit(record, names, options);
+        expect(astronomy.calls).toBe(record.length);
+      },
+      60_000,
+    );
+
+    test("compute astronomy only for the samples weighted above zero", () => {
+      const weights = record.map((_, i) => (i % 73 ? 0 : 1));
+      astronomy.calls = 0;
+      fit(record, names, { weights });
+      expect(astronomy.calls).toBe(weights.filter((w) => w > 0).length);
+    });
+
+    test("fit 150 lines over a year as the QR does, within fitVersion's tolerances", () => {
+      // Every catalog line below the Nyquist frequency that a year separates from the rest.
+      const step = 360 / 8760;
+      const wide: string[] = [];
+      for (const c of [...new Set(Object.values(constituents))].sort((a, b) => a.speed - b.speed))
+        if (
+          wide.length < 150 &&
+          c.speed >= step &&
+          c.speed < 180 &&
+          wide.every((name) => Math.abs(constituents[name].speed - c.speed) >= step)
+        )
+          wide.push(c.name);
+      const year = record.slice(0, 8760);
+      const options = { confidence: true };
+      const qr = withLimits({ normalLeastWork: Infinity }, () => fit(year, wide, options));
+      const solvers = new Set<string>();
+      const normal = withLimits({ solved: (solver) => solvers.add(solver) }, () =>
+        fit(year, wide, options),
+      );
+      expect([...solvers]).toEqual(["normal"]);
+      expect(normal.constituents.map((c) => c.name)).toEqual(qr.constituents.map((c) => c.name));
+      normal.constituents.forEach((c, i) => {
+        const d = qr.constituents[i];
+        expect(Math.abs(c.amplitude - d.amplitude)).toBeLessThan(1e-9);
+        expect(angleDiff(c.phase, d.phase)).toBeLessThan(1e-6);
+        expect(Math.abs(c.snr! / d.snr! - 1)).toBeLessThan(1e-6);
+      });
+    }, 120_000);
+
+    test("solve as an independent SVD does", () => {
+      // ml-matrix's SVD of the same columns, as fixtures/generate/gen-fit.mjs builds them.
+      const part = record.slice(0, 10_000);
+      const rows = part.map(({ time }) => {
+        const state = astro(time);
+        return [
+          1,
+          ...names.flatMap((name) => {
+            const c = constituents[name];
+            const { f, u } = c.correction(state);
+            const angle = ((c.value(state) + u) * Math.PI) / 180;
+            return [f * Math.cos(angle), f * Math.sin(angle)];
+          }),
+        ];
+      });
+      const beta = new SingularValueDecomposition(new Matrix(rows))
+        .solve(Matrix.columnVector(part.map(({ value }) => value)))
+        .getColumn(0);
+      const solvers = new Set<string>();
+      const result = withLimits({ solved: (solver) => solvers.add(solver) }, () =>
+        fit(part, names),
+      );
+      expect([...solvers]).toEqual(["normal"]);
+      expect(Math.abs(result.offset - beta[0])).toBeLessThan(1e-11);
+      result.constituents.forEach((c, j) => {
+        expect(Math.abs(c.amplitude - Math.hypot(beta[1 + 2 * j], beta[2 + 2 * j]))).toBeLessThan(
+          1e-11,
+        );
+        const phase = (Math.atan2(beta[2 + 2 * j], beta[1 + 2 * j]) * 180) / Math.PI;
+        expect(angleDiff(c.phase, (phase + 360) % 360)).toBeLessThan(1e-8);
+      });
+    }, 60_000);
   });
 
   test("fits values near the largest finite number", () => {

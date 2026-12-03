@@ -3,11 +3,17 @@ import { predictionCorrections, type NodeCorrections } from "./node-corrections/
 import { constituentModels } from "./constituents/index.js";
 import type { ConstituentDefinition } from "./constituents/types.js";
 import type { HarmonicConstituent } from "./harmonics/index.js";
-import type { TimelinePoint, Extreme, ExtremeOffsets } from "./harmonics/prediction.js";
+import type {
+  TimelinePoint,
+  Extreme,
+  ExtremeOffsets,
+  SubordinateTideCurve,
+} from "./harmonics/prediction.js";
 
-export { default as astro } from "./astronomy/index.js";
+export { astro } from "./tidal-astronomy.js";
 export {
   fit,
+  fitVersion,
   type HarmonicSample,
   type HarmonicFit,
   type FitOptions,
@@ -25,7 +31,7 @@ export { foreman } from "./node-corrections/index.js";
 export { foremanLines } from "./node-corrections/foreman.js";
 export { chsCurrentFit, chsTideFit, projectChsCurrent } from "./chs.js";
 export { default as constituents, defineConstituents } from "./constituents/index.js";
-export type * from "./astronomy/index.js";
+export type { AstroData, AstroValue } from "./tidal-astronomy.js";
 export type * from "./constituents/index.js";
 export type * from "./harmonics/index.js";
 export type * from "./node-corrections/index.js";
@@ -38,6 +44,8 @@ export interface TidePredictionOptions {
    * apply them, take the site's `latitude` and refuse the catalog's Sa, S1 and OQ2.
    */
   nodeCorrections?: NodeCorrections;
+  /** Use UTC January 1 arguments and July 2 corrections for each calendar year. */
+  nodal?: "yearly";
   /** Degrees north, for Foreman's corrections. */
   latitude?: number;
   prominenceThreshold?: number;
@@ -63,16 +71,27 @@ export interface TimelineInput extends TimeSpan {
   offsets?: ExtremeOffsets;
 }
 
+export interface SubordinateCurveInput extends TimeSpan {
+  offsets: ExtremeOffsets;
+}
+
 export interface TidePrediction {
   getTimelinePrediction: (params: TimelineInput) => TimelinePoint[];
   getExtremesPrediction: (params: ExtremesInput) => Extreme[];
   getWaterLevelAtTime: (params: { time: Date; offsets?: ExtremeOffsets }) => TimelinePoint;
 }
 
+export interface TidePredictor extends TidePrediction {
+  /** Find turning points for repeated subordinate height readings over this inclusive window. */
+  subordinateCurve: (params: SubordinateCurveInput) => SubordinateTideCurve;
+}
+
 export function createTidePredictor(
   constituents: HarmonicConstituent[],
   options: TidePredictionOptions = {},
-): TidePrediction {
+): TidePredictor {
+  if (options.nodal !== undefined && options.nodal !== "yearly")
+    throw new RangeError(`invalidNodal: ${String(options.nodal)}`);
   const { nodeCorrections, latitude, definitions, ...harmonicsOpts } = options;
   const models = constituentModels(definitions);
   const harmonicsOptions = {
@@ -83,7 +102,7 @@ export function createTidePredictor(
     ...harmonicsOpts,
   };
 
-  const tidePrediction: TidePrediction = {
+  const tidePrediction: TidePredictor = {
     getTimelinePrediction: ({
       start,
       end,
@@ -97,10 +116,16 @@ export function createTidePredictor(
     },
 
     getExtremesPrediction: ({ start, end, labels, offsets }: ExtremesInput): Extreme[] => {
-      return harmonics(harmonicsOptions)
-        .setTimeSpan(start, end)
+      const high = (offsets?.time?.high ?? 0) * 60_000;
+      const low = (offsets?.time?.low ?? 0) * 60_000;
+      const prediction = harmonics(harmonicsOptions)
+        .setTimeSpan(new Date(+start - Math.max(high, low)), new Date(+end - Math.min(high, low)))
         .prediction()
         .getExtremesPrediction({ labels, offsets });
+      if (high === 0 && low === 0) return prediction;
+      return prediction
+        .filter(({ time }) => time >= start && time <= end)
+        .sort((a, b) => +a.time - +b.time);
     },
 
     getWaterLevelAtTime: ({
@@ -112,6 +137,9 @@ export function createTidePredictor(
     }): TimelinePoint => {
       return harmonics(harmonicsOptions).predictionAt(time).getTimelinePrediction({ offsets })[0];
     },
+
+    subordinateCurve: ({ start, end, offsets }) =>
+      harmonics(harmonicsOptions).predictionAt(start).subordinateCurve(end, offsets),
   };
 
   return tidePrediction;

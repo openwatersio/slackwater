@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM"],
     "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
@@ -18,6 +18,12 @@
   "exclude": [
     "fixtures",
     "swift",
+    "benchmarks/noaa.ts",
+    "benchmarks/noaa-data.ts",
+    "benchmarks/chs-data.ts",
+    "benchmarks/chs-data.test.ts",
+    "benchmarks/chs.ts",
+    "benchmarks/tide-events.test.ts",
     "benchmarks/chs-fit.ts",
     "benchmarks/iwls.test.ts",
     "benchmarks/chs-current-grid.test.ts",

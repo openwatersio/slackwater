@@ -1,4 +1,4 @@
-import type { AstroData } from "../astronomy/index.js";
+import type { AstroData } from "../tidal-astronomy.js";
 import type { NodalCorrection } from "./types.js";
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import astro from "../../src/astronomy/index.js";
+import { astro } from "../../src/tidal-astronomy.js";
 import constituents from "../../src/constituents/index.js";
 import { foreman } from "../../src/node-corrections/index.js";
 import table from "../../src/node-corrections/foreman.json" with { type: "json" };

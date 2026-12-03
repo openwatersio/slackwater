@@ -1,4 +1,4 @@
-import type { AstroData } from "../astronomy/index.js";
+import type { AstroData } from "../tidal-astronomy.js";
 import type { Fundamentals, NodalCorrection } from "../node-corrections/types.js";
 
 /**
@@ -34,8 +34,18 @@ export interface Constituent {
   members: ConstituentMember[];
   speed: number;
   value: (astro: AstroData) => number;
-  /** `epoch` is where the argument is evaluated, when not at `astro`; see `CorrectionFn`. */
-  correction: (astro: AstroData, fundamentals?: Fundamentals, epoch?: AstroData) => NodalCorrection;
+  /**
+   * `epoch` is where the argument is evaluated, when not at `astro`; see
+   * `CorrectionFn`. `memo` holds corrections already computed for the same
+   * `astro`, `fundamentals` and `epoch`, by constituent, and gains this one's
+   * and its members', so constituents that share members compute each once.
+   */
+  correction: (
+    astro: AstroData,
+    fundamentals?: Fundamentals,
+    epoch?: AstroData,
+    memo?: Map<Constituent, NodalCorrection>,
+  ) => NodalCorrection;
 }
 
 export interface ConstituentMember {

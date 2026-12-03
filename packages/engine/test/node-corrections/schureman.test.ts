@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import reference from "../../../../fixtures/schureman-equations.json" with { type: "json" };
 import fundamentals from "../../src/node-corrections/schureman.js";
 import iho from "../../src/node-corrections/iho.js";
-import astro, { AstroData } from "../../src/astronomy/index.js";
+import { astro, type AstroData } from "../../src/tidal-astronomy.js";
 import constituents from "../../src/constituents/index.js";
 
 // The turns of the perigee p in the catalog's argument for the line.

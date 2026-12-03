@@ -35,7 +35,7 @@ const { start, end, datums, ignoredConstituents } = computeDatums(constituents);
 Harmonic datums are relative to mean sea level. `computeDatums(constituents, epoch?, options?)` takes:
 
 - `epoch`: `{ end }` to predict over the 19 years ending at `end` instead of the pinned epoch. The result's `start` and `end` say which period was used, with `end` exclusive.
-- `options`: the engine's prediction options. Pass `nodeCorrections` (and `latitude` for Foreman's) to match the corrections the constants were fitted under, and `definitions` for constituents outside the engine's catalog. A numeric `offset`, MSL's height above a gauge zero, shifts every datum into the gauge's frame, and so does a `Z0` constant among the constituents.
+- `options`: the engine's prediction options. Pass `nodeCorrections` (and `latitude` for Foreman's) to match the corrections the constants were fitted under, and `definitions` for constituents outside the engine's catalog. Pass `nodal: "yearly"` for NOAA tide constants. A numeric `offset`, MSL's height above a gauge zero, shifts every datum into the gauge's frame, and so does a `Z0` constant among the constituents.
 
 Constants go to the engine as given, so it skips names it doesn't know and refuses what it refuses, such as t_tide's H1 and H2 under Foreman's set. The names it skips are listed in `ignoredConstituents`. In `computeDatums`, two entries for one constituent, such as `Sa` and its alias `SA`, throw a `RangeError`, since the prediction would add both waves while an amplitude formula can read only one; the observed path adds both, as the engine does.
 

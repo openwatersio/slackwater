@@ -1,5 +1,6 @@
 {
   "station": "PUG1741",
+  "bin": 27,
   "name": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/PUG1741/harcon.json",
   "floodDirection": 31.2,
   "ebbDirection": 211.2,

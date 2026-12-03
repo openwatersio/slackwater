@@ -5,6 +5,42 @@ import kotlin.math.abs
 import kotlin.test.*
 
 class SubordinateTideTest {
+    @Test fun preparedCurveMatchesPointHeights() {
+        val start = Instant.parse("2026-01-01T00:00:00.250Z")
+        val end = start.plusSeconds(3 * 86400)
+        val tides = listOf(
+            listOf(HarmonicConstituent("M2", 1.0, 20.0), HarmonicConstituent("K1", 0.5, 10.0)),
+            listOf(HarmonicConstituent("S2", 0.001, 90.0)),
+            listOf(HarmonicConstituent("Mm", 1.0, 0.0)),
+            emptyList(),
+        )
+        for (constituents in tides) {
+            val station = SubordinateTideStation(Station(constituents), 600.0, -900.0, HeightOffset.Fixed(0.2, -0.1))
+            val curve = station.curve(start, end)
+            for (at in (0..12).reversed().map { start.plusSeconds(it * 21600L) } + start.plusNanos(749999999)) {
+                assertEquals(station.heights(at, at.plusSeconds(1), 1.0).first().heightMetres.toBits(),
+                    curve.height(at).toBits(), "$constituents at $at")
+            }
+            assertFailsWith<IllegalArgumentException> { curve.height(start.minusNanos(1)) }
+            assertFailsWith<IllegalArgumentException> { curve.height(end.plusNanos(1)) }
+            assertFailsWith<IllegalArgumentException> { station.curve(end, start) }
+        }
+    }
+
+    @Test fun preparedCurveExpandsForLongGapsInsideItsWindow() {
+        val from = Instant.parse("2026-01-01T00:00:00Z")
+        val to = from.plusSeconds(4 * 86400)
+        val station = SubordinateTideStation(Station(listOf(HarmonicConstituent("K1", 1.0, 0.0))),
+            3 * 3600.0, -3 * 3600.0, HeightOffset.Ratio(1.0, 1.0))
+        val (left, right) = station.extremes(from, to).zipWithNext()
+            .first { (left, right) -> secondsBetween(left.time, right.time) > 15 * 3600 + 60 }
+        val curve = station.curve(from, to)
+        for (at in listOf(left.time.plusSeconds(1), right.time.minusSeconds(2))) {
+            assertEquals(station.heights(at, at.plusSeconds(1), 1.0).first().heightMetres.toBits(),
+                curve.height(at).toBits())
+        }
+    }
+
     @Test fun shortSlowTideCurvesBracketHeightsAndRates() {
         val t = Instant.parse("2026-01-01T00:00:00Z")
         val ref = Station(listOf(HarmonicConstituent("Mm", 1.0, 0.0)))

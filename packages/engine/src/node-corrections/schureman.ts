@@ -1,5 +1,4 @@
-import { d2r, r2d } from "../astronomy/constants.js";
-import type { AstroData } from "../astronomy/index.js";
+import { d2r, r2d, type AstroData } from "../tidal-astronomy.js";
 import { withoutPerigee } from "./perigee.js";
 import type { Fundamentals } from "./types.js";
 

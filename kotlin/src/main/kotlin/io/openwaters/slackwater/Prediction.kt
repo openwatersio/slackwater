@@ -1,6 +1,8 @@
 package io.openwaters.slackwater
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.math.*
 
 internal fun epochSeconds(time: Instant): Double {
@@ -45,29 +47,51 @@ internal fun evalHPrime(hour: Double, params: List<PreparedParam>) = params.sumO
 internal fun evalHDoublePrime(hour: Double, params: List<PreparedParam>) = params.sumOf { -it.amplitude * it.speedRadiansPerHour.pow(2) * cos(it.speedRadiansPerHour * hour + it.phaseRadians) }
 
 // Per-day midpoint corrections match swift/Sources/SlackwaterKit/Prediction.swift.
-internal class ParamProvider(private val catalog: Catalog, constituents: List<HarmonicConstituent>, offset: Double, val start: Instant, private val endHour: Double) {
+internal class ParamProvider(private val catalog: Catalog, constituents: List<HarmonicConstituent>, offset: Double, val start: Instant, private val endHour: Double, private val nodal: NodalMethod = NodalMethod.DAILY) {
     private val inputs = constituents.filter { it.amplitude != 0.0 && catalog.speed(it.name) != null } +
         if (offset != 0.0) listOf(HarmonicConstituent("Z0", offset, 0.0)) else emptyList()
     private val base = astro(start)
     private var chunk = 0.0
-    private var prepared = prepare(0.0)
+    private var yearStart = Double.POSITIVE_INFINITY
+    private var yearEnd = Double.NEGATIVE_INFINITY
+    private var prepared = if (nodal == NodalMethod.YEARLY) emptyList() else prepareDaily(0.0)
     var generation = 0
         private set
     fun params(hour: Double): List<PreparedParam> {
+        if (nodal == NodalMethod.YEARLY) {
+            val requested = epochSeconds(start) + hour * 3600
+            if (requested < yearStart || requested >= yearEnd) {
+                val year = instant(requested).atOffset(ZoneOffset.UTC).year
+                val january = LocalDate.of(year, 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC)
+                val july = LocalDate.of(year, 7, 2).atStartOfDay().toInstant(ZoneOffset.UTC)
+                yearStart = epochSeconds(january)
+                yearEnd = epochSeconds(LocalDate.of(year + 1, 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC))
+                val argument = astro(january)
+                prepared = prepare(astro(july), argument, (epochSeconds(start) - yearStart) / 3600, argument["p"])
+                generation++
+            }
+            return prepared
+        }
         val requested = floor(max(0.0, hour) / 24)
         if (requested != chunk) {
             chunk = requested
-            prepared = prepare(chunk * 24)
+            prepared = prepareDaily(chunk * 24)
             generation++
         }
         return prepared
     }
-    private fun prepare(beginHour: Double): List<PreparedParam> {
+    private fun prepareDaily(beginHour: Double): List<PreparedParam> {
         val a = astro(shifted(start, (beginHour + min(beginHour + 24, endHour)) / 2 * 3600))
+        return prepare(a, base)
+    }
+    private fun prepare(a: Astro, argument: Astro, elapsedHours: Double = 0.0, epochPerigee: Double? = null): List<PreparedParam> {
         return inputs.map { c ->
-            val correction = catalog.correction(c.name, a)
-            PreparedParam(c.amplitude * correction.f, catalog.speed(c.name)!! * D2R,
-                (catalog.v0(c.name, base) + correction.uDegrees - c.phaseDegrees) * D2R)
+            val correction = catalog.correction(c.name, a, epochPerigee)
+            val speed = catalog.speed(c.name)!!
+            val v0 = catalog.v0(c.name, argument)
+            val v = if (epochPerigee == null) v0 else (v0 + speed * elapsedHours) % 360
+            PreparedParam(c.amplitude * correction.f, speed * D2R,
+                (v + correction.uDegrees - c.phaseDegrees) * D2R)
         }
     }
 }

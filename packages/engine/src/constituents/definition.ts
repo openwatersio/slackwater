@@ -1,4 +1,4 @@
-import astro, { type AstroData } from "../astronomy/index.js";
+import { astro, type AstroData } from "../tidal-astronomy.js";
 import { iho, type Fundamentals, type NodalCorrection } from "../node-corrections/index.js";
 import type { Constituent, ConstituentDefinition, Coefficients } from "./types.js";
 
@@ -162,27 +162,41 @@ function defineConstituent({
       astro: AstroData,
       fundamentals: Fundamentals = iho,
       epoch?: AstroData,
+      memo?: Map<Constituent, NodalCorrection>,
     ): NodalCorrection {
-      // Fundamentals have their own correction formula
-      if (Object.hasOwn(fundamentals, name)) return fundamentals[name](astro, perigee(), epoch);
-      for (const alias of constituent.aliases) {
-        if (Object.hasOwn(fundamentals, alias)) return fundamentals[alias](astro, perigee(), epoch);
-      }
-
-      // Start with UNITY
-      let f = 1;
-      let u = 0;
-
-      // Compound: recurse through members
-      // u = Σ factor × u(member), f = Π f(member)^|factor|
-      for (const { constituent: member, factor } of constituent.members) {
-        const corr = member.correction(astro, fundamentals, epoch);
-        u += factor * corr.u;
-        f *= Math.pow(corr.f, Math.abs(factor));
-      }
-
-      return { u, f };
+      const known = memo?.get(constituent);
+      if (known) return known;
+      const result = correct(astro, fundamentals, epoch, memo);
+      memo?.set(constituent, result);
+      return result;
     },
+  };
+
+  const correct = (
+    astro: AstroData,
+    fundamentals: Fundamentals,
+    epoch: AstroData | undefined,
+    memo: Map<Constituent, NodalCorrection> | undefined,
+  ): NodalCorrection => {
+    // Fundamentals have their own correction formula
+    if (Object.hasOwn(fundamentals, name)) return fundamentals[name](astro, perigee(), epoch);
+    for (const alias of constituent.aliases) {
+      if (Object.hasOwn(fundamentals, alias)) return fundamentals[alias](astro, perigee(), epoch);
+    }
+
+    // Start with UNITY
+    let f = 1;
+    let u = 0;
+
+    // Compound: recurse through members
+    // u = Σ factor × u(member), f = Π f(member)^|factor|
+    for (const { constituent: member, factor } of constituent.members) {
+      const corr = member.correction(astro, fundamentals, epoch, memo);
+      u += factor * corr.u;
+      f *= Math.pow(corr.f, Math.abs(factor));
+    }
+
+    return { u, f };
   };
 
   return constituent;

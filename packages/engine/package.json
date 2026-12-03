@@ -1,6 +1,6 @@
 {
   "name": "@slackwater/engine",
-  "version": "1.0.0-beta.16",
+  "version": "1.0.0-beta.18",
   "description": "Harmonic engine for tide and current predictions",
   "keywords": [
     "slackwater",
@@ -30,6 +30,9 @@
   "files": [
     "dist"
   ],
+  "dependencies": {
+    "@openwaters/almanac": "^0.15.0"
+  },
   "devDependencies": {
     "@slackwater/database": "1.0.4-beta.20261128"
   },

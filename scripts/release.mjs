@@ -1,0 +1,261 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+
+const run = (command, args, options) =>
+  execFileSync(command, args, {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+    ...options,
+  })?.trim();
+const git = (...args) => run("git", args);
+const registry = "https://registry.npmjs.org";
+// Use the publishing toolchain's SemVer rules without installing project dependencies.
+const semver = createRequire(join(run("npm", ["root", "-g"]), "npm/package.json"))("semver");
+
+function workspacesAt(ref) {
+  const paths = JSON.parse(git("show", `${ref}:package.json`)).workspaces;
+  return new Map(
+    paths.map((workspace) => {
+      const manifest = JSON.parse(git("show", `${ref}:${workspace}/package.json`));
+      return [manifest.name, { ...manifest, workspace }];
+    }),
+  );
+}
+
+function candidates(selection) {
+  const recover = selection?.startsWith("recover:");
+  const commit = recover ? selection.slice("recover:".length) : selection;
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("Expected a full main commit SHA");
+  git("merge-base", "--is-ancestor", commit, "HEAD");
+  const base = recover ? git("rev-parse", `${commit}^1`) : commit;
+  const previous = workspacesAt(base);
+  const current = workspacesAt("HEAD");
+  const versioned = recover ? workspacesAt(commit) : current;
+  const entries = [];
+  for (const { name, version, private: isPrivate } of versioned.values()) {
+    const before = previous.get(name);
+    if (isPrivate || (before && !before.private && before.version === version)) continue;
+    const currentPackage = current.get(name);
+    if (!currentPackage || currentPackage.private || currentPackage.version !== version) {
+      console.warn(`Skipping superseded ${name}@${version}`);
+      continue;
+    }
+    if (semver.valid(version) !== version)
+      throw new Error(`Invalid version for ${name}: ${version}`);
+    entries.push({ name, version, workspace: currentPackage.workspace, tag: `${name}@${version}` });
+  }
+  if (recover && !entries.length)
+    throw new Error("No current public package versions remain to recover from this commit");
+  return entries;
+}
+
+function releaseNotes({ workspace, version }) {
+  const lines = readFileSync(join(workspace, "CHANGELOG.md"), "utf8").split(/\r?\n/);
+  const start = lines.indexOf(`## ${version}`);
+  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  const notes =
+    start >= 0 &&
+    lines
+      .slice(start + 1, end < 0 ? undefined : end)
+      .join("\n")
+      .trim();
+  if (!notes) throw new Error(`Missing ${version} release notes in ${workspace}/CHANGELOG.md`);
+  return notes;
+}
+
+function archive(dir, { name, version }) {
+  return resolve(dir, `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`);
+}
+
+function validateArchive(file, candidate, sha) {
+  const manifest = JSON.parse(run("tar", ["-xOzf", file, "package/package.json"]));
+  if (
+    manifest.name !== candidate.name ||
+    manifest.version !== candidate.version ||
+    manifest.gitHead !== sha
+  )
+    throw new Error(`Archive does not match ${candidate.tag} at ${sha}`);
+  const files = new Set(run("tar", ["-tzf", file]).split("\n"));
+  function check(target) {
+    if (typeof target === "string") {
+      if (!files.has(`package/${target.replace(/^\.\//, "")}`))
+        throw new Error(`Missing package entry ${target} in ${file}`);
+    } else if (target) {
+      Object.values(target).forEach(check);
+    }
+  }
+  [manifest.main, manifest.types, manifest.exports, manifest.bin].forEach(check);
+  return manifest;
+}
+
+function pack(packages, sha, dir) {
+  mkdirSync(dir, { recursive: true });
+  for (const pkg of packages) {
+    releaseNotes(pkg);
+    const path = join(pkg.workspace, "package.json");
+    const original = readFileSync(path);
+    try {
+      // npm publish <tarball> uses the manifest inside the archive for registry metadata.
+      writeFileSync(
+        path,
+        JSON.stringify({ ...JSON.parse(original), gitHead: sha }, null, 2) + "\n",
+      );
+      run("npm", [
+        "pack",
+        "--workspace",
+        pkg.name,
+        "--ignore-scripts",
+        "--pack-destination",
+        resolve(dir),
+        "--quiet",
+      ]);
+    } finally {
+      writeFileSync(path, original);
+    }
+    validateArchive(archive(dir, pkg), pkg, sha);
+  }
+}
+
+async function registryPackage(name, get = fetch) {
+  const response = await get(`${registry}/${encodeURIComponent(name)}`, {
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status === 404) {
+    const missing = await response.json();
+    if (missing?.error === "Not found") return null;
+    throw new Error(`Unexpected registry 404 for ${name}`);
+  }
+  if (!response.ok) throw new Error(`Registry lookup for ${name} returned HTTP ${response.status}`);
+  const doc = await response.json();
+  const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (doc?.name !== name || !isRecord(doc.versions) || !isRecord(doc["dist-tags"]))
+    throw new Error(`Invalid registry metadata for ${name}`);
+  return doc;
+}
+
+export async function publication(pkg, sha, channel, get = fetch) {
+  const doc = await registryPackage(pkg.name, get);
+  if (!doc) return channel;
+  if (Object.hasOwn(doc.versions, pkg.version)) {
+    if (doc.versions[pkg.version]?.gitHead !== sha)
+      throw new Error(`${pkg.tag} is already on npm with a different or missing gitHead`);
+    return null;
+  }
+  const current = doc["dist-tags"][channel];
+  return current && semver.gt(current, pkg.version) ? "backfill" : channel;
+}
+
+function verifyTags(packages, sha) {
+  const existing = new Set(git("tag", "--list").split("\n"));
+  for (const { tag } of packages) {
+    if (existing.has(tag) && git("rev-parse", `refs/tags/${tag}^{commit}`) !== sha)
+      throw new Error(`Tag ${tag} already points to another commit`);
+  }
+  return existing;
+}
+
+async function publish(packages, sha, dir) {
+  verifyTags(packages, sha);
+  const pre =
+    existsSync(".changeset/pre.json") && JSON.parse(readFileSync(".changeset/pre.json", "utf8"));
+  const workspaces = workspacesAt("HEAD");
+  const planned = new Set();
+  const plan = [];
+  for (const pkg of packages) {
+    const file = archive(dir, pkg);
+    const manifest = validateArchive(file, pkg, sha);
+    const channel = semver.prerelease(pkg.version)
+      ? (pre?.tag ?? String(semver.prerelease(pkg.version)[0]))
+      : "latest";
+    const publishChannel = await publication(pkg, sha, channel);
+    if (publishChannel) {
+      for (const [name, range] of Object.entries(manifest.dependencies ?? {})) {
+        const local = workspaces.get(name);
+        if (!local) continue;
+        const requirement = semver.satisfies(local.version, range) ? local.version : range;
+        if (planned.has(`${name}@${requirement}`)) continue;
+        const dependency = await registryPackage(name);
+        const match = semver.maxSatisfying(Object.keys(dependency?.versions ?? {}), requirement);
+        const published = dependency?.versions[match];
+        if (!published || published.name !== name || published.version !== match)
+          throw new Error(
+            `${pkg.tag} needs ${name}@${requirement} on npm or earlier in the publish plan`,
+          );
+      }
+      plan.push({ file, channel: publishChannel });
+    }
+    planned.add(pkg.tag);
+  }
+  // The root workspace list orders dependencies before consumers.
+  for (const { file, channel } of plan) {
+    run(
+      "npm",
+      [
+        "publish",
+        file,
+        "--ignore-scripts",
+        "--provenance",
+        "--access",
+        "public",
+        "--registry",
+        registry,
+        "--tag",
+        channel,
+      ],
+      { stdio: "inherit" },
+    );
+  }
+}
+
+function finalize(packages, sha) {
+  if (!packages.length) return;
+  const existing = verifyTags(packages, sha);
+  for (const { tag } of packages) {
+    if (!existing.has(tag)) git("tag", tag, sha);
+  }
+  git("push", "--atomic", "origin", ...packages.map(({ tag }) => `refs/tags/${tag}`));
+  const releases = new Set(
+    run("gh", [
+      "api",
+      "--paginate",
+      `repos/${process.env.GITHUB_REPOSITORY}/releases`,
+      "--jq",
+      ".[] | select(.draft == false) | .tag_name",
+    ]).split("\n"),
+  );
+  for (const pkg of packages) {
+    if (!releases.has(pkg.tag)) {
+      const args = [
+        "release",
+        "create",
+        pkg.tag,
+        "--verify-tag",
+        "--title",
+        pkg.tag,
+        "--notes-file",
+        "-",
+      ];
+      if (semver.prerelease(pkg.version)) args.push("--prerelease");
+      run("gh", args, { input: releaseNotes(pkg) });
+    }
+  }
+  const cli = packages.find((pkg) => pkg.name === "@slackwater/cli");
+  if (cli)
+    run("gh", ["workflow", "run", "build-binaries.yml", "--ref", "main", "-f", `tag=${cli.tag}`]);
+}
+
+if (import.meta.main) {
+  const [operation, selection, dir] = process.argv.slice(2);
+  const packages =
+    operation === "pack-all"
+      ? [...workspacesAt("HEAD").values()].filter((pkg) => !pkg.private)
+      : candidates(selection);
+  const sha = git("rev-parse", "HEAD");
+  if (operation === "count") console.log(packages.length);
+  else if (operation === "pack" || operation === "pack-all") pack(packages, sha, dir);
+  else if (operation === "publish") await publish(packages, sha, dir);
+  else if (operation === "finalize") finalize(packages, sha);
+  else throw new Error("Expected count, pack, pack-all, publish or finalize");
+}

@@ -46,7 +46,11 @@ let sub = SubordinateTideStation(
     height: .ratio(high: 0.79, low: 1.11)            // or .fixed(high:low:) in metres
 )
 sub.heights(from: start, to: end); sub.extremes(from: start, to: end); sub.rates(from: start, to: end)
+let curve = try sub.curve(from: start, to: end)
+let height = try curve.height(at: selected)
 ```
+
+Prepare the curve once per loaded window for repeated height readings in metres. The height matches the first point of a one-second `heights` request starting at `selected`, which floors the sample time to a whole second. Prepare the curve with the first and last plotted sample times if the chart uses a snapped timeline. Both endpoints are included. An invalid window or a selection outside it throws `SubordinateTideCurveError`. Preparation searches the entire window synchronously. Timeline methods return an empty series when the step is invalid or the time grid is unrepresentable.
 
 Harmonic constants come from public sources — NOAA (public domain, bundled) and, online,
 CHS/IWLS for Canadian waters.
@@ -155,6 +159,8 @@ Stations predict with IHO's nodal corrections by default. Pass `.schureman` for 
 let station = try Station(constituents: kartverket, nodeCorrections: .foreman(latitude: 59.9))
 ```
 
+For NOAA tide constants, initialize `Station` with `nodeCorrections: .schureman, nodal: .yearly`. Each UTC calendar year uses its January 1 equilibrium arguments and July 2 corrections. A subordinate uses its harmonic reference's timing.
+
 `CurrentStation(constituents:…:nodeCorrections:)` takes the same set for both axes, and a `SubordinateTideStation` or current `SubordinateStation` predicts with its reference's. A latitude outside -90 to 90 throws `NodeCorrectionsError.invalidLatitude`. The catalog's Sa, S1 and OQ2, by any of their names, and t_tide's H1 and H2 throw `NodeCorrectionsError.notForemanLine`, since t_tide's lines by those names are SA_KV, S1_KV, OQ2_KV, alpha2 and M(KS)2. The same arguments are refused when provided under aliases, as equivalent compounds or with a phase offset of whole turns. A source definition with a distinct argument keeps its own line. A definition under H1 or H2 takes the corrections of alpha2 or M(KS)2. The fitter takes IHO's corrections only. `fixtures/foreman-utide.json` holds UTide's own f and u and `fixtures/prediction-foreman.json` the TypeScript engine's predictions, which all three engines check.
 
 ## Develop
@@ -177,7 +183,8 @@ node fixtures/generate/gen-realworld.mjs    # refresh the NOAA tide real-world f
 > ```sh
 > npx --package=@openwaters/noaa-current-stations@0.4.0 noaa-current-stations golden <out.json> --station ID --bin N --start ISO --end ISO
 > ```
-> regenerates a NOAA currents oracle fixture.
+> captures the harmonic constants and published event rows for one station and bin.
+> The checked-in event fixtures use NOAA’s UTC `Time` and signed `Velocity_Major` in knots for every row, including slack. The CLI calls this field `velocityMajor`. Map `flood` to `maxFlood`, `ebb` to `maxEbb`, and keep `slack`. For a subordinate, request `currents_predictions` with its own station ID and bin, `interval=max_slack`, `units=english`, and `time_zone=gmt`. The reference bin supplies the harmonic constants.
 
 ## Layout
 
