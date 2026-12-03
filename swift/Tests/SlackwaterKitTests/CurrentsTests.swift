@@ -256,6 +256,30 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
     }
 }
 
+// The same handoff for a rotary station whose two axes reach zero together:
+// a slack the day before puts after midnight and the day itself puts before
+// it is found at midnight by the day's opening bracket, and the vector check
+// must still find the day's own root to confirm it. K1 at Greenwich phase
+// 157.23047° and M1 at 310.69389° cross a fraction of a second from 00:00 UTC
+// on 2026-08-25; each sweep moves the crossing a few seconds either side.
+@Test func rotarySlackAtMidnightIsReportedOnce() throws {
+    let midnight = parseISO("2026-08-25T00:00:00Z")
+    for (name, phase0) in [("K1", 157.23047), ("M1", 310.69389)] {
+        for step in -30...30 {
+            let c = [HarmonicConstituent(name: name, amplitude: 1, phase: phase0 + Double(step) * 0.001)]
+            let rotary = CurrentStation(constituents: c, minorConstituents: c)
+            let axial = CurrentStation(constituents: c)
+            let from = midnight.addingTimeInterval(-600), to = midnight.addingTimeInterval(600)
+            let found = rotary.slacks(from: from, to: to), expected = axial.slacks(from: from, to: to)
+            #expect(expected.count == 1 && found.count == 1,
+                    "\(name) \(phase0 + Double(step) * 0.001)°: rotary \(found.map(\.time)), axial \(expected.map(\.time))")
+            for (a, b) in zip(found, expected) {
+                #expect(a.verifiedZero && abs(a.time.timeIntervalSince(b.time)) < 0.5)
+            }
+        }
+    }
+}
+
 // A current that barely reverses crosses zero twice within minutes, and both
 // crossings can fall between two of the search's sample points with the same
 // sign at each. A one-axis S2 station (1 kn, Greenwich phase 75°, mean flow

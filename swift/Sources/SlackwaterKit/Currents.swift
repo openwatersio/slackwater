@@ -23,10 +23,11 @@ private func bisectZero(_ a0: Double, _ b0: Double, _ fa0: Double, _ params: [Pr
 /// Slack instants (velocity value-zeros) in the UTC day starting at `dayStart`
 /// (epoch seconds), with `params` anchored at its midnight and `previous` the
 /// day before's. Brackets are a quarter period of the fastest constituent, as
-/// `turningPoints` uses for extremes, and v' is taken to change sign at most
-/// once in each. Where v keeps its sign across a bracket but turns toward zero
-/// inside it, the turn is found and, if v crosses zero there, both crossings
-/// are: a current that barely reverses can cross twice within minutes. The
+/// `turningPoints` uses for extremes. Where v keeps its sign across a bracket
+/// but turns toward zero inside it, the turn is found and, if v crosses zero
+/// there, both crossings are: a current that barely reverses can cross twice
+/// within minutes. Like `turningPoints`, this sees one turn per bracket; a
+/// bracket holding more than one is missed (slackwater#362). The
 /// first bracket opens on the previous day's v and v' at midnight, so a
 /// crossing the two days' parameters put on opposite sides of midnight is found
 /// once, at midnight, and one the previous day found before midnight is not
@@ -248,7 +249,14 @@ public struct CurrentStation: Sendable {
         let minor = ParamProvider(constituents: minorConstituents, baseAstro: astro(Date(timeIntervalSince1970: day)),
                                   catalog: catalog, startMs: day * 1000, endHour: 24)(0)
         return raw.compactMap { event in
+            // The day's own root is within a second of the bisected one, except
+            // for a crossing found at midnight by the opening bracket, which the
+            // day's parameters can put a little before it: widen until bracketed.
             var lo = event.hour - 1 / 3600, hi = event.hour + 1 / 3600
+            while (evalH(lo, params) > 0) == (evalH(hi, params) > 0) {
+                guard hi - lo < 1.0 / 60 else { return nil }
+                lo -= hi - lo
+            }
             let initial = evalH(lo, params)
             for _ in 0..<40 {
                 let mid = (lo + hi) / 2
