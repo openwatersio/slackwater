@@ -6,16 +6,18 @@ import Testing
 // every half period. M2 speed ≈ 28.9841042°/h → period T ≈ 12.4206 h, slacks
 // every T/2 ≈ 6.2103 h. Predict slack instants independent of the engine.
 @Test func slackFinderMatchesAnalyticM2() throws {
-    let start = parseISO("2026-01-01T00:00:00Z")
-    let end = parseISO("2026-01-03T00:00:00Z")
+    let start = parseISO("2026-01-01T00:00:00Z").timeIntervalSince1970
     let cs = [StationConstituent(name: "M2", amplitude: 1.0, phase: Double.pi / 2)]
-    let base = astro(start)
-    let startMs = start.timeIntervalSince1970 * 1000
-    let endHour = (end.timeIntervalSince1970 - start.timeIntervalSince1970) / 3600
-    let provider = ParamProvider(constituents: cs, baseAstro: base, catalog: .shared,
-                                 startMs: startMs, endHour: endHour)
+    func params(_ day: Double) -> [PreparedParam] {
+        let dayStart = start + day * 86_400
+        return ParamProvider(constituents: cs, baseAstro: astro(Date(timeIntervalSince1970: dayStart)), catalog: .shared,
+                             startMs: dayStart * 1000, endHour: 24)(0)
+    }
 
-    let slacks = findSlacks(fromHour: 0, toHour: endHour, provider: provider)
+    var slacks: [RawSlack] = []
+    for day in [0.0, 1.0] {
+        slacks += daySlacks(dayStart: start + day * 86_400, params: params(day), previous: params(day - 1))
+    }
 
     // ~48 h / (M2 half-period 6.2103 h) ≈ 7–8 zero crossings.
     #expect(slacks.count >= 7 && slacks.count <= 9, "slack count \(slacks.count)")
@@ -23,7 +25,7 @@ import Testing
         #expect(abs(s.speed) < 1e-3, "slack at \(s.time) has speed \(s.speed), not ~0")
     }
     for i in 1..<slacks.count {
-        let gap = slacks[i].hour - slacks[i - 1].hour
+        let gap = slacks[i].time.timeIntervalSince(slacks[i - 1].time) / 3600
         #expect(abs(gap - 6.2103) < 0.1, "slack gap \(gap) h at index \(i)")
     }
 }
@@ -229,4 +231,64 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
     // Every slack of the day reads the same through `events` over the day alone.
     let events = station.events(from: day, to: day.addingTimeInterval(86_400)).filter { $0.kind == .slack }
     #expect(events.map(\.time) == byDay.map(\.time))
+}
+
+// Each UTC day is searched on its own, so a slack within a second of midnight
+// is solved by two days. Both must agree on which day owns it, or it is listed
+// twice or not at all. A one-axis M2 station with Greenwich phase 342.4492°
+// crosses zero a fraction of a second before 00:00 UTC on 2026-08-25; the sweep
+// moves that crossing from about 4 s before midnight to 4 s after it.
+@Test func slackAtMidnightIsReportedOnce() throws {
+    let midnight = parseISO("2026-08-25T00:00:00Z")
+    for step in -30...30 {
+        let phase = 342.4492 + Double(step) * 0.001
+        let station = CurrentStation(constituents: [HarmonicConstituent(name: "M2", amplitude: 1, phase: phase)])
+        let found = station.slacks(from: midnight.addingTimeInterval(-600), to: midnight.addingTimeInterval(600))
+        #expect(found.count == 1, "phase \(phase)°: \(found.map { $0.time.timeIntervalSince(midnight) }) s from midnight")
+        let slack = try #require(found.first)
+        #expect(abs(slack.time.timeIntervalSince(midnight)) < 5)
+        #expect(abs(slack.speed) < 1e-3)
+        // Each day's own list holds it at most once between them.
+        let before = station.eventsByDay(from: midnight.addingTimeInterval(-86_400), to: midnight.addingTimeInterval(-1))
+        let after = station.eventsByDay(from: midnight, to: midnight.addingTimeInterval(86_399))
+        let near = (before + after).filter { $0.kind == .slack && abs($0.time.timeIntervalSince(midnight)) < 600 }
+        #expect(near.count == 1, "phase \(phase)°: per-day lists hold \(near.count) slacks at midnight")
+    }
+}
+
+// A current that barely reverses crosses zero twice within minutes, and both
+// crossings can fall between two of the search's sample points with the same
+// sign at each. A one-axis S2 station (1 kn, Greenwich phase 75°, mean flow
+// −0.999 kn) floods only from 02:24:53 to 02:35:07 UTC on 2026-08-25.
+@Test func briefReversalKeepsBothSlacks() throws {
+    let station = CurrentStation(constituents: [HarmonicConstituent(name: "S2", amplitude: 1, phase: 75)], offset: -0.999)
+    func at(_ iso: String) -> Date { parseISO("2026-08-25T\(iso)Z") }
+    // S2 has f = 1 and u = 0, so the crossings are where cos(30°·t − 75°) = 0.999.
+    let half = acos(0.999) * 180 / .pi / 30 * 3600
+    let first = at("02:30:00").addingTimeInterval(-half), second = at("02:30:00").addingTimeInterval(half)
+    for (from, to, expected) in [("02:00:00", "02:30:00", [first]), ("02:30:00", "03:00:00", [second]),
+                                 ("02:00:00", "03:00:00", [first, second])] {
+        let found = station.slacks(from: at(from), to: at(to))
+        #expect(found.count == expected.count, "\(from)–\(to): \(found.map(\.time))")
+        for (slack, time) in zip(found, expected) {
+            #expect(abs(slack.time.timeIntervalSince(time)) < 1, "\(from)–\(to): \(slack.time) not \(time)")
+        }
+    }
+    let day = station.events(from: at("00:00:00"), to: at("23:59:59"))
+    let reversal = day.filter { $0.time > at("02:00:00") && $0.time < at("03:00:00") }.map(\.kind)
+    #expect(reversal == [.slack, .maxFlood, .slack])
+
+    // The same reversal moved across midnight, a minute at a time.
+    let midnight = at("00:00:00")
+    for minutes in -10...10 {
+        let peak = midnight.addingTimeInterval(Double(minutes) * 60)
+        let moved = CurrentStation(constituents: [HarmonicConstituent(name: "S2", amplitude: 1, phase: Double(minutes) / 2)],
+                                   offset: -0.999)
+        let found = moved.slacks(from: midnight.addingTimeInterval(-1800), to: midnight.addingTimeInterval(1800))
+        let expected = [peak.addingTimeInterval(-half), peak.addingTimeInterval(half)]
+        #expect(found.count == 2, "peak \(minutes) min from midnight: \(found.map(\.time))")
+        for (slack, time) in zip(found, expected) {
+            #expect(abs(slack.time.timeIntervalSince(time)) < 1, "peak \(minutes) min: \(slack.time) not \(time)")
+        }
+    }
 }

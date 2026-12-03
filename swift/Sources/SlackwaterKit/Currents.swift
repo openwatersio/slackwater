@@ -7,53 +7,65 @@ private let slackToleranceHours = 1.0 / 3600  // 1 second
 
 struct RawSlack { let hour: Double; let time: Date; let speed: Double }
 
-/// Root of v(t) in [a, b] where v(a), v(b) have opposite signs. Bisection on evalH.
-private func bisectZero(_ a0: Double, _ b0: Double, _ fa0: Double, _ params: [PreparedParam]) -> Double {
+/// Root of f in [a, b] where f(a), f(b) have opposite signs. Bisection to a second.
+private func bisectZero(_ a0: Double, _ b0: Double, _ fa0: Double, _ params: [PreparedParam],
+                        _ f: (Double, [PreparedParam]) -> Double = evalH) -> Double {
     var a = a0, b = b0, fa = fa0
     while true {
         let mid = (a + b) / 2
         if b - a < slackToleranceHours { return mid }
-        let fMid = evalH(mid, params)
+        let fMid = f(mid, params)
         if fMid == 0 { return mid }
         if fa > 0 ? fMid > 0 : fMid < 0 { a = mid; fa = fMid } else { b = mid }
     }
 }
 
-/// Slack instants (velocity value-zeros) in [fromHour, toHour]. Mirrors the
-/// bracket-and-bisect structure of findExtremes, but roots evalH not evalHPrime.
-func findSlacks(fromHour: Double, toHour: Double, provider: ParamProvider) -> [RawSlack] {
-    var params = provider(max(0, fromHour))
-    var lastGen = provider.generation
-    if params.isEmpty { return [] }
-
+/// Slack instants (velocity value-zeros) in the UTC day starting at `dayStart`
+/// (epoch seconds), with `params` anchored at its midnight and `previous` the
+/// day before's. Brackets are a quarter period of the fastest constituent, as
+/// `turningPoints` uses for extremes, and v' is taken to change sign at most
+/// once in each. Where v keeps its sign across a bracket but turns toward zero
+/// inside it, the turn is found and, if v crosses zero there, both crossings
+/// are: a current that barely reverses can cross twice within minutes. The
+/// first bracket opens on the previous day's v and v' at midnight, so a
+/// crossing the two days' parameters put on opposite sides of midnight is found
+/// once, at midnight, and one the previous day found before midnight is not
+/// found again.
+func daySlacks(dayStart: Double, params: [PreparedParam], previous: [PreparedParam]) -> [RawSlack] {
     var maxSpeed = 0.0
     for p in params where p.w > maxSpeed { maxSpeed = p.w }
     if maxSpeed == 0 { return [] }
-    let bracket = Double.pi / (2 * maxSpeed)
 
-    var results: [RawSlack] = []
-    var tPrev = fromHour
-    var vPrev = evalH(tPrev, params)
-    var tNext = tPrev + bracket
-    while tNext <= toHour + bracket {
-        let newParams = provider(tPrev)
-        if provider.generation != lastGen { params = newParams; lastGen = provider.generation; vPrev = evalH(tPrev, params) }
-        let tBound = min(tNext, toHour)
-        let vNext = evalH(tBound, params)
-        if vPrev != 0 && vNext != 0 && (vPrev > 0 ? vNext < 0 : vNext > 0) {
-            let tRoot = bisectZero(tPrev, tBound, vPrev, params)
-            if tRoot >= fromHour && tRoot <= toHour {
-                results.append(RawSlack(hour: tRoot,
-                                        time: Date(timeIntervalSince1970: provider.startMs / 1000 + tRoot * 3600),
-                                        speed: evalH(tRoot, params)))
+    let bracket = Double.pi / (2 * maxSpeed)
+    var roots: [Double] = []
+    var tPrev = 0.0
+    var vPrev = evalH(24, previous), dPrev = evalHPrime(24, previous)
+    var tNext = bracket
+    while true {
+        let tBound = min(tNext, 24)
+        let vNext = evalH(tBound, params), dNext = evalHPrime(tBound, params)
+        if vPrev != 0 && vNext != 0 {
+            if vPrev > 0 ? vNext < 0 : vNext > 0 {
+                roots.append(bisectZero(tPrev, tBound, vPrev, params))
+            } else if dPrev != 0 && dNext != 0 && (vPrev > 0 ? dPrev < 0 && dNext > 0 : dPrev > 0 && dNext < 0) {
+                // v turns toward zero inside the bracket; a turn past zero is two crossings.
+                let tTurn = bisectZero(tPrev, tBound, dPrev, params, evalHPrime)
+                let vTurn = evalH(tTurn, params)
+                if vTurn != 0 && (vPrev > 0 ? vTurn < 0 : vTurn > 0) {
+                    roots.append(bisectZero(tPrev, tTurn, vPrev, params))
+                    roots.append(bisectZero(tTurn, tBound, vTurn, params))
+                }
             }
         }
-        if tBound >= toHour { break }
+        if tBound >= 24 { break }
         tPrev = tBound
         vPrev = vNext
+        dPrev = dNext
         tNext += bracket
     }
-    return results
+    return roots.map {
+        RawSlack(hour: $0, time: Date(timeIntervalSince1970: dayStart + $0 * 3600), speed: evalH($0, params))
+    }
 }
 
 public struct CurrentPoint: Sendable {
@@ -165,16 +177,6 @@ public struct CurrentStation: Sendable {
         self.minorConstituents = minor.contains { $0.amplitude != 0 } ? minor : nil
     }
 
-    private func provider(from: Date, to: Date, step: Double = 600) -> (ParamProvider, Double) {
-        let startSec = (from.timeIntervalSince1970 / step).rounded(.down) * step
-        let endSec = (to.timeIntervalSince1970 / step).rounded(.up) * step
-        let endHour = max(0, (endSec - startSec) / 3600)
-        let base = astro(Date(timeIntervalSince1970: startSec))
-        let p = ParamProvider(constituents: constituents, baseAstro: base, catalog: catalog,
-                              startMs: startSec * 1000, endHour: endHour)
-        return (p, endHour)
-    }
-
     /// Signed major-axis velocity series (knots), sampled every `step` seconds.
     public func speeds(from: Date, to: Date, step: TimeInterval = 600) -> [CurrentPoint] {
         let timeline = makeTimeline(from: from, to: to, step: step)
@@ -225,30 +227,6 @@ public struct CurrentStation: Sendable {
         events(from: from, to: to).filter { $0.kind == .slack }
     }
 
-    private func slackEvents(from: Date, to: Date, axisOnly: Bool) -> [CurrentEvent] {
-        let (p, endHour) = provider(from: from, to: to)
-        let startSec = (from.timeIntervalSince1970 / 600).rounded(.down) * 600
-        return findSlacks(fromHour: 0, toHour: endHour, provider: p)
-            .compactMap { event in
-                guard !axisOnly, let minorConstituents else { return CurrentEvent(time: event.time, speed: event.speed, kind: .slack) }
-                let hour = (event.time.timeIntervalSince1970 - startSec) / 3600
-                let base = astro(Date(timeIntervalSince1970: startSec))
-                let majorAtEvent = ParamProvider(constituents: constituents, baseAstro: base, catalog: catalog,
-                                                 startMs: startSec * 1000, endHour: endHour)(hour)
-                let minorAtEvent = ParamProvider(constituents: minorConstituents, baseAstro: base, catalog: catalog,
-                                                 startMs: startSec * 1000, endHour: endHour)(hour)
-                var lo = hour - 1 / 3600, hi = hour + 1 / 3600
-                let initial = evalH(lo, majorAtEvent)
-                for _ in 0..<40 {
-                    let mid = (lo + hi) / 2
-                    if (evalH(mid, majorAtEvent) > 0) == (initial > 0) { lo = mid } else { hi = mid }
-                }
-                let root = (lo + hi) / 2
-                guard abs(evalH(root, minorAtEvent)) < 1e-7 else { return nil }
-                return CurrentEvent(time: Date(timeIntervalSince1970: startSec + root * 3600), speed: evalH(root, majorAtEvent), kind: .slack, verifiedZero: true)
-            }
-    }
-
     /// Slacks + all extrema merged in time order — the app-facing event list.
     /// These are `eventsByDay`'s events inside the window snapped outward to
     /// 10 minutes, so an event's time does not depend on the window asked for.
@@ -259,30 +237,45 @@ public struct CurrentStation: Sendable {
         return eventsByDay(from: lo, to: hi).filter { $0.time >= lo && $0.time <= hi }
     }
 
-    /// Slacks and extrema found in one search over `from...to`. Slack roots
-    /// depend on where that search starts, so only `eventsByDay` calls this.
-    private func windowEvents(from: Date, to: Date, axisOnly: Bool) -> [CurrentEvent] {
-        (slackEvents(from: from, to: to, axisOnly: axisOnly) + extrema(from: from, to: to))
-            .sorted { $0.time < $1.time }
+    /// The slacks of the UTC day starting at `day` (epoch seconds), each found
+    /// with that day's parameters (`daySlacks`).
+    private func daySlackEvents(day: Double, params: [PreparedParam], previous: [PreparedParam],
+                                axisOnly: Bool) -> [CurrentEvent] {
+        let raw = daySlacks(dayStart: day, params: params, previous: previous)
+        guard !axisOnly, let minorConstituents else {
+            return raw.map { CurrentEvent(time: $0.time, speed: $0.speed, kind: .slack) }
+        }
+        let minor = ParamProvider(constituents: minorConstituents, baseAstro: astro(Date(timeIntervalSince1970: day)),
+                                  catalog: catalog, startMs: day * 1000, endHour: 24)(0)
+        return raw.compactMap { event in
+            var lo = event.hour - 1 / 3600, hi = event.hour + 1 / 3600
+            let initial = evalH(lo, params)
+            for _ in 0..<40 {
+                let mid = (lo + hi) / 2
+                if (evalH(mid, params) > 0) == (initial > 0) { lo = mid } else { hi = mid }
+            }
+            let root = (lo + hi) / 2
+            guard abs(evalH(root, minor)) < 1e-7 else { return nil }
+            // A crossing found at midnight by the day's opening bracket stays this day's.
+            let hour = min(max(root, 0), 24.0.nextDown)
+            return CurrentEvent(time: Date(timeIntervalSince1970: day + hour * 3600), speed: evalH(root, params),
+                                kind: .slack, verifiedZero: true)
+        }
     }
 }
 
 extension CurrentStation {
-    /// The margin each day is searched with on either side. Neighbouring events
-    /// are at most ~6 h apart (diurnal); slacks are found from the search's own
-    /// start, so the margin keeps a day's own slacks well inside it. Maxima find
-    /// their own context (`findExtremes`).
-    static let dayMargin: TimeInterval = 8 * 3600
-
-    /// Events over whole UTC days covering `from...to`, each day searched on
-    /// its own with `dayMargin` either side and trimmed to the day. The list
-    /// for any range is therefore a concatenation of per-day lists and never
-    /// depends on the range asked for. A single search would: it evaluates
-    /// node corrections and brackets slack roots from its own start, so the
-    /// same slack can land seconds apart in two searches where the current
-    /// crosses zero slowly. `events(from:to:)` and `slacks(from:to:)` crop
-    /// these lists. A subordinate reduces them, and so can a caller holding
-    /// them for many subordinates.
+    /// Events over whole UTC days covering `from...to`. Each day's slacks are
+    /// searched from its own midnight with its own parameters, the first
+    /// bracket opening on the day before's (`daySlacks`), and maxima come from
+    /// the per-day `findExtremes`. The list for any range is therefore a
+    /// concatenation of per-day lists and never depends on the range asked
+    /// for, and a slack at midnight belongs to one day. A single search would
+    /// not: it evaluates node corrections and brackets slack roots from its own
+    /// start, so the same slack can land seconds apart in two searches where
+    /// the current crosses zero slowly. `events(from:to:)` and
+    /// `slacks(from:to:)` crop these lists. A subordinate reduces them, and so
+    /// can a caller holding them for many subordinates.
     public func eventsByDay(from: Date, to: Date) -> [CurrentEvent] {
         eventsByDay(from: from, to: to, axisOnly: false)
     }
@@ -297,12 +290,20 @@ extension CurrentStation {
         let first = (from.timeIntervalSince1970 / day).rounded(.down)
         let last = (to.timeIntervalSince1970 / day).rounded(.down)
         guard last >= first else { return [] }
-        return stride(from: first, through: last, by: 1).flatMap { d -> [CurrentEvent] in
-            let start = Date(timeIntervalSince1970: d * day), end = start.addingTimeInterval(day)
-            let lo = start.addingTimeInterval(-Self.dayMargin), hi = end.addingTimeInterval(Self.dayMargin)
-            let found = windowEvents(from: lo, to: hi, axisOnly: axisOnly)
-            return found.filter { $0.time >= start && $0.time < end }
+        func params(_ d: Double) -> [PreparedParam] {
+            ParamProvider(constituents: constituents, baseAstro: astro(Date(timeIntervalSince1970: d * day)),
+                          catalog: catalog, startMs: d * day * 1000, endHour: 24)(0)
         }
+        var previous = params(first - 1)
+        var slacks: [CurrentEvent] = []
+        for d in stride(from: first, through: last, by: 1) {
+            let own = params(d)
+            slacks += daySlackEvents(day: d * day, params: own, previous: previous, axisOnly: axisOnly)
+            previous = own
+        }
+        let end = Date(timeIntervalSince1970: (last + 1) * day)
+        let maxima = extrema(from: Date(timeIntervalSince1970: first * day), to: end).filter { $0.time < end }
+        return (slacks + maxima).sorted { $0.time < $1.time }
     }
 }
 
