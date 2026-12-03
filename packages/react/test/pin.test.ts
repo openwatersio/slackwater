@@ -7,6 +7,7 @@ import {
   gaugeBucket,
   listingBbox,
   padBox,
+  pinRange,
   pinRank,
   pinScale,
   pinScaleExpression,
@@ -226,6 +227,40 @@ describe("pinRank", () => {
   });
 });
 
+describe("pinRange", () => {
+  test("is the astronomical range, absent without usable bounds", () => {
+    expect(pinRange(station("a", 0, 0, { astronomical_bounds: { lat: -1.31, hat: 4.03 } }))).toBe(
+      4.03 - -1.31,
+    );
+    expect(pinRange(station("b", 0, 0))).toBeUndefined();
+    expect(pinRange(station("c", 0, 0, { kind: "current" }))).toBeUndefined();
+    // A current record spread whole from a database would carry no bounds, but a source could add them.
+    const bounds = { lat: -1, hat: 1 };
+    expect(pinRange(station("d", 0, 0, { kind: "current", astronomical_bounds: bounds }))).toBe(
+      undefined,
+    );
+    // NaN from an injected source, or the null JSON writes for it.
+    for (const hat of [NaN, Infinity, null as unknown as number])
+      expect(pinRange(station("e", 0, 0, { astronomical_bounds: { lat: 0, hat } }))).toBe(
+        undefined,
+      );
+  });
+
+  test("orders stations within a band and never crosses into the next", () => {
+    const rank = (extra: Partial<MapStation>) => pinRank(station("a", 0, 0, extra));
+    const large = rank({ astronomical_bounds: { lat: -8, hat: 8 } });
+    const small = rank({ astronomical_bounds: { lat: 0, hat: 0.1 } });
+    const flat = rank({ astronomical_bounds: { lat: 0.5, hat: 0.5 } });
+    const none = rank({});
+    const sub = rank({ type: "subordinate", astronomical_bounds: { lat: -8, hat: 8 } });
+    expect(large).toBeLessThan(small);
+    expect(small).toBeLessThan(flat);
+    expect(flat).toBeLessThan(none);
+    expect(none).toBeLessThan(sub);
+    expect(rank({ kind: "current" })).toBe(none);
+  });
+});
+
 describe("visibleStations", () => {
   // At zoom 10 a 44 px cell is about 0.0302° of longitude.
   const box = { south: 47, west: -123, north: 48, east: -122 };
@@ -236,6 +271,42 @@ describe("visibleStations", () => {
     const ref = station("ref", -122.5005, 47.5002, { kind: "current" });
     expect(keys(visibleStations([sub, ref], box, 10))).toEqual(["current:ref"]);
     expect(keys(visibleStations([ref, sub], box, 10))).toEqual(["current:ref"]);
+  });
+
+  test("keeps the larger tide range in a shared cell, whatever order it arrives in", () => {
+    // Ids that sort the other way, so the range decides and not the id.
+    const small = station("a", -122.501, 47.5001, { astronomical_bounds: { lat: 0, hat: 0.6 } });
+    const large = station("b", -122.5005, 47.5002, { astronomical_bounds: { lat: -1.3, hat: 4 } });
+    expect(keys(visibleStations([small, large], box, 10))).toEqual(["tide:b"]);
+    expect(keys(visibleStations([large, small], box, 10))).toEqual(["tide:b"]);
+  });
+
+  test("keeps a harmonic station over a subordinate with a larger range", () => {
+    const sub = station("a", -122.501, 47.5001, {
+      type: "subordinate",
+      astronomical_bounds: { lat: -1, hat: 5 },
+    });
+    const ref = station("b", -122.5005, 47.5002, { astronomical_bounds: { lat: 0, hat: 1 } });
+    expect(keys(visibleStations([sub, ref], box, 10))).toEqual(["tide:b"]);
+  });
+
+  test("keeps the same station whatever order an unusable range arrives in", () => {
+    const a = station("a", -122.501, 47.5001, { astronomical_bounds: { lat: 0, hat: NaN } });
+    const b = station("b", -122.5005, 47.5002, { astronomical_bounds: { lat: NaN, hat: 1 } });
+    expect(keys(visibleStations([a, b], box, 10))).toEqual(["tide:a"]);
+    expect(keys(visibleStations([b, a], box, 10))).toEqual(["tide:a"]);
+  });
+
+  test("ranks a station without a range after one with a range", () => {
+    const known = station("b", -122.501, 47.5001, { astronomical_bounds: { lat: 0, hat: 0.2 } });
+    const current = station("a", -122.5005, 47.5002, { kind: "current" });
+    const unknown = station("a0", -122.5004, 47.5003);
+    for (const list of [
+      [known, current, unknown],
+      [unknown, current, known],
+      [current, unknown, known],
+    ])
+      expect(keys(visibleStations(list, box, 10))).toEqual(["tide:b"]);
   });
 
   test("breaks a tie by id, so the same station wins every time", () => {

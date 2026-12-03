@@ -143,13 +143,27 @@ export function stationKey(station: Pick<StationSummary, "kind" | "id">): string
 }
 
 /**
- * Which station keeps a cell, lowest first: a harmonic station before a
- * subordinate, and a station that can't be served after both. The listings
- * carry no amplitudes, so the app's larger-signal-first tiebreak isn't applied.
+ * Which station keeps a cell and places its label first, lowest first: a harmonic
+ * station before a subordinate, and a station that can't be served after both.
+ * Within each band, as in the app's larger-signal-first tiebreak, a larger tide
+ * range comes first, and a station without one comes after those with one.
  */
 export function pinRank(station: MapStation): number {
-  if (station.predictions === false) return 30;
-  return station.type === "subordinate" ? 10 : 0;
+  const band = station.predictions === false ? 30 : station.type === "subordinate" ? 10 : 0;
+  const range = pinRange(station);
+  return band + (range === undefined ? 1 : 1 / (2 + Math.max(0, range)));
+}
+
+/**
+ * A tide station's astronomical range (HAT − LAT) in meters, standing in for the
+ * app's signal, which sums constituent amplitudes the listings don't carry.
+ * Undefined for a current station and for a tide station listed without usable bounds.
+ */
+export function pinRange(station: MapStation): number | undefined {
+  const bounds = station.astronomical_bounds;
+  if (station.kind !== "tide" || !bounds) return undefined;
+  const { lat, hat } = bounds;
+  return Number.isFinite(lat) && Number.isFinite(hat) ? hat - lat : undefined;
 }
 
 /** A camera box in degrees; `west > east` means it wraps the antimeridian. */

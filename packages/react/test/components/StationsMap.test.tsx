@@ -356,6 +356,29 @@ describe("StationsMap", () => {
     }
   });
 
+  test("keeps the station with the larger tide range in a shared cell", async () => {
+    const ref = createRef<MapRef>();
+    // Port Aransas, Texas: at zoom 8 two NOAA harmonic stations share a cell. Their ranges
+    // (HAT - LAT, as NOAA publishes them) are 0.86 m at 8775237 and 1.44 m at 8775270.
+    render(
+      <StationsMap
+        ref={ref}
+        mapStyle={style}
+        now={NOW}
+        initialViewState={{ longitude: -97.06, latitude: 27.835, zoom: 8 }}
+      />,
+      { wrapper: mapWrapper() },
+    );
+    const map = await loadedMap(ref);
+    const pinned = () => sourcePins(map).map((f) => String(f.properties!.key));
+    await waitFor(() => expect(pinned()).toContain("tide:noaa/8775270"), { timeout: 10000 });
+    expect(pinned()).not.toContain("tide:noaa/8775237");
+    // Labels collide by the same rank: 8775270 places its name before 8775241 (1.07 m) next door.
+    const rank = (key: string) =>
+      sourcePins(map).find((f) => f.properties!.key === key)!.properties!.rank as number;
+    expect(rank("tide:noaa/8775270")).toBeLessThan(rank("tide:noaa/8775241"));
+  });
+
   describe("credits", () => {
     const bergen = { longitude: 5.320487, latitude: 60.398046 };
 
