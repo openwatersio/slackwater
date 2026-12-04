@@ -85,6 +85,7 @@ describe("TideScrubber live readings", () => {
     await settles(() => expect(spoken()).toContain("3.5"));
     // Blue against the white live line it rides.
     expect(ridingDot(onLive.container).style.backgroundColor).toContain("--sw-graph-line");
+    expect(ridingDot(onLive.container).style.boxShadow).toContain("--sw-graph-line");
     onLive.unmount();
 
     // On the prediction it is the white dot every strip has, readings or not.
@@ -92,6 +93,8 @@ describe("TideScrubber live readings", () => {
     await settles(() => expect(spoken()).toContain("0.5"));
     expect(ridingDot(ahead.container).style.backgroundColor).toBe("");
     expect(ridingDot(ahead.container).className).toContain("bg-white");
+    // Its usual white glow, not a shadow with no colour in it.
+    expect(ridingDot(ahead.container).style.boxShadow).toContain("255");
   });
 
   test("the dot stays white on a strip with no readings", async () => {

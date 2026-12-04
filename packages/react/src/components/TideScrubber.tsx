@@ -650,7 +650,7 @@ function TideStrip({
       dot: {
         size: 13,
         glow: 4,
-        // Blue against the white live line it rides; on the prediction, the white dot every strip has.
+        // Blue on live readings, where white would be lost against the white line; on the prediction, the white dot every strip has.
         color: levels && ((t) => (levels.gapAt(t) === undefined ? undefined : C.line)),
       },
       stops: tideStops(extremes, peaks),
