@@ -1,5 +1,18 @@
 # @neaps/react
 
+## 1.0.0-beta.13
+
+### Minor Changes
+
+- [#606](https://github.com/openwatersio/slackwater/pull/606) [`e81c277`](https://github.com/openwatersio/slackwater/commit/e81c27730da3e6b193dafca64b5ee432c5c5d0fd) Thanks [@clarkbw](https://github.com/clarkbw)! - `TideScrubber` takes `live`, gauge readings in the timeline's units and datum. They draw as a white line behind now, in front of the prediction while the reader is on them, and the lead, the riding dot and the scale read them ahead of the prediction. The dot is blue on live readings and white on the prediction. Without `live` the strip is unchanged.
+
+  A tide or current strip whose host moves `now` forward keeps a reader who is resting at now on it, as a strip with its own clock already does on a return to the page.
+
+### Patch Changes
+
+- Updated dependencies [[`080dae7`](https://github.com/openwatersio/slackwater/commit/080dae730d18310f40aa1e505025527b4b15f568)]:
+  - @slackwater/engine@1.0.0-beta.19
+
 ## 1.0.0-beta.12
 
 ### Patch Changes
