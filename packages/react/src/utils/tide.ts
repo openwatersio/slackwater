@@ -104,6 +104,8 @@ export function spokenTide(
   timeZone: string,
   units: Units,
   locale?: string,
+  /** The level is a gauge's, not the prediction's; said aloud because a listener has no ink to tell them apart, and last, clear of the predicted rate. */
+  live = false,
 ): string {
   const value = formatHeight(reading.level, units, locale);
   const fast =
@@ -113,5 +115,5 @@ export function spokenTide(
   const rate = fast
     ? `, ${formatHeight(Math.abs(reading.rate) * (units === "feet" ? FEET_PER_METRE : 1), units, locale)} ${SPOKEN_UNIT[units]} per hour`
     : "";
-  return `${reading.state} ${value} ${SPOKEN_UNIT[units]}${rate}, ${spokenTime(time, timeZone, locale)}`;
+  return `${reading.state} ${value} ${SPOKEN_UNIT[units]}${rate}, ${spokenTime(time, timeZone, locale)}${live ? ", live reading" : ""}`;
 }

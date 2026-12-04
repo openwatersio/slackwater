@@ -159,8 +159,8 @@ export interface Track {
   end: number;
   /** The curve's y at `t`, which the riding dot follows. */
   y: (t: number) => number;
-  /** The riding dot's diameter and glow radius. */
-  dot: { size: number; glow: number };
+  /** The riding dot's diameter and glow radius. `color` inks it by the moment it reads; white when left out. */
+  dot: { size: number; glow: number; color?: (t: number) => string };
   /** The water stops the commentary walks. */
   stops: Stop[];
   /** The magnet's targets among the reachable stops, inside [first, last]. */
@@ -192,6 +192,8 @@ export interface ScrubberProps {
   onNow?: (now: number) => void;
   /** Called with the selection and the viewport's span in ms as either changes. */
   onView?: (time: number, span: number) => void;
+  /** Called with the strip's now each time it reads one: the `now` prop, or its own clock once mounted. */
+  onClock?: (now: number) => void;
 }
 
 const SYMBOL = {
@@ -600,6 +602,7 @@ export function Scrubber({
   moveTo,
   onNow,
   onView,
+  onClock,
 }: ScrubberProps) {
   const rowOffset = track.hasMaxTimes ? 20 : 0;
   // The server can't know the reader's clock, so neither it nor the hydrating render reads one.
@@ -871,6 +874,18 @@ export function Scrubber({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [nowProp, goTo, g, bounded]);
 
+  // A host that keeps the clock moves it by passing a later `now`; a reader at home follows it, as with the strip's own clock.
+  const nowPropWas = useRef(nowProp);
+  useEffect(() => {
+    const was = nowPropWas.current;
+    nowPropWas.current = nowProp;
+    if (nowProp === undefined || was === undefined || was === nowProp || !mounted) return;
+    const home =
+      Math.abs(selectedRef.current - reachable(was, g.start, g.end, viewport(), bounded)) <=
+      NEAR_NOW_MS;
+    if (home) goTo(nowProp, true);
+  }, [nowProp, mounted, goTo, g, bounded]);
+
   useEffect(
     () => () => {
       clearTimeout(restTimer.current);
@@ -900,6 +915,9 @@ export function Scrubber({
   useEffect(() => {
     if (mounted) onView?.(selected, span);
   }, [onView, selected, span, mounted]);
+  useEffect(() => {
+    if (now !== undefined) onClock?.(now);
+  }, [onClock, now]);
   // A request is an object so tapping the same row twice still moves there; one made before mount waits for the whole strip.
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -1080,7 +1098,9 @@ export function Scrubber({
               width: track.dot.size,
               height: track.dot.size,
               transform: "translate(-50%, -50%)",
-              boxShadow: `0 0 ${track.dot.glow}px rgb(255 255 255 / 0.9)`,
+              backgroundColor: track.dot.color?.(selected),
+              transition: track.dot.color && "background-color 200ms, box-shadow 200ms",
+              boxShadow: `0 0 ${track.dot.glow}px ${track.dot.color?.(selected) ?? "rgb(255 255 255 / 0.9)"}`,
             }}
           />
         )}

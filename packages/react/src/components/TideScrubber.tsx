@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 
 import type { Extreme, TimelineEntry, Units } from "../types.js";
 import { EDGE_MS, awayFromEdges, targetsWithin, thinLabels } from "../utils/scrubber.js";
+import { LIVE_FRESH_MS, liveLevels, liveTimes, type LiveLevels } from "../utils/live.js";
 import { leadTime } from "../utils/time.js";
 import {
   EMPTY_TIDE_MESSAGE,
@@ -51,6 +52,8 @@ export interface TideScrubberProps extends Pick<
 > {
   timeline: TimelineEntry[];
   extremes: Extreme[];
+  /** Gauge readings behind now, in the timeline's units and datum. The strip reads them ahead of the prediction. */
+  live?: TimelineEntry[];
   timezone: string;
   latitude: number;
   longitude: number;
@@ -66,10 +69,13 @@ export interface TideScrubberProps extends Pick<
 }
 
 /** The fit that opens the strip: the two days either side of its moment, as the app first builds them. */
-function openingScale(timeline: TimelineEntry[], at: number): TideScale {
-  const r =
-    levelRange(timeline, new Date(at - 48 * HOUR), new Date(at + 48 * HOUR)) ??
-    levelRange(timeline, timeline[0].time, timeline[timeline.length - 1].time)!;
+function openingScale(
+  at: number,
+  rangeIn: (from: number, to: number) => { min: number; max: number } | undefined,
+  start: number,
+  end: number,
+): TideScale {
+  const r = rangeIn(at - 48 * HOUR, at + 48 * HOUR) ?? rangeIn(start, end)!;
   return fitScale(r.min, r.max);
 }
 
@@ -83,6 +89,7 @@ function drawTide(
   units: Units,
   chartDatum: boolean,
   locale?: string,
+  live?: LiveDrawing,
 ) {
   const y = (h: number) =>
     G.plotTop + (1 - (h - (scale.mid - scale.span)) / (2 * scale.span)) * PLOT_DEPTH;
@@ -102,8 +109,60 @@ function drawTide(
   const marks = turns.filter((e) => shows(e.time, EDGE_MS));
   const nowLevel =
     now !== undefined && now >= g.start && now <= g.end
-      ? levelAt(timeline, new Date(now))
+      ? (live?.level(now) ?? levelAt(timeline, new Date(now)))
       : undefined;
+  const front = live?.front ?? false;
+  const fades = { transition: `opacity ${FRONT_MS}ms, stroke-width ${FRONT_MS}ms` };
+  const stretches = (live?.levels.stretches ?? [])
+    // Only what the view draws: the server's first view carries no stretch the reader can't see yet.
+    .filter((s) => s.to >= view.from && s.from <= view.to)
+    .map((s) => {
+      const points = liveTimes(s, timeline, view.from, view.to).flatMap((t) => {
+        const level = live!.level(t);
+        const predicted = levelAt(timeline, new Date(t));
+        return level === undefined || predicted === undefined
+          ? []
+          : [{ x: g.x(t), y: y(level), predicted: y(predicted) }];
+      });
+      // A long stretch of close readings draws no finer than the screen shows: its ends, and between them points at least half a pixel apart.
+      let kept = points[0];
+      const drawn = points.filter((p, i) => {
+        if (i > 0 && i < points.length - 1 && p.x - kept.x < 0.5) return false;
+        kept = p;
+        return true;
+      });
+      const path = (at: (p: (typeof drawn)[number]) => number) =>
+        drawn.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${at(p).toFixed(1)}`).join("");
+      const last = drawn[drawn.length - 1];
+      return {
+        ...s,
+        line: path((p) => p.y),
+        ghost: path((p) => p.predicted),
+        first: drawn[0],
+        last,
+        // Where the whole stretch begins, so its fade-in doesn't restart at the view's edge.
+        fadeFrom: g.x(s.from),
+        fadeSpan: g.x(s.to) - g.x(s.from),
+        // The view can end before the stretch does; its end mark belongs to its true end.
+        ended: s.to <= view.to,
+        // A gauge still reporting runs to now; one gone quiet, or ended by a hole, stops short of it.
+        reachesNow: now !== undefined && s.to >= now && s.newest + LIVE_FRESH_MS >= now,
+      };
+    })
+    .filter((s) => s.first && s.last.x > s.first.x);
+
+  const predictedLine = (
+    <g mask={pastMask}>
+      <path
+        d={curve}
+        fill="none"
+        stroke={`url(#${id}line)`}
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
 
   return (
     <>
@@ -159,17 +218,139 @@ function drawTide(
             strokeDasharray="1 3"
           />
         )}
-        <g mask={pastMask}>
+        {live && (
+          <defs>
+            {/* The curve gives way inside each live stretch while it is in front, where its ghost stands in. */}
+            {/* Each hole opens as its stretch fades in, so the curve hands over to the live line with no break. */}
+            {stretches.map((s) => (
+              <linearGradient
+                key={s.from}
+                id={`${id}livehole${s.from}`}
+                gradientUnits="userSpaceOnUse"
+                x1={s.fadeFrom}
+                x2={s.fadeFrom + s.fadeSpan * LIVE_FADE_IN}
+                y1="0"
+                y2="0"
+              >
+                <stop offset="0" stopColor="#000" stopOpacity={0} />
+                <stop offset="1" stopColor="#000" stopOpacity={1} />
+              </linearGradient>
+            ))}
+            <mask id={`${id}liveholes`} maskUnits="userSpaceOnUse">
+              <rect width={g.width} height={G.height} fill="#fff" />
+              <g style={{ ...fades, opacity: front ? 1 : 0 }}>
+                {stretches.map((s) => (
+                  <rect
+                    key={s.from}
+                    x={s.first.x}
+                    width={s.last.x - s.first.x}
+                    height={G.height}
+                    fill={`url(#${id}livehole${s.from})`}
+                  />
+                ))}
+              </g>
+            </mask>
+          </defs>
+        )}
+        {/* While the reader is on live readings the prediction steps back behind them. Without readings the curve keeps the nesting it always had, so markup rendered before `live` existed still hydrates. */}
+        {live ? (
+          <g
+            mask={`url(#${id}liveholes)`}
+            style={{ ...fades, opacity: front ? BEHIND_OPACITY : 1 }}
+          >
+            {predictedLine}
+          </g>
+        ) : (
+          predictedLine
+        )}
+      </g>
+
+      {stretches.map((s) => (
+        <g key={s.from} data-live="" data-live-front={front} mask={`url(#${id}livein${s.from})`}>
+          <defs>
+            {/* Each stretch fades in from its oldest end, so it grows out of the prediction. */}
+            <linearGradient
+              id={`${id}livefade${s.from}`}
+              gradientUnits="userSpaceOnUse"
+              x1={s.fadeFrom}
+              x2={s.fadeFrom + s.fadeSpan * LIVE_FADE_IN}
+              y1="0"
+              y2="0"
+            >
+              <stop offset="0" stopColor="#fff" stopOpacity={0} />
+              <stop offset="1" stopColor="#fff" stopOpacity={1} />
+            </linearGradient>
+            <mask id={`${id}livein${s.from}`} maskUnits="userSpaceOnUse">
+              <rect width={g.width} height={G.height} fill={`url(#${id}livefade${s.from})`} />
+            </mask>
+            <linearGradient
+              id={`${id}livefill${s.from}`}
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              x2="0"
+              y1={G.plotTop}
+              y2={G.plotBottom}
+            >
+              <stop offset="0" stopColor={C.paper} stopOpacity={0.22} />
+              <stop offset="1" stopColor={C.paper} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <g data-live-ground="" style={{ ...fades, opacity: front ? 1 : 0 }}>
+            {/* The prediction the live water stands in front of, kept as a ghost. */}
+            <path
+              data-live-ghost=""
+              d={s.ghost}
+              fill="none"
+              stroke={C.foam}
+              strokeOpacity={0.3}
+              strokeWidth={1.25}
+              strokeDasharray="2 5"
+              strokeLinecap="round"
+            />
+            <path
+              data-live-fill=""
+              d={`${s.line}L${s.last.x.toFixed(1)} ${G.plotBottom}L${s.first.x.toFixed(1)} ${G.plotBottom}Z`}
+              fill={`url(#${id}livefill${s.from})`}
+            />
+          </g>
           <path
-            d={curve}
+            data-live-line=""
+            d={s.line}
             fill="none"
-            stroke={`url(#${id}line)`}
-            strokeWidth={2.5}
+            stroke={C.paper}
             strokeLinecap="round"
             strokeLinejoin="round"
+            style={{ ...fades, strokeWidth: front ? 2.5 : 1.5, opacity: front ? 1 : 0.55 }}
           />
+          {s.ended &&
+            (s.reachesNow ? (
+              // The break: the live water stops at now, and the prediction carries on from its own height.
+              <line
+                data-live-drop=""
+                x1={s.last.x}
+                x2={s.last.x}
+                y1={s.last.y}
+                y2={s.last.predicted}
+                stroke={C.paper}
+                strokeOpacity={0.7}
+                strokeWidth={1.5}
+                strokeDasharray="1 4"
+                strokeLinecap="round"
+              />
+            ) : (
+              <circle
+                data-live-end=""
+                cx={s.last.x}
+                cy={s.last.y}
+                r={4}
+                fill={C.canvas}
+                stroke={C.paper}
+                strokeWidth={2}
+                style={{ ...fades, opacity: front ? 1 : 0.55 }}
+              />
+            ))}
         </g>
-      </g>
+      ))}
 
       {marks.map((e) => {
         // Hangs toward the plot middle: the to-bar glyph nearest the turn, the height beyond it.
@@ -228,6 +409,60 @@ function drawTide(
   );
 }
 
+/** The share of a live stretch, from its oldest end, over which it fades in and the curve under it fades out. */
+const LIVE_FADE_IN = 0.3;
+/** How strongly the prediction draws while the reader is on live readings. */
+const BEHIND_OPACITY = 0.55;
+/** The crossfade as live readings and the prediction trade places. */
+const FRONT_MS = 200;
+
+/** What `drawTide` needs to draw live readings. */
+interface LiveDrawing {
+  levels: LiveLevels;
+  /** The live level at `t` as drawn, part-way up from the prediction while it rises. */
+  level: (t: number) => number | undefined;
+  /** Whether the reader is on live readings, which then draw in front of the prediction. */
+  front: boolean;
+}
+
+/** How long readings take to rise out of the prediction when they arrive on a drawn strip. */
+const RISE_MS = 900;
+
+/**
+ * How far the strip has risen from the prediction to its live levels, 0 to 1.
+ * Readings the strip has when it first knows the time are drawn in place;
+ * readings that arrive later rise, and more of them don't replay it.
+ */
+function useRise(has: boolean, timed: boolean): number {
+  const [rise, setRise] = useState(has ? 1 : 0);
+  const at = useRef(rise);
+  at.current = rise;
+  // Until the strip knows the time it can have no live levels, so that first pass is its opening, not an arrival.
+  const opened = useRef(timed);
+  useEffect(() => {
+    if (!timed) return;
+    if (!opened.current) {
+      opened.current = true;
+      return setRise(has ? 1 : 0);
+    }
+    if (!has) return setRise(0);
+    // Also where a rise cut short picks up: an Activity hidden mid-rise runs this again when shown.
+    const from = at.current;
+    if (from >= 1) return;
+    if (prefersReducedMotion()) return setRise(1);
+    let frame = 0;
+    const began = performance.now();
+    const step = (time: number) => {
+      const f = Math.min((time - began) / RISE_MS, 1);
+      setRise(from + (1 - from) * eased(f));
+      if (f < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [has, timed]);
+  return rise;
+}
+
 /**
  * A continuously scrolling tide strip under a fixed reading line, after the
  * app's tide detail: heights above chart datum, the curve colored by how fast
@@ -244,6 +479,7 @@ export function TideScrubber(props: TideScrubberProps) {
 function TideStrip({
   timeline,
   extremes,
+  live,
   timezone,
   latitude,
   longitude,
@@ -260,15 +496,82 @@ function TideStrip({
 }: TideScrubberProps) {
   const id = useId().replace(/\W/g, "");
   const rates = useMemo(() => tideRates(timeline, units), [timeline, units]);
+  const start = timeline[0].time.getTime();
+  const end = timeline[timeline.length - 1].time.getTime();
+  // Read against the strip's own now, so nothing live is read past it; with no clock yet, a server render, nothing is live.
+  const [clock, setClock] = useState<number>();
+  const time = now ?? clock;
+  const levels = useMemo(
+    () => (time === undefined ? undefined : liveLevels(live, timeline, time)),
+    [live, timeline, time],
+  );
+  const rise = useRise(levels !== undefined, time !== undefined);
+  /** The live level where there is one, part-way up from the prediction while it rises; else the prediction. */
+  const readLevel = useCallback(
+    (t: number) => {
+      const predicted = levelAt(timeline, new Date(t));
+      const gap = levels?.gapAt(t);
+      return predicted === undefined || gap === undefined ? predicted : predicted + gap * rise;
+    },
+    [timeline, levels, rise],
+  );
+  /** The water's range over a span of the strip, live levels included. */
+  const rangeIn = useCallback(
+    (from: number, to: number) => {
+      const r = levelRange(timeline, new Date(from), new Date(to));
+      if (!levels) return r;
+      // Sparse predictions can leave a span with no sample of its own, so the curve crossing it is read at its ends.
+      let { min, max } = r ?? { min: Infinity, max: -Infinity };
+      for (const t of [from, to]) {
+        const edge = levelAt(timeline, new Date(Math.min(Math.max(t, start), end)));
+        if (edge === undefined) continue;
+        min = Math.min(min, edge);
+        max = Math.max(max, edge);
+      }
+      for (const stretch of levels.stretches) {
+        for (const t of liveTimes(stretch, timeline, from, to)) {
+          const level = levels.levelAt(t);
+          if (level === undefined) continue;
+          min = Math.min(min, level);
+          max = Math.max(max, level);
+        }
+      }
+      return min <= max ? { min, max } : undefined;
+    },
+    [timeline, levels, start, end],
+  );
   const peaks = useMemo(() => flowPeaks(rates, FAST_RATE), [rates]);
 
   // The drawn scale, and the governor's target it glides toward. Without a moment the
   // server fits the strip's middle, where it draws, and the client refits around the clock on mount.
-  const start = timeline[0].time.getTime();
-  const end = timeline[timeline.length - 1].time.getTime();
   const [moment] = useState(() => openingMoment(selected, start, end));
   const [scale, setScale] = useState(() =>
-    openingScale(timeline, moment ?? now ?? (start + end) / 2),
+    openingScale(moment ?? now ?? (start + end) / 2, rangeIn, start, end),
+  );
+  // Live readings draw in front only while the reader is on them. A flag, not the moment, so a drag redraws the strip only on crossing into or out of them.
+  const [front, setFront] = useState(() => levels?.gapAt(moment ?? now ?? NaN) !== undefined);
+  const reads = useRef<number | undefined>(undefined);
+  const levelsNow = useRef(levels);
+  levelsNow.current = levels;
+  const heard = useCallback(
+    (t: number) => {
+      reads.current = t;
+      setFront(levelsNow.current?.gapAt(t) !== undefined);
+      onSelect?.(t);
+    },
+    [onSelect],
+  );
+  useEffect(() => {
+    if (reads.current !== undefined) setFront(levels?.gapAt(reads.current) !== undefined);
+  }, [levels]);
+  const liveDrawing = useMemo(
+    (): LiveDrawing | undefined =>
+      levels && {
+        levels,
+        level: (t) => (levels.gapAt(t) === undefined ? undefined : readLevel(t)),
+        front,
+      },
+    [levels, readLevel, front],
   );
   const shown = useRef(scale);
   shown.current = scale;
@@ -278,7 +581,7 @@ function TideStrip({
   useIsomorphicLayoutEffect(() => {
     if (!opensOnClock.current) return;
     opensOnClock.current = false;
-    held.current = openingScale(timeline, Date.now());
+    held.current = openingScale(Date.now(), rangeIn, start, end);
     setScale(held.current);
   }, []);
   const glide = useRef<number | undefined>(undefined);
@@ -287,7 +590,7 @@ function TideStrip({
   const onView = useCallback(
     (t: number, span: number) => {
       const half = Math.max(span, 6 * HOUR) / 2 + HOUR;
-      const r = levelRange(timeline, new Date(t - half), new Date(t + half));
+      const r = rangeIn(t - half, t + half);
       if (!r) return;
       const next = governScale(held.current, r.min, r.max);
       if (next === held.current) return;
@@ -306,9 +609,8 @@ function TideStrip({
       };
       glide.current = requestAnimationFrame(frame);
     },
-    [timeline],
+    [rangeIn],
   );
-
   const lineGradient = useCallback(
     (view: Stretch) => {
       const g = geometry(start, end);
@@ -344,8 +646,13 @@ function TideStrip({
       label: "Tide timeline",
       start,
       end,
-      y: (t) => y(levelAt(timeline, new Date(t)) ?? scale.mid),
-      dot: { size: 13, glow: 4 },
+      y: (t) => y(readLevel(t) ?? scale.mid),
+      dot: {
+        size: 13,
+        glow: 4,
+        // White on live readings, the curve's slow-water blue on the prediction.
+        color: levels && ((t) => (levels.gapAt(t) === undefined ? C.line : C.paper)),
+      },
       stops: tideStops(extremes, peaks),
       targets: (stops, first, last) =>
         targetsWithin(
@@ -354,14 +661,19 @@ function TideStrip({
           last,
         ),
       lead: (t) => {
-        const reading = readTide(new Date(t), timeline, rates, extremes);
-        if (!reading) return undefined;
+        const predicted = readTide(new Date(t), timeline, rates, extremes);
+        if (!predicted) return undefined;
+        const isLive = levels?.gapAt(t) !== undefined;
+        // The gauge's own level, even while the line is still rising to it: a height part-way there is nobody's.
+        const reading = isLive
+          ? { ...predicted, level: levels!.levelAt(t) ?? predicted.level }
+          : predicted;
         const fast =
           reading.state === "Rising" || reading.state === "Falling"
             ? fastTideText(reading.rate, units, locale)
             : undefined;
         return {
-          spoken: spokenTide(reading, t, timezone, units, locale),
+          spoken: spokenTide(reading, t, timezone, units, locale, isLive),
           content: (
             <>
               <div
@@ -412,6 +724,7 @@ function TideStrip({
           units,
           chartDatum,
           locale,
+          liveDrawing,
         ),
     };
   }, [
@@ -429,6 +742,9 @@ function TideStrip({
     chartDatum,
     timezone,
     locale,
+    levels,
+    readLevel,
+    liveDrawing,
   ]);
 
   return (
@@ -442,10 +758,11 @@ function TideStrip({
       now={now}
       selected={selected}
       className={className}
-      onSelect={onSelect}
+      onSelect={heard}
       moveTo={moveTo}
       onNow={onNow}
       onView={onView}
+      onClock={setClock}
     />
   );
 }
