@@ -31,6 +31,11 @@ export interface StationSummary {
   /** The credit to display wherever the station's data is shown; absent from APIs that predate it in listings. */
   attribution?: string;
   license?: StationLicense;
+  /**
+   * A tide station's lowest and highest astronomical tide, in meters above its chart datum.
+   * Absent for current stations, for tide stations without them, and from APIs that predate it in listings.
+   */
+  astronomical_bounds?: { lat: number; hat: number };
 }
 
 export interface Station extends StationSummary {
