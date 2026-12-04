@@ -358,6 +358,62 @@ test("rotary window boundaries use the full vector speed", () => {
   expect(runs[0].end.getTime()).toBeCloseTo(t0 + 5 * M + halfWidth, -1);
 });
 
+test("a sampled peak keeps its bearing in a rotary window", () => {
+  const peak = new Date(t0 + 15 * M);
+  const points = [
+    { time: new Date(t0), speed: 0.55, magnitude: 0.55, direction: 0 },
+    { time: peak, speed: 0.6, magnitude: 0.6, direction: 0 },
+    { time: new Date(t0 + 30 * M), speed: 0, magnitude: 0.6, direction: 90 },
+    { time: new Date(t0 + 45 * M), speed: 0, magnitude: 0.6, direction: 90 },
+  ];
+  for (const speed of [0.6, 0.6001]) {
+    const runs = slackRuns(points, [{ time: peak, speed, kind: "maxFlood" }], 0.5);
+    expect(runs).toHaveLength(1);
+    const northSquared = speed ** 2;
+    const eastSquared = 0.6 ** 2;
+    const denominator = northSquared + eastSquared;
+    const offset = Math.sqrt(denominator * 0.5 ** 2 - northSquared * eastSquared);
+    expect(runs[0].start.getTime()).toBeCloseTo(
+      peak.getTime() + (15 * M * (northSquared - offset)) / denominator,
+      -1,
+    );
+    expect(runs[0].end.getTime()).toBeCloseTo(
+      peak.getTime() + (15 * M * (northSquared + offset)) / denominator,
+      -1,
+    );
+  }
+});
+
+test("a measured axial minimum keeps its bearing beside a rotary sample", () => {
+  const minimum = new Date(t0 + 15 * M);
+  const points = [
+    { time: new Date(t0), speed: 1, magnitude: 1, direction: 0 },
+    { time: minimum, speed: 0.6, magnitude: 0.6, direction: 0 },
+    { time: new Date(t0 + 30 * M), speed: 0, magnitude: 1, direction: 90 },
+  ];
+  const threshold = 0.5;
+  expect(slackRuns(points, [], threshold)).toEqual([]);
+  const runs = slackRuns(points, [{ time: minimum, speed: 0.4, kind: "minFlood" }], threshold);
+  expect(runs).toHaveLength(1);
+  expect(runs[0].start.getTime()).toBeCloseTo(t0 + 12.5 * M, -1);
+  const fraction = (0.32 + Math.sqrt(0.52)) / 2.32;
+  expect(runs[0].end.getTime()).toBeCloseTo(minimum.getTime() + 15 * M * fraction, -1);
+  expect(slackRuns(points, [{ time: minimum, speed: -0.4, kind: "minEbb" }], threshold)).toEqual(
+    [],
+  );
+});
+
+test("a zero vector stays zero even when an event repeats its speed", () => {
+  const points = [
+    { time: new Date(t0), speed: 0, magnitude: 0 },
+    { time: new Date(t0 + 15 * M), speed: 0, magnitude: 0.6, direction: 90 },
+  ];
+  const runs = slackRuns(points, [{ time: points[0].time, speed: 0, kind: "minFlood" }], 0.5);
+  expect(runs).toHaveLength(1);
+  expect(runs[0].start.getTime()).toBe(t0);
+  expect(runs[0].end.getTime()).toBeCloseTo(t0 + 12.5 * M, -1);
+});
+
 test("current windows report their contained slack events", () => {
   const slack = slackAt(t0 + 10 * M);
   const withSlack = currentWindows(series([1, 0, -1]), [slack], 0.5);

@@ -302,6 +302,20 @@ private func seconds(_ date: Date?) -> Double { date?.timeIntervalSince(t0) ?? .
     #expect(abs(run.end.timeIntervalSince(at(5 * M + half))) < 0.01)
 }
 
+@Test func sampledPeakKeepsItsBearingInARotaryWindow() throws {
+    let peak = at(900)
+    let points = [CurrentPoint(time: at(0), speed: 0.55, magnitude: 0.55, direction: 0),
+                  CurrentPoint(time: peak, speed: 0.6, magnitude: 0.6, direction: 0),
+                  CurrentPoint(time: at(1800), speed: 0, magnitude: 0.6, direction: 90),
+                  CurrentPoint(time: at(2700), speed: 0, magnitude: 0.6, direction: 90)]
+    let runs = slackRuns(points, events: [CurrentEvent(time: peak, speed: 0.6, kind: .maxFlood)], threshold: 0.5)
+    #expect(runs.count == 1)
+    let run = try #require(runs.first)
+    let half = 450 * sqrt(2 * (0.5 / 0.6) * (0.5 / 0.6) - 1)
+    #expect(abs(run.start.timeIntervalSince(at(1350 - half))) < 0.01)
+    #expect(abs(run.end.timeIntervalSince(at(1350 + half))) < 0.01)
+}
+
 @Test func currentWindowsReportContainedSlacks() throws {
     let slack = slackAt(at(10 * M))
     let window = try #require(currentWindows(series([1, 0, -1]), events: [slack], threshold: 0.5).first)
@@ -421,6 +435,10 @@ private func rate(_ value: Double, _ i: Int) -> TideRatePoint { TideRatePoint(ti
 
 private struct ReadingsFixture: Decodable {
     let vector: Vector; let scalar: Scalar; let tide: Tide
+    let sampledExtrema: [SampledExtremum]
+    struct SampledExtremum: Decodable {
+        let timeline: [Vector.P]; let events: [Event]; let threshold: Double; let runs: [Span]
+    }
     struct Event: Decodable {
         let time: String; let speed: Double; let kind: String
         var event: CurrentEvent {
@@ -490,6 +508,17 @@ private func checkCurrent(_ expected: [ReadingsFixture.Reading], timeline: [Curr
 
 @Test func readingsMatchSharedFixture() throws {
     let f = try loadFixture("readings", as: ReadingsFixture.self)
+    for test in f.sampledExtrema {
+        let samples = test.timeline.map {
+            CurrentPoint(time: parseISO($0.time), speed: $0.speed, magnitude: $0.magnitude, direction: $0.direction)
+        }
+        let runs = slackRuns(samples, events: try test.events.map { try $0.event }, threshold: test.threshold)
+        #expect(runs.count == test.runs.count)
+        for (actual, expected) in zip(runs, test.runs) {
+            #expect(sameTime(actual.start, expected.start))
+            #expect(sameTime(actual.end, expected.end))
+        }
+    }
 
     let v = f.vector
     let timeline = v.timeline.map {

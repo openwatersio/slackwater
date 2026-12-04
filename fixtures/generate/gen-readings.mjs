@@ -82,6 +82,36 @@ const runs = slackRuns(vectorTimeline, vectorEvents, threshold).map((r) => ({
 // directions come from the flood and ebb set alone.
 const scalarBase = new Date("2026-06-01T00:00:00Z").getTime();
 const at = (h) => new Date(scalarBase + h * HOUR);
+const rotatingPeak = [
+  { time: at(0), speed: 0.55, magnitude: 0.55, direction: 0 },
+  { time: at(0.25), speed: 0.6, magnitude: 0.6, direction: 0 },
+  { time: at(0.5), speed: 0, magnitude: 0.6, direction: 90 },
+  { time: at(0.75), speed: 0, magnitude: 0.6, direction: 90 },
+];
+const axialMinimum = [
+  { time: at(0), speed: 1, magnitude: 1, direction: 0 },
+  { time: at(0.25), speed: 0.6, magnitude: 0.6, direction: 0 },
+  { time: at(0.5), speed: 1, magnitude: 1, direction: 0 },
+  { time: at(0.75), speed: 0, magnitude: 1, direction: 90 },
+];
+const sampledExtrema = [
+  { timeline: rotatingPeak, events: [{ time: at(0.25), speed: 0.6, kind: "maxFlood" }] },
+  { timeline: rotatingPeak, events: [{ time: at(0.25), speed: 0.6001, kind: "maxFlood" }] },
+  { timeline: axialMinimum, events: [{ time: at(0.25), speed: 0.4, kind: "minFlood" }] },
+  {
+    timeline: [axialMinimum[0], axialMinimum[1], { ...axialMinimum[3], time: at(0.5) }],
+    events: [{ time: at(0.25), speed: 0.4, kind: "minFlood" }],
+  },
+  {
+    timeline: [axialMinimum[0], axialMinimum[1], { ...axialMinimum[3], time: at(0.5) }],
+    events: [{ time: at(0.25), speed: -0.4, kind: "minEbb" }],
+  },
+].map(({ timeline, events }) => ({
+  threshold,
+  timeline,
+  events,
+  runs: slackRuns(timeline, events, threshold),
+}));
 const scalarDirections = { flood: 45, ebb: 200 };
 const scalarTimeline = [
   { time: at(0), speed: 0.3 },
@@ -135,6 +165,7 @@ writeJSON(join(FIX, "readings.json"), {
     currentWindows: currentWindows(vectorTimeline, vectorEvents, threshold),
     readings: vectorReadings,
   },
+  sampledExtrema,
   scalar: {
     flood: scalarDirections.flood,
     ebb: scalarDirections.ebb,

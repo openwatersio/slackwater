@@ -342,6 +342,17 @@ class ReadingsTest {
         assertTrue(abs(seconds(run.end) - (5 * m + half)) < 0.01)
     }
 
+    @Test fun sampledPeakKeepsItsBearingInARotaryWindow() {
+        val peak = at(900.0)
+        val points = listOf(CurrentPoint(at(0.0), 0.55, 0.55, 0.0),
+            CurrentPoint(peak, 0.6, 0.6, 0.0),
+            CurrentPoint(at(1800.0), 0.0, 0.6, 90.0), CurrentPoint(at(2700.0), 0.0, 0.6, 90.0))
+        val run = slackRuns(points, listOf(CurrentEvent(peak, 0.6, CurrentEventKind.MAX_FLOOD)), 0.5).single()
+        val half = 450 * sqrt(2 * (0.5 / 0.6) * (0.5 / 0.6) - 1)
+        assertEquals(1350 - half, seconds(run.start), 0.01)
+        assertEquals(1350 + half, seconds(run.end), 0.01)
+    }
+
     @Test fun currentWindowsReportContainedSlacks() {
         val slack = slackAt(at(10 * m))
         assertEquals(listOf(slack.time), currentWindows(series(1.0, 0.0, -1.0), listOf(slack), 0.5).single().slackTimes)
@@ -514,6 +525,21 @@ class ReadingsTest {
 
     @Test fun readingsMatchSharedFixture() {
         val f = fixture("readings")
+        for (row in f.array("sampledExtrema")) {
+            val test = row.obj()
+            val samples = test.array("timeline").map {
+                val p = it.obj()
+                CurrentPoint(p.instant("time"), p.number("speed"), p.number("magnitude"), p.optionalNumber("direction"))
+            }
+            val events = test.array("events").map { it.obj().event() }
+            val runs = slackRuns(samples, events, test.number("threshold"))
+            val expected = test.array("runs")
+            assertEquals(expected.size, runs.size)
+            for ((run, fixture) in runs.zip(expected)) {
+                assertTrue(sameTime(run.start, fixture.obj().instant("start")))
+                assertTrue(sameTime(run.end, fixture.obj().instant("end")))
+            }
+        }
 
         val v = f.getValue("vector").obj()
         val timeline = v.array("timeline").map {
