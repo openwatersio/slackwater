@@ -124,18 +124,21 @@ function drawTide(
           ? []
           : [{ x: g.x(t), y: y(level), predicted: y(predicted) }];
       });
-      // No more than a point a pixel: a long stretch of close readings draws no finer than the screen shows.
-      for (let i = points.length - 2; i > 0; i--) {
-        if (points[i + 1].x - points[i - 1].x < 1) points.splice(i, 1);
-      }
-      const path = (at: (p: (typeof points)[number]) => number) =>
-        points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${at(p).toFixed(1)}`).join("");
-      const last = points[points.length - 1];
+      // A long stretch of close readings draws no finer than the screen shows: its ends, and between them points at least half a pixel apart.
+      let kept = points[0];
+      const drawn = points.filter((p, i) => {
+        if (i > 0 && i < points.length - 1 && p.x - kept.x < 0.5) return false;
+        kept = p;
+        return true;
+      });
+      const path = (at: (p: (typeof drawn)[number]) => number) =>
+        drawn.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${at(p).toFixed(1)}`).join("");
+      const last = drawn[drawn.length - 1];
       return {
         ...s,
         line: path((p) => p.y),
         ghost: path((p) => p.predicted),
-        first: points[0],
+        first: drawn[0],
         last,
         // Where the whole stretch begins, so its fade-in doesn't restart at the view's edge.
         fadeFrom: g.x(s.from),
@@ -493,6 +496,8 @@ function TideStrip({
 }: TideScrubberProps) {
   const id = useId().replace(/\W/g, "");
   const rates = useMemo(() => tideRates(timeline, units), [timeline, units]);
+  const start = timeline[0].time.getTime();
+  const end = timeline[timeline.length - 1].time.getTime();
   // Read against the strip's own now, so nothing live is read past it; with no clock yet, a server render, nothing is live.
   const [clock, setClock] = useState<number>();
   const time = now ?? clock;
@@ -515,8 +520,14 @@ function TideStrip({
     (from: number, to: number) => {
       const r = levelRange(timeline, new Date(from), new Date(to));
       if (!levels) return r;
-      // Sparse predictions can leave a span with no sample of its own, yet live levels in it still need room.
+      // Sparse predictions can leave a span with no sample of its own, so the curve crossing it is read at its ends.
       let { min, max } = r ?? { min: Infinity, max: -Infinity };
+      for (const t of [from, to]) {
+        const edge = levelAt(timeline, new Date(Math.min(Math.max(t, start), end)));
+        if (edge === undefined) continue;
+        min = Math.min(min, edge);
+        max = Math.max(max, edge);
+      }
       for (const stretch of levels.stretches) {
         for (const t of liveTimes(stretch, timeline, from, to)) {
           const level = levels.levelAt(t);
@@ -527,14 +538,12 @@ function TideStrip({
       }
       return min <= max ? { min, max } : undefined;
     },
-    [timeline, levels],
+    [timeline, levels, start, end],
   );
   const peaks = useMemo(() => flowPeaks(rates, FAST_RATE), [rates]);
 
   // The drawn scale, and the governor's target it glides toward. Without a moment the
   // server fits the strip's middle, where it draws, and the client refits around the clock on mount.
-  const start = timeline[0].time.getTime();
-  const end = timeline[timeline.length - 1].time.getTime();
   const [moment] = useState(() => openingMoment(selected, start, end));
   const [scale, setScale] = useState(() =>
     openingScale(moment ?? now ?? (start + end) / 2, rangeIn, start, end),
@@ -655,8 +664,9 @@ function TideStrip({
         const predicted = readTide(new Date(t), timeline, rates, extremes);
         if (!predicted) return undefined;
         const isLive = levels?.gapAt(t) !== undefined;
+        // The gauge's own level, even while the line is still rising to it: a height part-way there is nobody's.
         const reading = isLive
-          ? { ...predicted, level: readLevel(t) ?? predicted.level }
+          ? { ...predicted, level: levels!.levelAt(t) ?? predicted.level }
           : predicted;
         const fast =
           reading.state === "Rising" || reading.state === "Falling"

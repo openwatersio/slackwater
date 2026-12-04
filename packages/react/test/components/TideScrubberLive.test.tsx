@@ -323,6 +323,80 @@ describe("TideScrubber live readings between sparse predictions", () => {
       const top = parseFloat(ridingDot(view.container).style.top);
       expect(top).toBeGreaterThan(G.plotTop);
       expect(top).toBeLessThan(G.plotBottom);
+      // The prediction it is compared with stays in the plot too: the drop's foot is on the 1 m curve.
+      const foot = Number(view.container.querySelector("[data-live-drop]")!.getAttribute("y2"));
+      expect(foot).toBeLessThan(G.plotBottom);
+      expect(foot).toBeGreaterThan(top);
     });
+  });
+});
+
+describe("TideScrubber live readings as the reader and the host move", () => {
+  test("the headline is the gauge's own level from the first frame of the rise", async () => {
+    const view = render(strip());
+    await settles(() => expect(spoken()).toContain("1.5"));
+    view.rerender(strip({ live: readings(2) }));
+    await settles(() => expect(spoken()).toContain("live reading"));
+    // Never a height part-way between the prediction and the gauge.
+    expect(spoken()).toContain("3.5");
+  });
+
+  test("taking the readings away returns the headline to the prediction", async () => {
+    const view = render(strip({ live: readings(2) }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    view.rerender(strip());
+    await settles(() => expect(spoken()).toContain("1.5"));
+    expect(spoken()).not.toContain("live reading");
+    expect(stretches(view.container)).toHaveLength(0);
+  });
+
+  test("moving off the readings and back trades which is in front", async () => {
+    const live = readings(2);
+    const view = render(strip({ live }));
+    const frontIs = (value: string) =>
+      settles(() =>
+        expect(stretches(view.container)[0]?.getAttribute("data-live-front")).toBe(value),
+      );
+    await frontIs("true");
+    view.rerender(strip({ live, moveTo: { time: NOW + 6 * H } }));
+    await frontIs("false");
+    view.rerender(strip({ live, moveTo: { time: NOW - H } }));
+    await frontIs("true");
+  });
+
+  test("a reader at now follows the host's clock, and hears the newer reading", async () => {
+    const view = render(strip({ live: readings(2) }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    // Half an hour on the host passes its clock and the gauge's newer readings; the prediction there is 1.71 m.
+    view.rerender(strip({ now: NOW + 30 * M, live: readings(2, 6, NOW + 30 * M) }));
+    await settles(() => expect(spoken()).toContain("1:30"));
+    expect(spoken()).toContain("3.7");
+    expect(screen.queryByRole("button", { name: "Return to now" })).toBeNull();
+  });
+
+  test("a reader who has moved away is left where they are when the host's clock moves", async () => {
+    const view = render(strip({ live: readings(2), selected: NOW + 6 * H }));
+    await settles(() => expect(spoken()).toContain("0.5"));
+    const said = spoken();
+    view.rerender(
+      strip({ now: NOW + 30 * M, live: readings(2, 6, NOW + 30 * M), selected: NOW + 6 * H }),
+    );
+    await new Promise((done) => setTimeout(done, 400));
+    expect(spoken()).toBe(said);
+  });
+
+  test("a long run of close readings draws about a point a pixel", async () => {
+    // A minute apart for twelve hours: 720 readings across 216 px.
+    const live: TimelineEntry[] = Array.from({ length: 721 }, (_, i) => {
+      const t = NOW - 12 * H + i * M;
+      return { time: new Date(t), level: predicted(t) + 2 };
+    });
+    const view = render(strip({ live }));
+    await settles(() => expect(stretches(view.container)).toHaveLength(1));
+    const line = points(
+      stretches(view.container)[0].querySelector("[data-live-line]")!.getAttribute("d")!,
+    );
+    expect(line.length).toBeLessThan(500);
+    expect(line.length).toBeGreaterThan(200);
   });
 });

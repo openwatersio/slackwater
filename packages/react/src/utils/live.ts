@@ -82,16 +82,18 @@ export function liveLevels(
     if (Number.isFinite(gap)) byTime.set(t, gap);
   }
   const sorted = [...byTime].map(([t, gap]) => ({ t, gap })).sort((a, b) => a.t - b.t);
-  const gaps = sorted.filter(
-    (p, i) =>
-      i === 0 || Math.floor(p.t / LIVE_THIN_MS) !== Math.floor(sorted[i - 1].t / LIVE_THIN_MS),
-  );
 
-  const runs: Gap[][] = [];
-  for (let i = 0; i < gaps.length; i++) {
-    if (i === 0 || gaps[i].t - gaps[i - 1].t > LIVE_FRESH_MS) runs.push([]);
-    runs[runs.length - 1].push(gaps[i]);
+  // Holes are judged between the readings as they came, before any thinning could widen one.
+  const whole: Gap[][] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i === 0 || sorted[i].t - sorted[i - 1].t > LIVE_FRESH_MS) whole.push([]);
+    whole[whole.length - 1].push(sorted[i]);
   }
+  // The first reading in each minute, and always the newest, so a stretch ends when its gauge last spoke.
+  const minute = (p: Gap) => Math.floor(p.t / LIVE_THIN_MS);
+  const runs = whole.map((run) =>
+    run.filter((p, i) => i === 0 || i === run.length - 1 || minute(p) !== minute(run[i - 1])),
+  );
   // Smoothing the gap, not the level: the gap moves slowly, so the average doesn't lag the tide at the newest end.
   const smoothed = runs
     .filter((run) => run.length > 1)

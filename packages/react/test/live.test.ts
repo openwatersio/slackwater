@@ -269,7 +269,19 @@ describe("liveLevels", () => {
       return { time: new Date(t), level: predicted(t) + 0.4 };
     });
     const [stretch] = liveLevels(dense, timeline)!.stretches;
-    expect(stretch.times).toHaveLength(60);
-    expect(stretch.newest).toBe(T0 + 600 * MIN + 59 * MIN);
+    // One a minute, and the newest reading itself, so the stretch ends when the gauge last spoke.
+    expect(stretch.times).toHaveLength(61);
+    expect(stretch.newest).toBe(T0 + 600 * MIN + 3599 * 1000);
+  });
+
+  it("judges a hole by the readings themselves, not by the ones kept after thinning", () => {
+    // 19 min 50 s from the second reading to the third: within reach, though the second is thinned away.
+    const at = (m: number, sec: number) => {
+      const t = T0 + 600 * MIN + m * MIN + sec * 1000;
+      return { time: new Date(t), level: predicted(t) + 0.4 };
+    };
+    const live = liveLevels([at(0, 0), at(0, 40), at(20, 30)], timeline)!;
+    expect(live.stretches).toHaveLength(1);
+    expect(live.stretches[0].newest).toBe(at(20, 30).time.getTime());
   });
 });

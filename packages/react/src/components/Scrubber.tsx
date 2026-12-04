@@ -874,6 +874,18 @@ export function Scrubber({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [nowProp, goTo, g, bounded]);
 
+  // A host that keeps the clock moves it by passing a later `now`; a reader at home follows it, as with the strip's own clock.
+  const nowPropWas = useRef(nowProp);
+  useEffect(() => {
+    const was = nowPropWas.current;
+    nowPropWas.current = nowProp;
+    if (nowProp === undefined || was === undefined || was === nowProp || !mounted) return;
+    const home =
+      Math.abs(selectedRef.current - reachable(was, g.start, g.end, viewport(), bounded)) <=
+      NEAR_NOW_MS;
+    if (home) goTo(nowProp, true);
+  }, [nowProp, mounted, goTo, g, bounded]);
+
   useEffect(
     () => () => {
       clearTimeout(restTimer.current);
