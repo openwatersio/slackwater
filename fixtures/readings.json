@@ -2427,6 +2427,201 @@
       }
     ]
   },
+  "sampledExtrema": [
+    {
+      "threshold": 0.5,
+      "timeline": [
+        {
+          "time": "2026-06-01T00:00:00.000Z",
+          "speed": 0.55,
+          "magnitude": 0.55,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "magnitude": 0.6,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:30:00.000Z",
+          "speed": 0,
+          "magnitude": 0.6,
+          "direction": 90
+        },
+        {
+          "time": "2026-06-01T00:45:00.000Z",
+          "speed": 0,
+          "magnitude": 0.6,
+          "direction": 90
+        }
+      ],
+      "events": [
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "kind": "maxFlood"
+        }
+      ],
+      "runs": [
+        {
+          "start": "2026-06-01T00:17:49.375Z",
+          "end": "2026-06-01T00:27:10.625Z"
+        }
+      ]
+    },
+    {
+      "threshold": 0.5,
+      "timeline": [
+        {
+          "time": "2026-06-01T00:00:00.000Z",
+          "speed": 0.55,
+          "magnitude": 0.55,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "magnitude": 0.6,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:30:00.000Z",
+          "speed": 0,
+          "magnitude": 0.6,
+          "direction": 90
+        },
+        {
+          "time": "2026-06-01T00:45:00.000Z",
+          "speed": 0,
+          "magnitude": 0.6,
+          "direction": 90
+        }
+      ],
+      "events": [
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6001,
+          "kind": "maxFlood"
+        }
+      ],
+      "runs": [
+        {
+          "start": "2026-06-01T00:17:49.534Z",
+          "end": "2026-06-01T00:27:10.615Z"
+        }
+      ]
+    },
+    {
+      "threshold": 0.5,
+      "timeline": [
+        {
+          "time": "2026-06-01T00:00:00.000Z",
+          "speed": 1,
+          "magnitude": 1,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "magnitude": 0.6,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:30:00.000Z",
+          "speed": 1,
+          "magnitude": 1,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:45:00.000Z",
+          "speed": 0,
+          "magnitude": 1,
+          "direction": 90
+        }
+      ],
+      "events": [
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.4,
+          "kind": "minFlood"
+        }
+      ],
+      "runs": [
+        {
+          "start": "2026-06-01T00:12:29.999Z",
+          "end": "2026-06-01T00:17:30.001Z"
+        }
+      ]
+    },
+    {
+      "threshold": 0.5,
+      "timeline": [
+        {
+          "time": "2026-06-01T00:00:00.000Z",
+          "speed": 1,
+          "magnitude": 1,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "magnitude": 0.6,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:30:00.000Z",
+          "speed": 0,
+          "magnitude": 1,
+          "direction": 90
+        }
+      ],
+      "events": [
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.4,
+          "kind": "minFlood"
+        }
+      ],
+      "runs": [
+        {
+          "start": "2026-06-01T00:12:29.999Z",
+          "end": "2026-06-01T00:21:43.878Z"
+        }
+      ]
+    },
+    {
+      "threshold": 0.5,
+      "timeline": [
+        {
+          "time": "2026-06-01T00:00:00.000Z",
+          "speed": 1,
+          "magnitude": 1,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": 0.6,
+          "magnitude": 0.6,
+          "direction": 0
+        },
+        {
+          "time": "2026-06-01T00:30:00.000Z",
+          "speed": 0,
+          "magnitude": 1,
+          "direction": 90
+        }
+      ],
+      "events": [
+        {
+          "time": "2026-06-01T00:15:00.000Z",
+          "speed": -0.4,
+          "kind": "minEbb"
+        }
+      ],
+      "runs": []
+    }
+  ],
   "scalar": {
     "flood": 45,
     "ebb": 200,

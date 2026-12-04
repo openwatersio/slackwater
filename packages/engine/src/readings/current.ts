@@ -10,16 +10,17 @@ export type CurrentSample = Pick<
 const isUnknownVector = (point: CurrentSample): boolean =>
   point.magnitudeIsKnown === true && point.direction === undefined && (point.magnitude ?? 0) > 0;
 
+const hasIndependentSpeed = (point: CurrentSample): boolean =>
+  (point.magnitudeIsKnown === true && (point.magnitude ?? 0) > 0) ||
+  (point.magnitude !== undefined && point.magnitude > Math.abs(point.speed) + 1e-9);
+
 function rotaryAt(timeline: CurrentSample[], time: Date): boolean {
   const at = time.getTime();
   let hi = timeline.findIndex((point) => point.time.getTime() >= at);
   if (hi < 0) hi = timeline.length - 1;
   const lo = hi > 0 && at < timeline[hi].time.getTime() ? hi - 1 : hi;
   return [timeline[lo], timeline[hi]].some(
-    (point) =>
-      point !== undefined &&
-      ((point.magnitudeIsKnown === true && (point.magnitude ?? 0) > 0) ||
-        (point.magnitude !== undefined && point.magnitude > Math.abs(point.speed) + 1e-9)),
+    (point) => point !== undefined && hasIndependentSpeed(point),
   );
 }
 
@@ -328,24 +329,33 @@ export function slackRuns(
   events: CurrentEvent[],
   threshold: number,
 ): SlackWindow[] {
-  if (
-    timeline.some(
-      (p) =>
-        (p.magnitudeIsKnown === true && (p.magnitude ?? 0) > 0) ||
-        (p.magnitude !== undefined && p.magnitude > Math.abs(p.speed) + 1e-9),
-    )
-  ) {
-    const extrema = events.filter(
-      (event) =>
-        event.kind !== "slack" &&
-        event.time >= timeline[0].time &&
-        event.time <= timeline[timeline.length - 1].time &&
-        !rotaryAt(timeline, event.time),
-    );
+  if (timeline.some(hasIndependentSpeed)) {
+    const sampledVectors = new Map<number, CurrentSample>();
+    if (events.length > 0) {
+      for (const point of timeline) {
+        if (point.direction === undefined && point.speed !== 0) continue;
+        const time = point.time.getTime();
+        if (!sampledVectors.has(time)) sampledVectors.set(time, point);
+      }
+    }
+    const extrema = events.flatMap<CurrentSample>((event) => {
+      if (
+        event.kind === "slack" ||
+        event.time < timeline[0].time ||
+        event.time > timeline[timeline.length - 1].time ||
+        rotaryAt(timeline, event.time)
+      )
+        return [];
+      const sample = sampledVectors.get(event.time.getTime());
+      if (!sample) return [{ time: event.time, speed: event.speed }];
+      if (sample.speed === event.speed || Math.sign(sample.speed) !== Math.sign(event.speed))
+        return [];
+      return [{ ...sample, speed: event.speed, magnitude: Math.abs(event.speed) }];
+    });
     const times = new Set(extrema.map((event) => event.time.getTime()));
     const augmented = [
       ...timeline.filter((point) => !times.has(point.time.getTime())),
-      ...extrema.map((event) => ({ time: event.time, speed: event.speed })),
+      ...extrema,
     ].sort((a, b) => a.time.getTime() - b.time.getTime());
     const windows = rotaryWindows(augmented, threshold);
     const first = timeline[0].time;

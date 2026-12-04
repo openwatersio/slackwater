@@ -124,13 +124,17 @@ extension Array where Element == CurrentPoint {
     }
 }
 
+private func hasIndependentSpeed(_ point: CurrentPoint) -> Bool {
+    (point.magnitudeIsKnown && point.magnitude > 0) || point.magnitude > abs(point.speed) + 1e-9
+}
+
 private func rotaryAt(_ points: [CurrentPoint], time: Date) -> Bool {
     guard let first = points.first, let last = points.last else { return false }
     let clamped = min(max(time, first.time), last.time)
     guard let pair = bracket(points, at: clamped, \.time) else { return false }
     let a = points[pair.lo], b = points[pair.hi]
     let relevant = a.time == clamped ? [a] : b.time == clamped ? [b] : [a, b]
-    return relevant.contains { ($0.magnitudeIsKnown && $0.magnitude > 0) || $0.magnitude > abs($0.speed) + 1e-9 }
+    return relevant.contains(where: hasIndependentSpeed)
 }
 
 /// The lead reading at `time`: slack or extremum within a second of an event, otherwise the flooding or ebbing phase.
@@ -278,10 +282,21 @@ public func currentWindows(_ points: [CurrentPoint], events: [CurrentEvent], thr
 /// Windows around slack events and qualifying minima, merged into runs; a slack with no window stays an exact instant.
 public func slackRuns(_ points: [CurrentPoint], events: [CurrentEvent], threshold: Double) -> [SlackWindow] {
     guard let first = points.first?.time, let last = points.last?.time else { return [] }
-    if points.contains(where: { ($0.magnitudeIsKnown && $0.magnitude > 0) || $0.magnitude > abs($0.speed) + 1e-9 }) {
-        let extrema = events.filter { $0.kind != .slack && $0.time >= first && $0.time <= last && !rotaryAt(points, time: $0.time) }
+    if points.contains(where: hasIndependentSpeed) {
+        var sampledVectors: [Date: CurrentPoint] = [:]
+        if !events.isEmpty {
+            for point in points where point.direction != nil || point.speed == 0 {
+                if sampledVectors[point.time] == nil { sampledVectors[point.time] = point }
+            }
+        }
+        let extrema = events.compactMap { event -> CurrentPoint? in
+            guard event.kind != .slack, event.time >= first, event.time <= last, !rotaryAt(points, time: event.time) else { return nil }
+            guard let sample = sampledVectors[event.time] else { return CurrentPoint(time: event.time, speed: event.speed) }
+            guard sample.speed != event.speed, sample.speed != 0, event.speed != 0, sample.speed.sign == event.speed.sign else { return nil }
+            return CurrentPoint(time: event.time, speed: event.speed, magnitude: abs(event.speed), direction: sample.direction)
+        }
         let times = Set(extrema.map(\.time))
-        let augmented = (points.filter { !times.contains($0.time) } + extrema.map { CurrentPoint(time: $0.time, speed: $0.speed) }).sorted { $0.time < $1.time }
+        let augmented = (points.filter { !times.contains($0.time) } + extrema).sorted { $0.time < $1.time }
         var windows = rotaryWindows(augmented, threshold: threshold)
         for event in events where event.kind == .slack && event.time >= first && event.time <= last {
             if readCurrent(at: event.time, timeline: points, events: [event], flood: nil, ebb: nil)?.state == .slack &&

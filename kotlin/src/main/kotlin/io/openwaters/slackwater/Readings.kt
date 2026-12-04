@@ -145,6 +145,9 @@ data class CurrentReading(
     val directionDegrees: Double?,
 )
 
+private fun CurrentPoint.hasIndependentSpeed(): Boolean =
+    (magnitudeIsKnown && magnitudeKnots > 0) || magnitudeKnots > abs(speedKnots) + 1e-9
+
 private fun rotaryAt(points: List<CurrentPoint>, time: Instant): Boolean {
     val first = points.firstOrNull() ?: return false
     val clamped = maxOf(first.time, minOf(time, points.last().time))
@@ -152,7 +155,7 @@ private fun rotaryAt(points: List<CurrentPoint>, time: Instant): Boolean {
     val a = points[lo]
     val b = points[hi]
     val relevant = if (a.time == clamped) listOf(a) else if (b.time == clamped) listOf(b) else listOf(a, b)
-    return relevant.any { (it.magnitudeIsKnown && it.magnitudeKnots > 0) || it.magnitudeKnots > abs(it.speedKnots) + 1e-9 }
+    return relevant.any(CurrentPoint::hasIndependentSpeed)
 }
 
 /** The lead reading at `time`: slack, maximum or minimum within a second of an event, otherwise the flooding or ebbing phase. */
@@ -311,10 +314,21 @@ fun currentWindows(points: List<CurrentPoint>, events: List<CurrentEvent>, thres
 fun slackRuns(points: List<CurrentPoint>, events: List<CurrentEvent>, thresholdKnots: Double): List<SlackWindow> {
     val first = points.firstOrNull()?.time ?: return emptyList()
     val last = points.last().time
-    if (points.any { (it.magnitudeIsKnown && it.magnitudeKnots > 0) || it.magnitudeKnots > abs(it.speedKnots) + 1e-9 }) {
-        val extrema = events.filter { it.kind != CurrentEventKind.SLACK && it.time >= first && it.time <= last && !rotaryAt(points, it.time) }
+    if (points.any(CurrentPoint::hasIndependentSpeed)) {
+        val sampledVectors = mutableMapOf<Instant, CurrentPoint>()
+        if (events.isNotEmpty()) points.forEach { point ->
+            if (point.directionDegrees != null || point.speedKnots == 0.0) {
+                sampledVectors.putIfAbsent(point.time, point)
+            }
+        }
+        val extrema = events.mapNotNull { event ->
+            if (event.kind == CurrentEventKind.SLACK || event.time < first || event.time > last || rotaryAt(points, event.time)) return@mapNotNull null
+            val sample = sampledVectors[event.time] ?: return@mapNotNull CurrentPoint(event.time, event.speedKnots)
+            if (sample.speedKnots == event.speedKnots || sample.speedKnots.sign != event.speedKnots.sign) return@mapNotNull null
+            sample.copy(speedKnots = event.speedKnots, magnitudeKnots = abs(event.speedKnots))
+        }
         val times = extrema.map { it.time }.toSet()
-        val augmented = (points.filter { it.time !in times } + extrema.map { CurrentPoint(it.time, it.speedKnots) }).sortedBy { it.time }
+        val augmented = (points.filter { it.time !in times } + extrema).sortedBy { it.time }
         val windows = rotaryWindows(augmented, thresholdKnots).toMutableList()
         for (event in events.filter { it.kind == CurrentEventKind.SLACK && it.time >= first && it.time <= last }) {
             if (readCurrent(event.time, points, listOf(event), null, null)?.state == CurrentState.SLACK &&
