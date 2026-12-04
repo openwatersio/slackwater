@@ -80,15 +80,21 @@ describe("TideScrubber live readings", () => {
     expect(html({ live: [] })).toBe(html({}));
   });
 
-  test("the dot takes the ink of the line it rides", async () => {
+  test("the dot turns blue on live readings and is white everywhere else", async () => {
     const onLive = render(strip({ live: readings(2) }));
     await settles(() => expect(spoken()).toContain("3.5"));
-    expect(ridingDot(onLive.container).style.backgroundColor).toContain("--sw-paper");
+    // Blue against the white live line it rides.
+    expect(ridingDot(onLive.container).style.backgroundColor).toContain("--sw-graph-line");
+    expect(ridingDot(onLive.container).style.boxShadow).toContain("--sw-graph-line");
     onLive.unmount();
 
+    // On the prediction it is the white dot every strip has, readings or not.
     const ahead = render(strip({ live: readings(2), selected: NOW + 6 * H }));
     await settles(() => expect(spoken()).toContain("0.5"));
-    expect(ridingDot(ahead.container).style.backgroundColor).toContain("--sw-graph-line");
+    expect(ridingDot(ahead.container).style.backgroundColor).toBe("");
+    expect(ridingDot(ahead.container).className).toContain("bg-white");
+    // Its usual white glow, not a shadow with no colour in it.
+    expect(ridingDot(ahead.container).style.boxShadow).toContain("255");
   });
 
   test("the dot stays white on a strip with no readings", async () => {
