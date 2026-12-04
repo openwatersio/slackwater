@@ -1,5 +1,11 @@
 # @neaps/tide-predictor
 
+## 1.0.0-beta.19
+
+### Patch Changes
+
+- [#607](https://github.com/openwatersio/slackwater/pull/607) [`080dae7`](https://github.com/openwatersio/slackwater/commit/080dae730d18310f40aa1e505025527b4b15f568) Thanks [@clarkbw](https://github.com/clarkbw)! - Keep the sampled current direction when a measured peak or minimum refines an axial speed in turning flow.
+
 ## 1.0.0-beta.18
 
 ### Minor Changes
