@@ -650,8 +650,8 @@ function TideStrip({
       dot: {
         size: 13,
         glow: 4,
-        // White on live readings, the curve's slow-water blue on the prediction.
-        color: levels && ((t) => (levels.gapAt(t) === undefined ? C.line : C.paper)),
+        // Blue against the white live line it rides; on the prediction, the white dot every strip has.
+        color: levels && ((t) => (levels.gapAt(t) === undefined ? undefined : C.line)),
       },
       stops: tideStops(extremes, peaks),
       targets: (stops, first, last) =>

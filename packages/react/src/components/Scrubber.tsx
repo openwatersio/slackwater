@@ -159,8 +159,8 @@ export interface Track {
   end: number;
   /** The curve's y at `t`, which the riding dot follows. */
   y: (t: number) => number;
-  /** The riding dot's diameter and glow radius. `color` inks it by the moment it reads; white when left out. */
-  dot: { size: number; glow: number; color?: (t: number) => string };
+  /** The riding dot's diameter and glow radius. `color` inks it by the moment it reads; white where it gives none, and when left out. */
+  dot: { size: number; glow: number; color?: (t: number) => string | undefined };
   /** The water stops the commentary walks. */
   stops: Stop[];
   /** The magnet's targets among the reachable stops, inside [first, last]. */
