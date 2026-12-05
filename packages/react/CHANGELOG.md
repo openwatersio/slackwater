@@ -1,5 +1,11 @@
 # @neaps/react
 
+## 1.0.0-beta.14
+
+### Minor Changes
+
+- [#618](https://github.com/openwatersio/slackwater/pull/618) [`8804fd8`](https://github.com/openwatersio/slackwater/commit/8804fd8dbd467d8126afb95a692216ff956281eb) Thanks [@clarkbw](https://github.com/clarkbw)! - `TideScrubber` takes `liveReach`, how long after a gauge's newest reading the strip goes on reading it. A source whose readings arrive later than the default, `LIVE_FRESH_MS`, passes a longer time, so the lead still reads the gauge at now.
+
 ## 1.0.0-beta.13
 
 ### Minor Changes
