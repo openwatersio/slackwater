@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Read-only for every job; the deploy job alone adds what Pages needs.
+# Read-only by default. The deploy job's own block replaces this with only what Pages needs.
 permissions:
   contents: read
 
@@ -46,6 +46,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     # Here and not on the workflow: the build job runs install and build scripts, which must not hold the Pages token.
+    # This block replaces the workflow's, so this job has no contents access; it checks nothing out.
     permissions:
       pages: write
       id-token: write
