@@ -6,16 +6,18 @@ import Testing
 // every half period. M2 speed ≈ 28.9841042°/h → period T ≈ 12.4206 h, slacks
 // every T/2 ≈ 6.2103 h. Predict slack instants independent of the engine.
 @Test func slackFinderMatchesAnalyticM2() throws {
-    let start = parseISO("2026-01-01T00:00:00Z")
-    let end = parseISO("2026-01-03T00:00:00Z")
+    let start = parseISO("2026-01-01T00:00:00Z").timeIntervalSince1970
     let cs = [StationConstituent(name: "M2", amplitude: 1.0, phase: Double.pi / 2)]
-    let base = astro(start)
-    let startMs = start.timeIntervalSince1970 * 1000
-    let endHour = (end.timeIntervalSince1970 - start.timeIntervalSince1970) / 3600
-    let provider = ParamProvider(constituents: cs, baseAstro: base, catalog: .shared,
-                                 startMs: startMs, endHour: endHour)
+    func params(_ day: Double) -> [PreparedParam] {
+        let dayStart = start + day * 86_400
+        return ParamProvider(constituents: cs, baseAstro: astro(Date(timeIntervalSince1970: dayStart)), catalog: .shared,
+                             startMs: dayStart * 1000, endHour: 24)(0)
+    }
 
-    let slacks = findSlacks(fromHour: 0, toHour: endHour, provider: provider)
+    var slacks: [RawSlack] = []
+    for day in [0.0, 1.0] {
+        slacks += daySlacks(dayStart: start + day * 86_400, params: params(day), previous: params(day - 1))
+    }
 
     // ~48 h / (M2 half-period 6.2103 h) ≈ 7–8 zero crossings.
     #expect(slacks.count >= 7 && slacks.count <= 9, "slack count \(slacks.count)")
@@ -23,7 +25,7 @@ import Testing
         #expect(abs(s.speed) < 1e-3, "slack at \(s.time) has speed \(s.speed), not ~0")
     }
     for i in 1..<slacks.count {
-        let gap = slacks[i].hour - slacks[i - 1].hour
+        let gap = slacks[i].time.timeIntervalSince(slacks[i - 1].time) / 3600
         #expect(abs(gap - 6.2103) < 0.1, "slack gap \(gap) h at index \(i)")
     }
 }
@@ -192,5 +194,125 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
         #expect(reduced.time == parseISO(event.subordinateTime))
         #expect(abs(reduced.speed - event.subordinateSpeed) <= fixture.speedToleranceKnots)
         #expect(reduced.time != reference.time.addingTimeInterval(offsets.slackBeforeEbbOffset))
+    }
+}
+
+// #517: one search over a window evaluates node corrections and brackets slack
+// roots from the window's own start, so the same slack landed seconds apart in
+// two searches where the current crosses zero slowly. NOAA KOD0901 bin 29
+// (Kodiak, majorPhaseGMT and majorMeanSpeed from CO-OPS harcon.json) is weak and
+// mixed; its 09:46 UTC slack on 2026-08-25 moved by about 6 s between a search
+// from 30 min before it and the per-day search.
+@Test func slackTimesDoNotDependOnSearchWindow() throws {
+    let major: [(String, Double, Double)] = [
+        ("M2", 0.114, 190.4), ("S2", 0.024, 234.2), ("N2", 0.028, 179.6), ("K1", 0.036, 359.5),
+        ("M4", 0.026, 261.5), ("O1", 0.033, 201.9), ("M6", 0.008, 213.7), ("MK3", 0.054, 142.1),
+        ("S4", 0.012, 82.5), ("MN4", 0.023, 250.7), ("S6", 0.005, 76.6), ("2N2", 0.01, 59.9),
+        ("OO1", 0.01, 113.4), ("M1", 0.018, 155.4), ("J1", 0.018, 253.4), ("Q1", 0.009, 145.0),
+        ("2Q1", 0.015, 13.6), ("2SM2", 0.013, 218.2), ("M3", 0.008, 276.4), ("L2", 0.007, 275.9),
+        ("2MK3", 0.024, 81.8), ("M8", 0.011, 221.5), ("MS4", 0.006, 64.3),
+    ]
+    let station = CurrentStation(
+        constituents: major.map { HarmonicConstituent(name: $0.0, amplitude: $0.1, phase: $0.2) },
+        offset: 0.103)
+    let day = parseISO("2026-08-25T00:00:00Z")
+    let byDay = station.eventsByDay(from: day, to: day.addingTimeInterval(86_399)).filter { $0.kind == .slack }
+    let slack = try #require(byDay.first { abs($0.time.timeIntervalSince(parseISO("2026-08-25T09:46:30Z"))) < 60 })
+
+    let windows: [(TimeInterval, TimeInterval)] = [(1800, 86_400), (3 * 3600, 3 * 3600), (12 * 3600, 600), (600, 600)]
+    for (before, after) in windows {
+        let found = station.slacks(from: slack.time.addingTimeInterval(-before), to: slack.time.addingTimeInterval(after))
+        let match = try #require(found.first { abs($0.time.timeIntervalSince(slack.time)) < 60 })
+        #expect(match.time == slack.time,
+                "window -\(before) s…+\(after) s put the slack \(match.time.timeIntervalSince(slack.time)) s away")
+        #expect(match.speed == slack.speed)
+    }
+
+    // Every slack of the day reads the same through `events` over the day alone.
+    let events = station.events(from: day, to: day.addingTimeInterval(86_400)).filter { $0.kind == .slack }
+    #expect(events.map(\.time) == byDay.map(\.time))
+}
+
+// Each UTC day is searched on its own, so a slack within a second of midnight
+// is solved by two days. Both must agree on which day owns it, or it is listed
+// twice or not at all. A one-axis M2 station with Greenwich phase 342.4492°
+// crosses zero a fraction of a second before 00:00 UTC on 2026-08-25; the sweep
+// moves that crossing from about 4 s before midnight to 4 s after it.
+@Test func slackAtMidnightIsReportedOnce() throws {
+    let midnight = parseISO("2026-08-25T00:00:00Z")
+    for step in -30...30 {
+        let phase = 342.4492 + Double(step) * 0.001
+        let station = CurrentStation(constituents: [HarmonicConstituent(name: "M2", amplitude: 1, phase: phase)])
+        let found = station.slacks(from: midnight.addingTimeInterval(-600), to: midnight.addingTimeInterval(600))
+        #expect(found.count == 1, "phase \(phase)°: \(found.map { $0.time.timeIntervalSince(midnight) }) s from midnight")
+        let slack = try #require(found.first)
+        #expect(abs(slack.time.timeIntervalSince(midnight)) < 5)
+        #expect(abs(slack.speed) < 1e-3)
+        // Each day's own list holds it at most once between them.
+        let before = station.eventsByDay(from: midnight.addingTimeInterval(-86_400), to: midnight.addingTimeInterval(-1))
+        let after = station.eventsByDay(from: midnight, to: midnight.addingTimeInterval(86_399))
+        let near = (before + after).filter { $0.kind == .slack && abs($0.time.timeIntervalSince(midnight)) < 600 }
+        #expect(near.count == 1, "phase \(phase)°: per-day lists hold \(near.count) slacks at midnight")
+    }
+}
+
+// The same handoff for a rotary station whose two axes reach zero together:
+// a slack the day before puts after midnight and the day itself puts before
+// it is found at midnight by the day's opening bracket, and the vector check
+// must still find the day's own root to confirm it. K1 at Greenwich phase
+// 157.23047° and M1 at 310.69389° cross a fraction of a second from 00:00 UTC
+// on 2026-08-25; each sweep moves the crossing a few seconds either side.
+@Test func rotarySlackAtMidnightIsReportedOnce() throws {
+    let midnight = parseISO("2026-08-25T00:00:00Z")
+    for (name, phase0) in [("K1", 157.23047), ("M1", 310.69389)] {
+        for step in -30...30 {
+            let c = [HarmonicConstituent(name: name, amplitude: 1, phase: phase0 + Double(step) * 0.001)]
+            let rotary = CurrentStation(constituents: c, minorConstituents: c)
+            let axial = CurrentStation(constituents: c)
+            let from = midnight.addingTimeInterval(-600), to = midnight.addingTimeInterval(600)
+            let found = rotary.slacks(from: from, to: to), expected = axial.slacks(from: from, to: to)
+            #expect(expected.count == 1 && found.count == 1,
+                    "\(name) \(phase0 + Double(step) * 0.001)°: rotary \(found.map(\.time)), axial \(expected.map(\.time))")
+            for (a, b) in zip(found, expected) {
+                #expect(a.verifiedZero && abs(a.time.timeIntervalSince(b.time)) < 0.5)
+            }
+        }
+    }
+}
+
+// A current that barely reverses crosses zero twice within minutes, and both
+// crossings can fall between two of the search's sample points with the same
+// sign at each. A one-axis S2 station (1 kn, Greenwich phase 75°, mean flow
+// −0.999 kn) floods only from 02:24:53 to 02:35:07 UTC on 2026-08-25.
+@Test func briefReversalKeepsBothSlacks() throws {
+    let station = CurrentStation(constituents: [HarmonicConstituent(name: "S2", amplitude: 1, phase: 75)], offset: -0.999)
+    func at(_ iso: String) -> Date { parseISO("2026-08-25T\(iso)Z") }
+    // S2 has f = 1 and u = 0, so the crossings are where cos(30°·t − 75°) = 0.999.
+    let half = acos(0.999) * 180 / .pi / 30 * 3600
+    let first = at("02:30:00").addingTimeInterval(-half), second = at("02:30:00").addingTimeInterval(half)
+    for (from, to, expected) in [("02:00:00", "02:30:00", [first]), ("02:30:00", "03:00:00", [second]),
+                                 ("02:00:00", "03:00:00", [first, second])] {
+        let found = station.slacks(from: at(from), to: at(to))
+        #expect(found.count == expected.count, "\(from)–\(to): \(found.map(\.time))")
+        for (slack, time) in zip(found, expected) {
+            #expect(abs(slack.time.timeIntervalSince(time)) < 1, "\(from)–\(to): \(slack.time) not \(time)")
+        }
+    }
+    let day = station.events(from: at("00:00:00"), to: at("23:59:59"))
+    let reversal = day.filter { $0.time > at("02:00:00") && $0.time < at("03:00:00") }.map(\.kind)
+    #expect(reversal == [.slack, .maxFlood, .slack])
+
+    // The same reversal moved across midnight, a minute at a time.
+    let midnight = at("00:00:00")
+    for minutes in -10...10 {
+        let peak = midnight.addingTimeInterval(Double(minutes) * 60)
+        let moved = CurrentStation(constituents: [HarmonicConstituent(name: "S2", amplitude: 1, phase: Double(minutes) / 2)],
+                                   offset: -0.999)
+        let found = moved.slacks(from: midnight.addingTimeInterval(-1800), to: midnight.addingTimeInterval(1800))
+        let expected = [peak.addingTimeInterval(-half), peak.addingTimeInterval(half)]
+        #expect(found.count == 2, "peak \(minutes) min from midnight: \(found.map(\.time))")
+        for (slack, time) in zip(found, expected) {
+            #expect(abs(slack.time.timeIntervalSince(time)) < 1, "peak \(minutes) min: \(slack.time) not \(time)")
+        }
     }
 }
