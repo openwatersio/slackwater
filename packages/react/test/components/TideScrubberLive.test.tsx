@@ -122,6 +122,26 @@ describe("TideScrubber live readings", () => {
     await settles(() => expect(spoken()).toContain("3.5"));
   });
 
+  test("a source whose readings arrive late still reads at now, within the reach it gives", async () => {
+    // The newest reading is half an hour old: past the usual reach, inside this source's forty-five minutes.
+    const late = readings(2, 6, NOW - 30 * M);
+    render(strip({ live: late, liveReach: 45 * M }));
+    await settles(() => expect(spoken()).toContain("3.5"));
+    expect(spoken()).toContain("live reading");
+  });
+
+  test("late readings inside their reach run to now with the drop, not a ring", async () => {
+    const view = render(strip({ live: readings(2, 6, NOW - 30 * M), liveReach: 45 * M }));
+    await settles(() => expect(view.container.querySelector("[data-live-drop]")).not.toBeNull());
+    expect(view.container.querySelector("[data-live-end]")).toBeNull();
+  });
+
+  test("the same late readings leave now to the prediction at the usual reach", async () => {
+    render(strip({ live: readings(2, 6, NOW - 30 * M) }));
+    await settles(() => expect(spoken()).toContain("1.5"));
+    expect(spoken()).not.toContain("live reading");
+  });
+
   test("a gauge gone quiet leaves now to the prediction", async () => {
     render(strip({ live: readings(2, 6, NOW - 2 * H) }));
     await settles(() => expect(spoken()).toContain("1.5"));

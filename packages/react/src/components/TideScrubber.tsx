@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 
 import type { Extreme, TimelineEntry, Units } from "../types.js";
 import { EDGE_MS, awayFromEdges, targetsWithin, thinLabels } from "../utils/scrubber.js";
-import { LIVE_FRESH_MS, liveLevels, liveTimes, type LiveLevels } from "../utils/live.js";
+import { liveLevels, liveTimes, type LiveLevels } from "../utils/live.js";
 import { leadTime } from "../utils/time.js";
 import {
   EMPTY_TIDE_MESSAGE,
@@ -54,6 +54,8 @@ export interface TideScrubberProps extends Pick<
   extremes: Extreme[];
   /** Gauge readings behind now, in the timeline's units and datum. The strip reads them ahead of the prediction. */
   live?: TimelineEntry[];
+  /** How long past its newest reading the gauge speaks for, in ms, for a source whose readings arrive late. Defaults to `LIVE_FRESH_MS`, as does anything but a positive, finite time. */
+  liveReach?: number;
   timezone: string;
   latitude: number;
   longitude: number;
@@ -146,7 +148,7 @@ function drawTide(
         // The view can end before the stretch does; its end mark belongs to its true end.
         ended: s.to <= view.to,
         // A gauge still reporting runs to now; one gone quiet, or ended by a hole, stops short of it.
-        reachesNow: now !== undefined && s.to >= now && s.newest + LIVE_FRESH_MS >= now,
+        reachesNow: now !== undefined && s.to >= now,
       };
     })
     .filter((s) => s.first && s.last.x > s.first.x);
@@ -480,6 +482,7 @@ function TideStrip({
   timeline,
   extremes,
   live,
+  liveReach,
   timezone,
   latitude,
   longitude,
@@ -502,8 +505,8 @@ function TideStrip({
   const [clock, setClock] = useState<number>();
   const time = now ?? clock;
   const levels = useMemo(
-    () => (time === undefined ? undefined : liveLevels(live, timeline, time)),
-    [live, timeline, time],
+    () => (time === undefined ? undefined : liveLevels(live, timeline, time, liveReach)),
+    [live, timeline, time, liveReach],
   );
   const rise = useRise(levels !== undefined, time !== undefined);
   /** The live level where there is one, part-way up from the prediction while it rises; else the prediction. */

@@ -13,7 +13,7 @@ export interface LiveStretch {
   from: number;
   /** The newest reading's time. */
   newest: number;
-  /** The last moment the run speaks for: `newest` plus `LIVE_FRESH_MS`, never past now. */
+  /** The last moment the run speaks for: past `newest` by `LIVE_FRESH_MS`, or by the source's own reach for the run that holds the newest reading; never past now. */
   to: number;
   /** Each reading's time, oldest first: where the smoothed gap changes slope. */
   times: number[];
@@ -63,12 +63,16 @@ function lastAtOrBefore<T>(items: T[], t: number, key: (item: T) => number): num
 
 /**
  * Gauge readings as the prediction plus a smoothed gap, readable at any moment
- * they cover. Undefined when no run has two readings.
+ * they cover. Undefined when no run has two readings. `reach` is how long past
+ * its newest reading the gauge speaks for, where the source's readings arrive
+ * too late for `LIVE_FRESH_MS`; anything but a positive, finite time means
+ * `LIVE_FRESH_MS`.
  */
 export function liveLevels(
   live: TimelineEntry[] | undefined,
   timeline: TimelineEntry[],
   now?: number,
+  reach: number = LIVE_FRESH_MS,
 ): LiveLevels | undefined {
   const byTime = new Map<number, number>();
   for (const p of live ?? []) {
@@ -101,12 +105,17 @@ export function liveLevels(
     .filter((run) => run.every((p) => Number.isFinite(p.gap)));
   if (!smoothed.length) return undefined;
 
+  // A source whose readings arrive late says how long its gauge speaks for. Only the newest reading of all gets that:
+  // a run ended by a hole has gone quiet, however slow the source.
+  const tail = Number.isFinite(reach) && reach > 0 ? reach : LIVE_FRESH_MS;
   const stretches = smoothed.map((run): LiveStretch => {
     const newest = run[run.length - 1].t;
+    // Judged by the newest reading kept, not by which run is last: a lone newest reading draws nothing, yet it ends the run before it.
+    const speaks = newest === sorted[sorted.length - 1].t ? tail : LIVE_FRESH_MS;
     return {
       from: run[0].t,
       newest,
-      to: Math.min(newest + LIVE_FRESH_MS, now ?? Infinity),
+      to: Math.min(newest + speaks, now ?? Infinity),
       times: run.map((p) => p.t),
     };
   });

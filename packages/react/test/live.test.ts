@@ -284,4 +284,69 @@ describe("liveLevels", () => {
     expect(live.stretches).toHaveLength(1);
     expect(live.stretches[0].newest).toBe(at(20, 30).time.getTime());
   });
+
+  it("holds the newest gap for as long as its source says the gauge speaks for", () => {
+    const newest = T0 + 960 * MIN;
+    const late = liveLevels(
+      readings(600, 960, () => 0.4),
+      timeline,
+      undefined,
+      45 * MIN,
+    )!;
+    expect(late.gapAt(newest + 44 * MIN)).toBeCloseTo(0.4, 9);
+    expect(late.gapAt(newest + 46 * MIN)).toBeUndefined();
+    expect(late.stretches[0].to).toBe(newest + 45 * MIN);
+    // Never past now, however long the reach.
+    expect(
+      liveLevels(
+        readings(600, 960, () => 0.4),
+        timeline,
+        newest + 30 * MIN,
+        45 * MIN,
+      )!.stretches[0].to,
+    ).toBe(newest + 30 * MIN);
+  });
+
+  it("gives the longer reach to the newest reading only, never to a stretch ended by a hole", () => {
+    const live = liveLevels(
+      [...readings(600, 720, () => 0.2), ...readings(760, 960, () => 0.6)],
+      timeline,
+      undefined,
+      45 * MIN,
+    )!;
+    expect(live.stretches).toHaveLength(2);
+    // The first stretch still stops twenty minutes past its last reading, short of the next one.
+    expect(live.stretches[0].to).toBe(T0 + 720 * MIN + LIVE_FRESH_MS);
+    expect(live.gapAt(T0 + 745 * MIN)).toBeUndefined();
+    expect(live.stretches[1].to).toBe(T0 + 960 * MIN + 45 * MIN);
+  });
+
+  it("ignores a reach that is not a positive length of time", () => {
+    const newest = T0 + 960 * MIN;
+    for (const reach of [0, -5 * MIN, NaN, Infinity]) {
+      expect(
+        liveLevels(
+          readings(600, 960, () => 0.4),
+          timeline,
+          undefined,
+          reach,
+        )!.stretches[0].to,
+      ).toBe(newest + LIVE_FRESH_MS);
+    }
+  });
+
+  it("gives no longer reach to an older run when the newest reading stands alone after a hole", () => {
+    // Readings to minute 720, a forty-minute hole, then one reading: too few to draw, but proof the older run has ended.
+    const alone = readings(760, 760, () => 0.6);
+    const live = liveLevels(
+      [...readings(600, 720, () => 0.2), ...alone],
+      timeline,
+      undefined,
+      45 * MIN,
+    )!;
+    expect(live.stretches).toHaveLength(1);
+    expect(live.stretches[0].to).toBe(T0 + 720 * MIN + LIVE_FRESH_MS);
+    expect(live.gapAt(T0 + 745 * MIN)).toBeUndefined();
+    expect(live.gapAt(T0 + 765 * MIN)).toBeUndefined();
+  });
 });
