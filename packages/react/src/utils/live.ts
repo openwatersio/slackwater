@@ -13,7 +13,7 @@ export interface LiveStretch {
   from: number;
   /** The newest reading's time. */
   newest: number;
-  /** The last moment the run speaks for: past `newest` by `LIVE_FRESH_MS`, or by the source's own reach for the newest run of all; never past now. */
+  /** The last moment the run speaks for: past `newest` by `LIVE_FRESH_MS`, or by the source's own reach for the run that holds the newest reading; never past now. */
   to: number;
   /** Each reading's time, oldest first: where the smoothed gap changes slope. */
   times: number[];
