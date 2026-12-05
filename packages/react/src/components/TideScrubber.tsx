@@ -54,7 +54,7 @@ export interface TideScrubberProps extends Pick<
   extremes: Extreme[];
   /** Gauge readings behind now, in the timeline's units and datum. The strip reads them ahead of the prediction. */
   live?: TimelineEntry[];
-  /** How long past its newest reading the gauge speaks for, in ms, for a source whose readings arrive late. Defaults to `LIVE_FRESH_MS`. */
+  /** How long past its newest reading the gauge speaks for, in ms, for a source whose readings arrive late. Defaults to `LIVE_FRESH_MS`, as does anything but a positive, finite time. */
   liveReach?: number;
   timezone: string;
   latitude: number;

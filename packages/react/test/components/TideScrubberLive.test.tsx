@@ -130,6 +130,12 @@ describe("TideScrubber live readings", () => {
     expect(spoken()).toContain("live reading");
   });
 
+  test("late readings inside their reach run to now with the drop, not a ring", async () => {
+    const view = render(strip({ live: readings(2, 6, NOW - 30 * M), liveReach: 45 * M }));
+    await settles(() => expect(view.container.querySelector("[data-live-drop]")).not.toBeNull());
+    expect(view.container.querySelector("[data-live-end]")).toBeNull();
+  });
+
   test("the same late readings leave now to the prediction at the usual reach", async () => {
     render(strip({ live: readings(2, 6, NOW - 30 * M) }));
     await settles(() => expect(spoken()).toContain("1.5"));

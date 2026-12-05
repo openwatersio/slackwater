@@ -334,4 +334,19 @@ describe("liveLevels", () => {
       ).toBe(newest + LIVE_FRESH_MS);
     }
   });
+
+  it("gives no longer reach to an older run when the newest reading stands alone after a hole", () => {
+    // Readings to minute 720, a forty-minute hole, then one reading: too few to draw, but proof the older run has ended.
+    const alone = readings(760, 760, () => 0.6);
+    const live = liveLevels(
+      [...readings(600, 720, () => 0.2), ...alone],
+      timeline,
+      undefined,
+      45 * MIN,
+    )!;
+    expect(live.stretches).toHaveLength(1);
+    expect(live.stretches[0].to).toBe(T0 + 720 * MIN + LIVE_FRESH_MS);
+    expect(live.gapAt(T0 + 745 * MIN)).toBeUndefined();
+    expect(live.gapAt(T0 + 765 * MIN)).toBeUndefined();
+  });
 });

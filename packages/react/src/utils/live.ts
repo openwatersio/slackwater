@@ -65,7 +65,8 @@ function lastAtOrBefore<T>(items: T[], t: number, key: (item: T) => number): num
  * Gauge readings as the prediction plus a smoothed gap, readable at any moment
  * they cover. Undefined when no run has two readings. `reach` is how long past
  * its newest reading the gauge speaks for, where the source's readings arrive
- * too late for `LIVE_FRESH_MS`.
+ * too late for `LIVE_FRESH_MS`; anything but a positive, finite time means
+ * `LIVE_FRESH_MS`.
  */
 export function liveLevels(
   live: TimelineEntry[] | undefined,
@@ -107,9 +108,10 @@ export function liveLevels(
   // A source whose readings arrive late says how long its gauge speaks for. Only the newest reading of all gets that:
   // a run ended by a hole has gone quiet, however slow the source.
   const tail = Number.isFinite(reach) && reach > 0 ? reach : LIVE_FRESH_MS;
-  const stretches = smoothed.map((run, i): LiveStretch => {
+  const stretches = smoothed.map((run): LiveStretch => {
     const newest = run[run.length - 1].t;
-    const speaks = i === smoothed.length - 1 ? tail : LIVE_FRESH_MS;
+    // Judged by the newest reading kept, not by which run is last: a lone newest reading draws nothing, yet it ends the run before it.
+    const speaks = newest === sorted[sorted.length - 1].t ? tail : LIVE_FRESH_MS;
     return {
       from: run[0].t,
       newest,
