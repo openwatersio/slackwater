@@ -112,6 +112,19 @@ public struct IwlsClient: Sendable {
         try JSONDecoder().decode([IwlsStation].self, from: await get(URL(string: Self.base + "/stations")!))
     }
 
+    /// Resolves a public CHS station code to the opaque ID used by data requests.
+    public func station(code: String, series: String) async throws -> IwlsStation? {
+        guard code.utf8.count == 5, code.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            throw IwlsError.permanent("invalid public CHS station code")
+        }
+        let url = URL(string: Self.base + "/stations?code=\(code)")!
+        let stations = try JSONDecoder().decode([IwlsStation].self, from: await get(url))
+        let matches = stations.filter {
+            $0.code == code && $0.timeSeries.contains { $0.code == series }
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     public struct Metadata: Decodable, Sendable {
         public let floodDirection: Double?
         public let ebbDirection: Double?

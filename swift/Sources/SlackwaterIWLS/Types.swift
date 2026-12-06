@@ -7,13 +7,15 @@ public struct IwlsStation: Codable, Sendable {
         public init(code: String) { self.code = code }
     }
     public let id: String
+    public let code: String?
     public let officialName: String
     public let latitude: Double
     public let longitude: Double
     public let timeSeries: [Series]
 
-    public init(id: String, officialName: String, latitude: Double, longitude: Double, timeSeries: [Series]) {
+    public init(id: String, officialName: String, latitude: Double, longitude: Double, timeSeries: [Series], code: String? = nil) {
         self.id = id
+        self.code = code
         self.officialName = officialName
         self.latitude = latitude
         self.longitude = longitude
