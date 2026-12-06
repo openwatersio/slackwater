@@ -518,6 +518,38 @@ describe("GET /stations", () => {
     });
   });
 
+  // Seattle is a reference station. Nonopapa's bounds are its reference's reduced through its
+  // height ratio. The database has no bounds for DMI's Frederikshavn.
+  describe.each([
+    ["noaa/9447130", { lat: -1.3101, hat: 4.0349 }],
+    ["noaa/1610367", { lat: -0.10154, hat: 0.63766 }],
+    ["dmi/20101", undefined],
+  ])("astronomical bounds for %s", (id, bounds) => {
+    const station = dbStations.find((s) => s.id === id)!;
+    const near = { latitude: station.latitude, longitude: station.longitude };
+    const box = [near.longitude - 0.05, near.latitude - 0.05, near.longitude + 0.05];
+    type Listed = { id: string; astronomical_bounds?: { lat: number; hat: number } };
+
+    test.each([
+      ["search", { query: station.name, maxResults: 100 }],
+      ["bounding box", { bbox: [...box, near.latitude + 0.05].join(",") }],
+      ["proximity", near],
+      ["full list", {}],
+    ])("are listed in %s listings", async (_mode, query) => {
+      const response = await request(app).get("/stations").query(query);
+
+      expect(response.status).toBe(200);
+      const listed = (response.body as Listed[]).find((s) => s.id === id)!;
+      expect(listed).toBeDefined();
+      if (bounds === undefined) {
+        expect(listed).not.toHaveProperty("astronomical_bounds");
+      } else {
+        expect(listed.astronomical_bounds?.lat).toBeCloseTo(bounds.lat, 4);
+        expect(listed.astronomical_bounds?.hat).toBeCloseTo(bounds.hat, 4);
+      }
+    });
+  });
+
   test("returns empty array for bbox with no stations", async () => {
     // Bounding box in the middle of the Pacific
     const response = await request(app).get("/stations").query({
