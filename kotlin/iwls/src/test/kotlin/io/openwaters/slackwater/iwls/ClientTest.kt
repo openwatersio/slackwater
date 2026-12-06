@@ -180,6 +180,29 @@ class ClientTest {
         assertEquals(emptyList(), server.urls)
     }
 
+    @Test fun observationRequestsShareThePredictionPacer() = runTest {
+        val server = FakeServer(200, 200, 200)
+        val client = server.client(IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 })
+        assertEquals("[]", client.observationStation("07120"))
+        assertEquals("[]", client.waterLevelObservations("id", firstChunk))
+        client.series("wlp", "id", firstChunk)
+        assertEquals("/api/v1/stations?code=07120", server.urls[0].file)
+        assertEquals("/api/v1/stations/id/data", server.urls[1].path)
+        assertEquals("time-series-code=wlo&from=1970-01-01T00%3A00%3A00Z&to=1970-01-01T00%3A15%3A00Z&resolution=FIVE_MINUTES",
+            server.urls[1].query)
+        assertEquals(5_000L, testScheduler.currentTime)
+    }
+
+    @Test fun refusesInvalidObservationRequestsBeforeSendingThem() = runTest {
+        val server = FakeServer()
+        val client = server.client()
+        assertFailsWith<IwlsException.Permanent> { client.observationStation("") }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("", firstChunk) }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("id", ChsChunk(firstChunk.end, firstChunk.start)) }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("id", ChsChunk(firstChunk.start, firstChunk.start.plusSeconds(604_801))) }
+        assertTrue(server.urls.isEmpty())
+    }
+
     @Test fun retryAttemptsWaitForThePacer() = runTest {
         val server = FakeServer(503, 200)
         server.client(IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 }).stationList()

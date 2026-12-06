@@ -125,8 +125,21 @@ object IwlsFetch {
 
     val stationsUrl: URL get() = URL("$BASE/stations")
 
+    internal fun observationStationUrl(stationCode: String): URL {
+        if (stationCode.isBlank()) throw IwlsException.Permanent("invalid public CHS station code")
+        return URL("$stationsUrl?code=${URLEncoder.encode(stationCode, "UTF-8")}")
+    }
+
+    internal fun waterLevelObservationsUrl(stationId: String, window: ChsChunk): URL =
+        dataUrl("wlo", stationId, window, "FIVE_MINUTES")
+
     fun dataUrl(code: String, stationId: String, chunk: ChsChunk, grid: IwlsSampleGrid = IwlsSampleGrid.fifteenMinutes): URL {
-        if (stationId.isEmpty() || code !in FIT_SERIES || chunk.end < chunk.start ||
+        if (code !in FIT_SERIES) throw IwlsException.Permanent("invalid IWLS series request")
+        return dataUrl(code, stationId, chunk, grid.resolution)
+    }
+
+    private fun dataUrl(code: String, stationId: String, chunk: ChsChunk, resolution: String): URL {
+        if (stationId.isEmpty() || chunk.end < chunk.start ||
             Duration.between(chunk.start, chunk.end) > Duration.ofSeconds(WEEK_SECONDS)
         ) {
             throw IwlsException.Permanent("invalid IWLS series request")
@@ -135,7 +148,7 @@ object IwlsFetch {
             "time-series-code" to code,
             "from" to wholeSeconds(chunk.start),
             "to" to wholeSeconds(chunk.end),
-            "resolution" to grid.resolution,
+            "resolution" to resolution,
         ).joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
         return URL("$BASE/stations/${pathComponent(stationId)}/data?$query")
     }
