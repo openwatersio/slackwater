@@ -303,3 +303,33 @@ private final class UnavailableProtocol: URLProtocol, @unchecked Sendable {
     let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
     #expect(components.queryItems?.first { $0.name == "resolution" }?.value == "FIVE_MINUTES")
 }
+
+@Test func clientResolvesOnlyAnExactPublicStationCodeAndSeries() async throws {
+    let server = Server([.success(200), .success(200)], body: """
+        [{"id":"neighbor","code":"07121","officialName":"Neighbor","latitude":48,"longitude":-123,
+          "timeSeries":[{"code":"wlp"}]},
+         {"id":"victoria","code":"07120","officialName":"Victoria","latitude":48,"longitude":-123,
+          "timeSeries":[{"code":"wlp"}]}]
+        """)
+    let client = await server.client()
+    #expect(try await client.station(code: "07120", series: "wlp")?.id == "victoria")
+    #expect(try await client.station(code: "07120", series: "wcsp1") == nil)
+    let (urls, _, _) = await server.snapshot()
+    #expect(urls.map(\.query) == ["code=07120", "code=07120"])
+}
+
+@Test func clientRejectsAnAmbiguousOrMalformedPublicStationCode() async throws {
+    let server = Server([.success(200)], body: """
+        [{"id":"one","code":"07120","officialName":"One","latitude":48,"longitude":-123,
+          "timeSeries":[{"code":"wlp"}]},
+         {"id":"two","code":"07120","officialName":"Two","latitude":48,"longitude":-123,
+          "timeSeries":[{"code":"wlp"}]}]
+        """)
+    let client = await server.client()
+    #expect(try await client.station(code: "07120", series: "wlp") == nil)
+    await #expect(throws: IwlsError.self) {
+        try await client.station(code: "07120&extra", series: "wlp")
+    }
+    let (urls, _, _) = await server.snapshot()
+    #expect(urls.count == 1)
+}
