@@ -129,6 +129,7 @@ Every listing mode excludes tide stations without a prediction model. Identity-o
 - `unavailable`: why not, when `predictions` is `false`
 - `attribution`: the credit to include wherever the station's data is shown
 - `license`: the station data's license (`type`, `commercial_use`, `url`, and sometimes `notes`). A commercial product must leave out stations marked `commercial_use: false`, the TICON records under CC BY-NC 4.0
+- `astronomical_bounds`: the lowest and highest astronomical tide (`lat`, `hat`) in meters above the station's chart datum, from `@slackwater/database`. `hat - lat` is the station's tide range, for ranking a list by it. A subordinate station's bounds are its reference's reduced through its height offsets, the floor and ceiling of its predictions. Absent when the database has no bounds for the station
 
 ### GET /tides/stations/:source/:id
 

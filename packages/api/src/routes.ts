@@ -184,6 +184,8 @@ function summarize(db: StationDatabase, station: Station) {
     type,
     attribution: station.attribution,
     license: station.license,
+    // How low and high the tide reaches, so a list can rank stations by range.
+    astronomical_bounds: station.astronomical_bounds,
     ...availability(db, station),
   };
 }
