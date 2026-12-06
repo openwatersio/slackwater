@@ -716,7 +716,7 @@ function createSpecs(datums: string[]) {
             astronomical_bounds: {
               type: "object",
               description:
-                "Lowest and highest astronomical tide in meters above the station's chart datum, whatever `units` a prediction asks for. A subordinate station's are its reference's reduced through its height offsets. Absent when the database has none for the station.",
+                "Lowest and highest astronomical tide in meters above the station's chart datum, whatever `units` a prediction asks for. For a subordinate station, these are its reference station's bounds with the subordinate station's height offsets applied. Absent when the database has none for the station.",
               properties: {
                 lat: { type: "number", description: "Lowest astronomical tide" },
                 hat: { type: "number", description: "Highest astronomical tide" },
