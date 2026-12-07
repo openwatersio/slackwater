@@ -105,7 +105,7 @@ jobs:
           ref: ${{ needs.resolve-tag.outputs.tag && format('refs/tags/{0}', needs.resolve-tag.outputs.tag) || github.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           # SEA binary build uses `node --build-sea` (needs Node 25.5+).
           # On 26 (Current, LTS-track) rather than 25, which is now EOL.
