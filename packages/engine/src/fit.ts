@@ -437,6 +437,7 @@ export function fit(
       const limit = Number.MAX_VALUE / responseScale;
       if (Number.isFinite(value) && Math.abs(value) <= limit * (1 + 16 * Number.EPSILON))
         return Math.sign(value) * Number.MAX_VALUE;
+      /* v8 ignore next -- a full-rank finite solve cannot exceed this margin; keep the guard at the unit boundary */
       throw new RangeError("rankDeficient");
     });
     const intervals =
@@ -460,6 +461,7 @@ export function fit(
         for (const p of [1 + 2 * i, 2 + 2 * i])
           for (const q of [1 + 2 * j, 2 + 2 * j])
             value = Math.max(value, solver.coefficientCorrelation(p, q));
+        /* v8 ignore next -- both solvers supply a finite inverse for every accepted full-rank design */
         if (!Number.isFinite(value)) throw new RangeError("rankDeficient");
         if (!maxCoefficientCorrelation || value > maxCoefficientCorrelation.correlation)
           maxCoefficientCorrelation = { correlation: value, constituents: [name, fitted[j].name] };
@@ -682,6 +684,7 @@ function inverseColumnCorrelation(
   let scaleQ = 0;
   for (let k = p; k < width; k++) scaleP = Math.max(scaleP, Math.abs(inverse[k][p]));
   for (let k = q; k < width; k++) scaleQ = Math.max(scaleQ, Math.abs(inverse[k][q]));
+  /* v8 ignore next -- accepted triangular factors have nonzero inverse diagonals */
   if (!(scaleP > 0) || !(scaleQ > 0)) return 0;
   let pp = 0;
   let pq = 0;

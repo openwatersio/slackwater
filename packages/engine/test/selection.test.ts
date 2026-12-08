@@ -407,6 +407,40 @@ describe("selectConstituents", () => {
     ]);
   });
 
+  test("restores a correlation cut after its blocker falls below the SNR bound", () => {
+    let state = 2064059773;
+    const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const names = ["K1", "P1", "O1"];
+    const amplitudes = names.map(() => next() * 2);
+    const phases = names.map(() => next() * 2 * Math.PI);
+    const samples = Array.from({ length: 3 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      return {
+        time: new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000),
+        value:
+          names.reduce(
+            (value, name, j) =>
+              value +
+              amplitudes[j] *
+                Math.sin((hour * constituents[name].speed * Math.PI) / 180 + phases[j]),
+            0,
+          ) +
+          (next() - 0.5),
+      };
+    });
+    const { selection } = selectConstituents(samples, {
+      candidates: names.map((name) => ({ name })),
+      minSnr: 2,
+      maxCoefficientCorrelation: 0.2,
+    });
+    expect(selection).toMatchObject([
+      { name: "K1", kept: false, reason: "snr" },
+      { name: "P1", kept: true },
+      { name: "O1", kept: false, reason: "snr" },
+    ]);
+  });
+
   test("validates the optional coefficient-correlation threshold", () => {
     for (const maxCoefficientCorrelation of [
       -0.1,
