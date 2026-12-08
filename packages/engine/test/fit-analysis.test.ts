@@ -249,6 +249,36 @@ describe("fit design diagnostics", () => {
     expect(result.rms).toBeCloseTo(3.143455569405258e-8, 12);
   });
 
+  test("preserves orthogonal response components across the finite exponent range", () => {
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2000, 0, 1)), value: 1e308 },
+        { time: new Date(Date.UTC(2000, 0, 1, 6)), value: 1e-110 },
+        { time: new Date(Date.UTC(2000, 0, 1, 18)), value: -1e-110 },
+      ],
+      ["S1"],
+    );
+    expect(result.constituents[0].amplitude / 1e308).toBeCloseTo(1, 12);
+    expect(Number.isFinite(result.offset)).toBe(true);
+  });
+
+  test("keeps confidence diagnostics finite for an extreme finite amplitude", () => {
+    const noise = [1, -1, 0.5, -0.5, -0.75, 0.75, -0.25, 0.25];
+    const result = fit(
+      Array.from({ length: 12 }, (_, i) => ({
+        time: new Date(Date.UTC(2000, 0, 1) + i * 3600000),
+        value:
+          8e307 * Math.cos((i * constituents.M2.speed * Math.PI) / 180) +
+          noise[i % noise.length] * 1e292,
+      })),
+      ["M2"],
+      { confidence: true },
+    );
+    expect(Number.isFinite(result.constituents[0].amplitudeInterval)).toBe(true);
+    expect(Number.isFinite(result.constituents[0].phaseInterval)).toBe(true);
+    expect(Number.isFinite(result.constituents[0].snr)).toBe(true);
+  });
+
   test("reports the same diagnostics from QR and normal-equation solves", () => {
     const samples = samples60();
     const saved = fitLimits.normalLeastWork;

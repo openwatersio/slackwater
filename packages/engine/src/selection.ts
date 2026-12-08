@@ -306,7 +306,8 @@ export function selectConstituents(
         delete selected.conflict;
         selected.snr = fitted.snr;
         result = trial;
-        markDependent();
+        /* v8 ignore next -- only reached when a correlation retry changes the numerical rank */
+        if (markDependent()) refit();
         return true;
       }
     }

@@ -183,12 +183,21 @@ export function fit(
     (largest, sample, i) => Math.max(largest, Math.abs(sample.value) * prior[i]),
     0,
   );
+  const smallestResponse = samples.reduce(
+    (smallest, sample, i) =>
+      prior[i] > 0 && sample.value !== 0 ? Math.min(smallest, Math.abs(sample.value)) : smallest,
+    Infinity,
+  );
   // A power of two rescales the final coefficients exactly, including a
   // constant at Number.MAX_VALUE that a rounded decimal scale can overflow.
-  const responseScale =
+  const proposedResponseScale =
     largestWeightedResponse > 1e150
       ? 2 ** Math.min(1023, Math.floor(Math.log2(largestWeightedResponse)))
       : 1;
+  // Do not normalize when it would round any finite active response to zero.
+  // Orthogonal response components can legitimately span the full exponent
+  // range even though no single returned coefficient overflows.
+  const responseScale = smallestResponse / proposedResponseScale > 0 ? proposedResponseScale : 1;
 
   const catalog = constituentModels(definitions);
   const seen = new Set<string>();
@@ -381,7 +390,7 @@ export function fit(
       let fitted = 0;
       for (let j = 0; j < solution.length; j++) fitted += row[rowOffset + j] * solution[j];
       const residual = samples[i].value / responseScale - fitted;
-      if (residuals) residuals[i] = residual * responseScale;
+      if (residuals) residuals[i] = residual;
       const x = Math.abs(w[i] * residual);
       if (x > scale) {
         squares = 1 + squares * (scale / x) ** 2;
@@ -442,16 +451,7 @@ export function fit(
     });
     const intervals =
       confidence && residuals
-        ? colouredIntervals(
-            samples,
-            residuals,
-            w,
-            solver,
-            scaledSolution,
-            fitted,
-            spanHours,
-            responseScale,
-          )
+        ? colouredIntervals(samples, residuals, w, solver, solution, fitted, spanHours)
         : undefined;
 
     let maxCoefficientCorrelation: HarmonicFit["maxCoefficientCorrelation"];
@@ -486,7 +486,11 @@ export function fit(
         amplitude: Math.hypot(scaledSolution[1 + 2 * j], scaledSolution[2 + 2 * j]),
         phase:
           (Math.atan2(scaledSolution[2 + 2 * j], scaledSolution[1 + 2 * j]) / radians + 360) % 360,
-        ...intervals?.[j],
+        ...(intervals && {
+          amplitudeInterval: intervals[j].amplitudeInterval * responseScale,
+          phaseInterval: intervals[j].phaseInterval,
+          snr: intervals[j].snr,
+        }),
       })),
       offset: scaledSolution[0],
       rms: (solver.residualNorm / Math.sqrt(sumSquares(w))) * responseScale,
@@ -575,7 +579,6 @@ function colouredIntervals(
   solution: readonly number[],
   fitted: readonly { model: Constituent }[],
   spanHours: number,
-  responseScale: number,
 ) {
   const used = samples.flatMap((_, i) => (w[i] > 0 ? [i] : []));
   // Without residual degrees of freedom there is no noise to estimate.
@@ -585,7 +588,7 @@ function colouredIntervals(
   const weighted = Float64Array.from(used, (i) => w[i] * residuals[i]);
   const frequencies = fitted.map(({ model }) => model.speed / 360);
   const levels = BANDS.map((band) => bandLevel(hours, weighted, spanHours, band, frequencies));
-  const variance = (solver.residualNorm * responseScale) ** 2 / (used.length - solution.length);
+  const variance = solver.residualNorm ** 2 / (used.length - solution.length);
   const covariance = solver.unscaledCovariance();
   return frequencies.map((frequency, j) => {
     const band = nearestBand(frequency);
