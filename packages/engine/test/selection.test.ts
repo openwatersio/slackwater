@@ -285,6 +285,8 @@ describe("selectConstituents", () => {
     expect(fit.constituents.map((c) => c.name)).toEqual(
       selection.filter((s) => s.kept).map((s) => s.name),
     );
+    expect(Object.getOwnPropertyDescriptor(fit, "conditionNumber")?.get).toBeTypeOf("function");
+    expect(Number.isFinite(fit.conditionNumber)).toBe(true);
   }, 30_000);
 
   test("compares candidates without a comparison with every one kept before them", () => {
@@ -383,17 +385,49 @@ describe("selectConstituents", () => {
     expect(complete.fit.maxCoefficientCorrelation!.correlation).toBeLessThan(0.8);
   });
 
+  test("retries a candidate after its correlation blocker is cut", () => {
+    const samples = Array.from({ length: 2 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      return {
+        time: new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000),
+        value: Math.sin(i * 1.7),
+      };
+    });
+    const { fit, selection } = selectConstituents(samples, {
+      candidates: [{ name: "K1" }, { name: "O1" }, { name: "Q1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.325,
+    });
+    expect(fit.constituents.map((c) => c.name)).toEqual(["K1", "Q1"]);
+    expect(selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "O1", kept: false, reason: "correlation", conflict: "K1" },
+      { name: "Q1", kept: true },
+    ]);
+  });
+
   test("validates the optional coefficient-correlation threshold", () => {
-    for (const maxCoefficientCorrelation of [-0.1, 1.1, Number.NaN])
-      expect(() => selectConstituents(record(15), { maxCoefficientCorrelation })).toThrow(
-        "invalidMaxCoefficientCorrelation",
-      );
+    for (const maxCoefficientCorrelation of [
+      -0.1,
+      1.1,
+      Number.NaN,
+      null,
+      false,
+      "0.8",
+      Symbol("0.8"),
+    ] as unknown[])
+      expect(() =>
+        selectConstituents(record(15), {
+          maxCoefficientCorrelation: maxCoefficientCorrelation as number,
+        }),
+      ).toThrow("invalidMaxCoefficientCorrelation");
   });
 
   test("does not change a correlation verdict when all weights are rescaled", () => {
     const samples = seasonalRecord(5);
     const candidates = [{ name: "K1" }, { name: "P1" }];
-    const verdicts = [1e-300, 1, 1e300].map(
+    const verdicts = [1e-320, 1e-300, 1, 1e300].map(
       (scale) =>
         selectConstituents(samples, {
           candidates,
@@ -409,7 +443,25 @@ describe("selectConstituents", () => {
       ]);
   });
 
-  test("reports the SNR and dropped names of the fit it returns", () => {
+  test("updates the admitted verdict when a duplicate name was rejected earlier", () => {
+    const samples = Array.from({ length: 5 * 168 }, (_, i) => ({
+      time: new Date(Date.UTC(2000, 0, 1) + (Math.floor(i / 168) * 365 * 24 + (i % 168)) * 3600000),
+      value: Math.sin(i * 1.7),
+    }));
+    const { fit, selection } = selectConstituents(samples, {
+      candidates: [{ name: "P1", comparison: "P1" }, { name: "K1" }, { name: "P1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selection).toMatchObject([
+      { name: "P1", kept: false, reason: "rayleigh", conflict: "P1" },
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(fit.constituents.map((c) => c.name)).toEqual(["K1"]);
+  });
+
+  test("returns only constituents meeting SNR and reports its dropped names", () => {
     const { fit, selection } = selectConstituents(record(30), {
       candidates: [{ name: "Z0" }, { name: "M2" }, { name: "S2" }, { name: "MSf" }],
       minSnr: 50,
@@ -418,6 +470,7 @@ describe("selectConstituents", () => {
     expect(selection.find((s) => s.name === "MSf")).toMatchObject({ reason: "snr" });
     for (const c of fit.constituents)
       expect(selection.find((s) => s.name === c.name)!.snr).toBe(c.snr);
+    expect(fit.constituents.every((c) => c.snr! >= 50)).toBe(true);
   });
 
   test("rejects records too sparse for the candidates they resolve", () => {
