@@ -102,6 +102,25 @@ const record = (days: number, stepHours = 1) => {
   });
 };
 
+// A week of hourly values in each nominal year. Its long calendar span passes
+// Rayleigh pairs a complete record separates, while its sample times may not.
+const seasonalRecord = (years: number) =>
+  Array.from({ length: years * 7 * 24 }, (_, i) => {
+    const year = Math.floor(i / (7 * 24));
+    const hour = i % (7 * 24);
+    const time = new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000);
+    const state = astro(time);
+    const value = truth.reduce(
+      (height, { name, amplitude, phase }) => {
+        const c = constituents[name];
+        const { f, u } = c.correction(state);
+        return height + amplitude * f * Math.cos(((c.value(state) + u - phase) * Math.PI) / 180);
+      },
+      Math.sin(i * 1.7) * 0.05,
+    );
+    return { time, value };
+  });
+
 describe("foremanCandidates", () => {
   test("lists Foreman's standard constituents on his lines", () => {
     expect(foremanCandidates).toHaveLength(67);
@@ -323,6 +342,71 @@ describe("selectConstituents", () => {
     const weights = samples.map((_, i) => (i < 15 * 24 ? 1 : 0));
     const { selection } = selectConstituents(samples, { weights });
     expect(selection.find((s) => s.name === "N2")).toMatchObject({ reason: "rayleigh" });
+  });
+
+  test("optionally removes a Rayleigh-separated pair the actual sparse design cannot resolve", () => {
+    const samples = seasonalRecord(5);
+    const candidates = [{ name: "K1" }, { name: "P1" }];
+    const without = selectConstituents(samples, { candidates, minSnr: 0 });
+    expect(without.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(without.fit.maxCoefficientCorrelation?.constituents).toEqual(["K1", "P1"]);
+    expect(without.fit.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.8);
+
+    const selected = selectConstituents(samples, {
+      candidates,
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(selected.fit.constituents.map((c) => c.name)).toEqual(["K1"]);
+    expect(selected.fit.maxCoefficientCorrelation).toBeUndefined();
+  });
+
+  test("keeps sparse separated pairs and complete records under the same explicit bound", () => {
+    const sparse = selectConstituents(seasonalRecord(5), {
+      candidates: [{ name: "M2" }, { name: "N2" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(sparse.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(sparse.fit.maxCoefficientCorrelation!.correlation).toBeLessThan(0.8);
+
+    const complete = selectConstituents(record(400), {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(complete.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(complete.fit.maxCoefficientCorrelation!.correlation).toBeLessThan(0.8);
+  });
+
+  test("validates the optional coefficient-correlation threshold", () => {
+    for (const maxCoefficientCorrelation of [-0.1, 1.1, Number.NaN])
+      expect(() => selectConstituents(record(15), { maxCoefficientCorrelation })).toThrow(
+        "invalidMaxCoefficientCorrelation",
+      );
+  });
+
+  test("does not change a correlation verdict when all weights are rescaled", () => {
+    const samples = seasonalRecord(5);
+    const candidates = [{ name: "K1" }, { name: "P1" }];
+    const verdicts = [1e-300, 1, 1e300].map(
+      (scale) =>
+        selectConstituents(samples, {
+          candidates,
+          minSnr: 0,
+          maxCoefficientCorrelation: 0.8,
+          weights: samples.map(() => scale),
+        }).selection,
+    );
+    for (const selection of verdicts)
+      expect(selection).toMatchObject([
+        { name: "K1", kept: true },
+        { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+      ]);
   });
 
   test("reports the SNR and dropped names of the fit it returns", () => {

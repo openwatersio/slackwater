@@ -109,14 +109,19 @@ export interface SelectionOptions extends FitOptions {
   rayleigh?: number;
   /** Least SNR a constituent keeps. Defaults to 2, UTide's default. */
   minSnr?: number;
+  /**
+   * Largest allowed absolute correlation between coefficients of two
+   * estimated constituents. No correlation cut is applied unless supplied.
+   */
+  maxCoefficientCorrelation?: number;
 }
 
 export interface ConstituentSelection {
   name: string;
   kept: boolean;
   /** Why a candidate wasn't kept. */
-  reason?: "unknown" | "nyquist" | "rayleigh" | "rankDeficient" | "snr";
-  /** The constituent a `rayleigh` candidate couldn't be separated from. */
+  reason?: "unknown" | "nyquist" | "rayleigh" | "correlation" | "rankDeficient" | "snr";
+  /** The constituent a `rayleigh` or `correlation` candidate couldn't be separated from. */
   conflict?: string;
   /** SNR in the returned fit for a kept candidate, and in the fit that cut it for an `snr` one. */
   snr?: number;
@@ -142,8 +147,19 @@ export interface SelectionResult {
  */
 export function selectConstituents(
   samples: readonly HarmonicSample[],
-  { candidates: given, rayleigh = 1, minSnr = 2, ...options }: SelectionOptions = {},
+  {
+    candidates: given,
+    rayleigh = 1,
+    minSnr = 2,
+    maxCoefficientCorrelation,
+    ...options
+  }: SelectionOptions = {},
 ): SelectionResult {
+  if (
+    maxCoefficientCorrelation !== undefined &&
+    !(maxCoefficientCorrelation >= 0 && maxCoefficientCorrelation <= 1)
+  )
+    throw new RangeError(`invalidMaxCoefficientCorrelation: ${maxCoefficientCorrelation}`);
   checkWeights(options.weights, samples.length);
   // Samples weighted zero are out of the record, so they don't stretch its span.
   const active = samples.filter((_, i) => !options.weights || options.weights[i] > 0);
@@ -212,24 +228,66 @@ export function selectConstituents(
     }
   }
 
-  const all = fit(samples, kept, { ...options, dropDependent: true, confidence: true });
-  const snr = new Map(all.constituents.map((c) => [c.name, c.snr!]));
+  const entry = (name: string) => selection.find((s) => s.name === name)!;
+  const dropped: string[] = [];
+  let result = fit(samples, kept, { ...options, dropDependent: true, confidence: true });
+  const markDependent = () => {
+    for (const name of result.dropped) {
+      dropped.push(name);
+      Object.assign(entry(name), { kept: false, reason: "rankDeficient" });
+    }
+  };
+  markDependent();
+
+  const priorities = new Map(selection.map(({ name }, i) => [name, i]));
+  const cutCorrelations = () => {
+    if (maxCoefficientCorrelation === undefined) return;
+    for (;;) {
+      const worst = result.maxCoefficientCorrelation;
+      if (!worst || !(worst.correlation > maxCoefficientCorrelation)) return;
+      const [a, b] = worst.constituents;
+      const remove = priorities.get(a)! > priorities.get(b)! ? a : b;
+      const conflict = remove === a ? b : a;
+      Object.assign(entry(remove), {
+        kept: false,
+        reason: "correlation",
+        conflict,
+        snr: undefined,
+      });
+      result = fit(
+        samples,
+        result.constituents.map((c) => c.name).filter((name) => name !== remove),
+        { ...options, dropDependent: true, confidence: true },
+      );
+      markDependent();
+    }
+  };
+
+  // Rayleigh only judges the calendar span. This optional pass tests the actual,
+  // nodally corrected design at the sample times, removing the lower-priority
+  // member of the worst pair until the requested bound is met.
+  cutCorrelations();
+
+  const snr = new Map(result.constituents.map((c) => [c.name, c.snr!]));
   for (const entry of selection) {
-    if (!entry.kept || all.dropped.includes(entry.name)) continue;
+    if (!entry.kept) continue;
     entry.snr = snr.get(entry.name);
     if (!(entry.snr! >= minSnr)) Object.assign(entry, { kept: false, reason: "snr" });
   }
-  const entry = (name: string) => selection.find((s) => s.name === name)!;
-  const names = kept.filter((name) => entry(name).kept && !all.dropped.includes(name));
-  let result = all;
-  if (names.length !== all.constituents.length) {
+  const names = result.constituents.map((c) => c.name).filter((name) => entry(name).kept);
+  if (names.length !== result.constituents.length) {
     // Robust weights shift in the refit, so a column that was independent can stop being so.
     const final = fit(samples, names, { ...options, dropDependent: true, confidence: true });
     // The refit moves each SNR a little; report the one the returned constants carry.
     final.constituents.forEach((c) => (entry(c.name).snr = c.snr));
-    result = { ...final, dropped: [...all.dropped, ...final.dropped] };
+    result = final;
+    markDependent();
   }
-  for (const name of result.dropped)
-    Object.assign(entry(name), { kept: false, reason: "rankDeficient" });
-  return { fit: result, selection };
+  // SNR removal (and robust refitting) can change the design weights, so prove
+  // the set that is actually returned against the correlation bound too.
+  cutCorrelations();
+  result.constituents.forEach((c) => {
+    if (entry(c.name).kept) entry(c.name).snr = c.snr;
+  });
+  return { fit: { ...result, dropped }, selection };
 }

@@ -7,6 +7,7 @@ import {
   type HarmonicConstituent,
   type HarmonicSample,
 } from "../src/index.js";
+import { fitLimits } from "../src/fit.js";
 
 const truth = [
   { name: "M2", amplitude: 1.2, phase: 40 },
@@ -79,6 +80,85 @@ const coverage = (phi: number) => {
 };
 
 const samples60 = () => noisy(9, 0.1);
+
+describe("fit design diagnostics", () => {
+  test("reports X rather than XᵀX and excludes the offset from pair correlations", () => {
+    const samples = Array.from({ length: 2 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      const time = new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000);
+      return { time, value: tide(time) + 0.05 * Math.sin(i * 1.7) };
+    });
+    const result = fit(samples, ["K1", "P1"]);
+    // The condition number of X is about 28; XᵀX's would be its square.
+    expect(result.conditionNumber).toBeGreaterThan(20);
+    expect(result.conditionNumber).toBeLessThan(40);
+    expect(result.maxCoefficientCorrelation?.constituents).toEqual(["K1", "P1"]);
+    expect(result.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.9);
+
+    const offset = fit(samples, []);
+    expect(offset.conditionNumber).toBe(1);
+    expect(offset.maxCoefficientCorrelation).toBeUndefined();
+  });
+
+  test("uses the final weighted design at the actual sample times", () => {
+    const samples = samples60();
+    const weights = samples.map((_, i) => (i % 5 === 0 ? 0 : 1));
+    const weighted = fit(samples, names, { weights });
+    const removed = fit(
+      samples.filter((_, i) => weights[i] > 0),
+      names,
+    );
+    expect(weighted.conditionNumber).toBeCloseTo(removed.conditionNumber, 12);
+    expect(weighted.maxCoefficientCorrelation?.constituents).toEqual(
+      removed.maxCoefficientCorrelation?.constituents,
+    );
+    expect(weighted.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+      removed.maxCoefficientCorrelation!.correlation,
+      12,
+    );
+  });
+
+  test("keeps correlations and condition numbers invariant when all weights are rescaled", () => {
+    const samples = Array.from({ length: 100 }, (_, i) => ({
+      time: new Date(Date.UTC(2000, 0, 1) + i * 3600000),
+      value: tide(new Date(Date.UTC(2000, 0, 1) + i * 3600000)),
+    }));
+    const baseline = fit(samples, ["M2", "S2"]);
+    for (const scale of [1e-300, 1e-200, 1e200, 1e300]) {
+      const scaled = fit(samples, ["M2", "S2"], { weights: samples.map(() => scale) });
+      expect(scaled.conditionNumber).toBeCloseTo(baseline.conditionNumber, 11);
+      expect(scaled.maxCoefficientCorrelation?.constituents).toEqual(
+        baseline.maxCoefficientCorrelation?.constituents,
+      );
+      expect(scaled.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+        baseline.maxCoefficientCorrelation!.correlation,
+        12,
+      );
+    }
+  });
+
+  test("reports the same diagnostics from QR and normal-equation solves", () => {
+    const samples = samples60();
+    const saved = fitLimits.normalLeastWork;
+    try {
+      fitLimits.normalLeastWork = Infinity;
+      const qr = fit(samples, names);
+      fitLimits.normalLeastWork = 0;
+      const normal = fit(samples, names);
+      expect(normal.conditionNumber).toBeCloseTo(qr.conditionNumber, 9);
+      expect(normal.maxCoefficientCorrelation?.constituents).toEqual(
+        qr.maxCoefficientCorrelation?.constituents,
+      );
+      expect(normal.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+        qr.maxCoefficientCorrelation!.correlation,
+        10,
+      );
+    } finally {
+      fitLimits.normalLeastWork = saved;
+    }
+  });
+});
 
 describe("fit weights", () => {
   const samples = noisy(1, 0.1);

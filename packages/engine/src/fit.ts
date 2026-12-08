@@ -32,6 +32,13 @@ export interface HarmonicFit {
   unseparable: { constituents: [string, string]; requiredDays: number }[];
   /** Names left out with `dropDependent`, because the record can't tell them from names before them. */
   dropped: string[];
+  /** Condition number of the final weighted design matrix X, not of XᵀX. */
+  conditionNumber: number;
+  /** Largest absolute correlation between coefficients of two estimated constituents. */
+  maxCoefficientCorrelation?: {
+    correlation: number;
+    constituents: [string, string];
+  };
 }
 
 export interface FitOptions {
@@ -84,8 +91,8 @@ export interface FitOptions {
  * The version of what `fit` and `selectConstituents` return, and of what the
  * predictors give from fitted constants, which a consumer stores scores and
  * datums from beside them. It is raised by a change that moves a fit's
- * constants, offset, RMS, intervals, SNR or dropped names, a selection's
- * verdicts, or a prediction's levels or extremes, past the tolerances in
+ * constants, offset, RMS, intervals, SNR, dropped names, condition number or
+ * coefficient correlations, a selection's verdicts, or a prediction's levels or extremes, past the tolerances in
  * `fixtures/fit-version.json` on its cases, or that is meant to change any of
  * them elsewhere, and by no other, so a consumer that stores fits refits when
  * it changes and needn't on any other release. A change within the
@@ -94,7 +101,7 @@ export interface FitOptions {
  * rounding of it. `test/fit-version.test.ts` fails when the cases move and it
  * wasn't raised.
  */
-export const fitVersion = 1;
+export const fitVersion = 2;
 
 const radians = Math.PI / 180;
 // UTide's defaults for its Cauchy weight function and for stopping (robustfit.py).
@@ -397,6 +404,18 @@ export function fit(
         ? colouredIntervals(samples, residuals, w, solver, solution, fitted, spanHours)
         : undefined;
 
+    let maxCoefficientCorrelation: HarmonicFit["maxCoefficientCorrelation"];
+    fitted.forEach(({ name }, i) => {
+      for (let j = i + 1; j < fitted.length; j++) {
+        let value = 0;
+        for (const p of [1 + 2 * i, 2 + 2 * i])
+          for (const q of [1 + 2 * j, 2 + 2 * j])
+            value = Math.max(value, solver.coefficientCorrelation(p, q));
+        if (!maxCoefficientCorrelation || value > maxCoefficientCorrelation.correlation)
+          maxCoefficientCorrelation = { correlation: value, constituents: [name, fitted[j].name] };
+      }
+    });
+
     const unseparable: HarmonicFit["unseparable"] = [];
     fitted.forEach(({ name, model: a }, i) => {
       for (let j = i + 1; j < fitted.length; j++) {
@@ -420,6 +439,8 @@ export function fit(
       rms: solver.residualNorm / Math.sqrt(sum(w)),
       unseparable,
       dropped,
+      conditionNumber: solver.conditionNumber(),
+      ...(maxCoefficientCorrelation && { maxCoefficientCorrelation }),
     };
   } finally {
     release(held);
@@ -565,6 +586,75 @@ function bandLevel(
 interface Solver {
   residualNorm: number;
   unscaledCovariance(): (p: number, q: number) => number;
+  /** Scale-free correlation between two coefficients' covariance columns. */
+  coefficientCorrelation(p: number, q: number): number;
+  /** Condition number of the weighted design matrix X represented by this factor. */
+  conditionNumber(): number;
+}
+
+/** Correlation of two columns of an inverse triangular factor, without
+ *  forming covariance products that can overflow or underflow when every
+ *  observation weight is rescaled. */
+function inverseColumnCorrelation(
+  inverse: readonly Float64Array[],
+  width: number,
+  p: number,
+  q: number,
+) {
+  let scaleP = 0;
+  let scaleQ = 0;
+  for (let k = p; k < width; k++) scaleP = Math.max(scaleP, Math.abs(inverse[k][p]));
+  for (let k = q; k < width; k++) scaleQ = Math.max(scaleQ, Math.abs(inverse[k][q]));
+  if (!(scaleP > 0) || !(scaleQ > 0)) return 0;
+  let pp = 0;
+  let pq = 0;
+  let qq = 0;
+  for (let k = p; k < width; k++) pp += (inverse[k][p] / scaleP) ** 2;
+  for (let k = q; k < width; k++) qq += (inverse[k][q] / scaleQ) ** 2;
+  for (let k = Math.max(p, q); k < width; k++)
+    pq += (inverse[k][p] / scaleP) * (inverse[k][q] / scaleQ);
+  return Math.min(1, Math.abs(pq) / Math.sqrt(pp * qq));
+}
+
+/** Singular-value condition number of an upper-triangular factor R, where XᵀX = RᵀR. */
+function upperConditionNumber(width: number, at: (row: number, column: number) => number) {
+  const matrix = Array.from({ length: width }, () => new Float64Array(width));
+  let scale = 0;
+  for (let column = 0; column < width; column++)
+    for (let row = 0; row <= column; row++) scale = Math.max(scale, Math.abs(at(row, column)));
+  for (let column = 0; column < width; column++)
+    for (let row = 0; row <= column; row++) matrix[column][row] = at(row, column) / scale;
+
+  // One-sided Jacobi rotations preserve R's singular values while making its columns orthogonal.
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let changed = false;
+    for (let p = 0; p < width - 1; p++)
+      for (let q = p + 1; q < width; q++) {
+        let pp = 0;
+        let qq = 0;
+        let pq = 0;
+        for (let row = 0; row < width; row++) {
+          pp += matrix[p][row] ** 2;
+          qq += matrix[q][row] ** 2;
+          pq += matrix[p][row] * matrix[q][row];
+        }
+        if (Math.abs(pq) <= Number.EPSILON * width * Math.sqrt(pp * qq)) continue;
+        changed = true;
+        const tau = (qq - pp) / (2 * pq);
+        const t = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.hypot(1, tau));
+        const cosine = 1 / Math.hypot(1, t);
+        const sine = cosine * t;
+        for (let row = 0; row < width; row++) {
+          const a = matrix[p][row];
+          const b = matrix[q][row];
+          matrix[p][row] = cosine * a - sine * b;
+          matrix[q][row] = sine * a + cosine * b;
+        }
+      }
+    if (!changed) break;
+  }
+  const singular = matrix.map((column) => Math.hypot(...column));
+  return Math.max(...singular) / Math.min(...singular);
 }
 
 /** `rowCacheBytes`'s default. */
@@ -785,6 +875,10 @@ class NormalEquations implements Solver {
     return x;
   }
 
+  conditionNumber() {
+    return upperConditionNumber(this.width, (row, column) => this.g[row * this.width + column]);
+  }
+
   /** Whether the measured residual is so small beside the values that rounding is most of it. */
   nearlyExact(): boolean {
     return this.residualNorm <= NORMAL_EXACT * this.largest * Math.sqrt(this.count);
@@ -814,6 +908,10 @@ class NormalEquations implements Solver {
       return sum;
     };
   }
+
+  coefficientCorrelation(p: number, q: number) {
+    return inverseColumnCorrelation(this.inverse, this.width, p, q);
+  }
 }
 
 /**
@@ -832,6 +930,7 @@ class LeastSquares implements Solver {
   // Rows below `width` hold R and Qᵀb; they start as zero rows, which add nothing.
   private rows: number;
   private count = 0;
+  private inverse?: Float64Array[];
   residualNorm = 0;
 
   constructor(private readonly width: number) {
@@ -905,10 +1004,10 @@ class LeastSquares implements Solver {
     return x;
   }
 
-  /** Entries of (RᵀR)⁻¹ = (AᵀA)⁻¹, from R⁻¹. Call after `solve`. */
-  unscaledCovariance() {
+  // inverse[j][i] holds (R⁻¹)ᵢⱼ, upper triangular like R.
+  private inverseOf() {
+    if (this.inverse) return this.inverse;
     const { a, width } = this;
-    // inverse[j][i] holds (R⁻¹)ᵢⱼ, upper triangular like R.
     const inverse = Array.from({ length: width }, () => new Float64Array(width));
     for (let j = 0; j < width; j++) {
       inverse[j][j] = 1 / a[j][j];
@@ -918,10 +1017,25 @@ class LeastSquares implements Solver {
         inverse[j][i] = -sum / a[i][i];
       }
     }
+    return (this.inverse = inverse);
+  }
+
+  /** Entries of (RᵀR)⁻¹ = (AᵀA)⁻¹, from R⁻¹. Call after `solve`. */
+  unscaledCovariance() {
+    const { width } = this;
+    const inverse = this.inverseOf();
     return (p: number, q: number) => {
       let sum = 0;
       for (let k = Math.max(p, q); k < width; k++) sum += inverse[k][p] * inverse[k][q];
       return sum;
     };
+  }
+
+  coefficientCorrelation(p: number, q: number) {
+    return inverseColumnCorrelation(this.inverseOf(), this.width, p, q);
+  }
+
+  conditionNumber() {
+    return upperConditionNumber(this.width, (row, column) => this.a[column][row]);
   }
 }
