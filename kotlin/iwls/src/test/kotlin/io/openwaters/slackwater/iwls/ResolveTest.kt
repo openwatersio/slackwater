@@ -27,7 +27,7 @@ class ResolveTest {
     @Test fun decodesOnlyTheFieldsItUsesAndRejectsMissingOnes() {
         val json = """[{"id":"a","code":"07120","officialName":"Victoria","latitude":48.4,"longitude":-123.4,
             "operating":true,"timeSeries":[{"code":"wlp","id":"x"},{"code":"wlo"}]}]"""
-        assertEquals(listOf(IwlsStation("a", "Victoria", 48.4, -123.4, listOf("wlp", "wlo"))), IwlsFetch.decodeStations(json))
+        assertEquals(listOf(IwlsStation("a", "Victoria", 48.4, -123.4, listOf("wlp", "wlo"), "07120")), IwlsFetch.decodeStations(json))
         for (bad in listOf("{}", """[{"officialName":"x","latitude":0,"longitude":0,"timeSeries":[]}]""",
             """[{"id":"a","officialName":"x","latitude":"0","longitude":0,"timeSeries":[]}]""",
             """[{"id":"a","officialName":"x","latitude":null,"longitude":0,"timeSeries":[]}]""")) {

@@ -19,3 +19,11 @@ internal fun JsonObject.optionalNumber(key: String): Double? {
     require(number != null) { "IWLS $key must be a number" }
     return number
 }
+
+/** Absent and `null` are both no value; anything other than a string is malformed. */
+internal fun JsonObject.optionalString(key: String): String? {
+    val value = get(key)
+    if (value == null || value is JsonNull) return null
+    require(value is JsonPrimitive && value.isString) { "IWLS $key must be a string" }
+    return value.content
+}

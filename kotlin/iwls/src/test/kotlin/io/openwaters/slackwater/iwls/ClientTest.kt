@@ -180,6 +180,58 @@ class ClientTest {
         assertEquals(emptyList(), server.urls)
     }
 
+    @Test fun observationRequestsShareThePredictionPacer() = runTest {
+        val server = FakeServer(200, 200, 200)
+        val client = server.client(IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 })
+        assertNull(client.station("07120", "wlo"))
+        assertEquals(emptyList(), client.waterLevelObservations("id", firstChunk))
+        client.series("wlp", "id", firstChunk)
+        assertEquals("/api/v1/stations?code=07120", server.urls[0].file)
+        assertEquals("/api/v1/stations/id/data", server.urls[1].path)
+        assertEquals("time-series-code=wlo&from=1970-01-01T00%3A00%3A00Z&to=1970-01-01T00%3A15%3A00Z&resolution=FIVE_MINUTES",
+            server.urls[1].query)
+        assertEquals(5_000L, testScheduler.currentTime)
+    }
+
+    @Test fun refusesInvalidObservationRequestsBeforeSendingThem() = runTest {
+        val server = FakeServer()
+        val client = server.client()
+        for (code in listOf("", "7120", " 07120", "07120&x=1", "071200")) {
+            assertFailsWith<IwlsException.Permanent>(code) { client.station(code, "wlo") }
+        }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("", firstChunk) }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("id", ChsChunk(firstChunk.end, firstChunk.start)) }
+        assertFailsWith<IwlsException.Permanent> { client.waterLevelObservations("id", ChsChunk(firstChunk.start, firstChunk.start.plusSeconds(604_801))) }
+        assertTrue(server.urls.isEmpty())
+    }
+
+    @Test fun stationReturnsOnlyAnExactUniqueMatchServingTheSeries() = runTest {
+        fun station(id: String, code: String, vararg series: String) =
+            """{"id":"$id","code":"$code","officialName":"x","latitude":0,"longitude":0,"timeSeries":[${series.joinToString(",") { "{\"code\":\"$it\"}" }}]}"""
+        suspend fun lookup(vararg rows: String, series: String = "wlo") =
+            FakeServer(200, body = rows.joinToString(",", "[", "]")).client().station("07120", series)
+        assertEquals("a", lookup(station("n", "07121", "wlo"), station("a", "07120", "wlp", "wlo"))?.id)
+        assertNull(lookup(station("n", "07121", "wlo")))
+        assertNull(lookup(station("a", "07120", "wlp")))
+        assertNull(lookup(station("a", "07120", "wlo"), station("b", "07120", "wlo")))
+    }
+
+    @Test fun observationsKeepQualityFlagsAndRefuseUnreadableBodies() = runTest {
+        val body = """[{"eventDate":"1970-01-01T00:05:00Z","value":1.5,"qcFlagCode":"1"},
+            {"eventDate":"1970-01-01T00:05:00Z","value":1.5,"qcFlagCode":"4"},
+            {"eventDate":"1970-01-01T00:07:00.000Z","value":9,"qcFlagCode":"1"},
+            {"eventDate":"1970-01-01T00:10:00Z","value":1.6,"qcFlagCode":null}]"""
+        assertEquals(listOf(IwlsObservation(300_000, 1.5, "1"), IwlsObservation(600_000, 1.6, null)),
+            FakeServer(200, body = body).client().waterLevelObservations("id", firstChunk))
+        for (bad in listOf("[", """{"error":"unavailable"}""", """[{"eventDate":"1970-01-01T00:05:00Z","value":"1"}]""",
+            """[{"eventDate":"1970-01-01T00:05:00Z","value":1,"qcFlagCode":1}]""")) {
+            val server = FakeServer(200, body = bad)
+            assertFailsWith<IwlsException.Permanent>(bad) { server.client().waterLevelObservations("id", firstChunk) }
+            assertEquals(1, server.urls.size)
+        }
+        assertFailsWith<IwlsException.Permanent> { FakeServer(200, body = "{}").client().station("07120", "wlo") }
+    }
+
     @Test fun retryAttemptsWaitForThePacer() = runTest {
         val server = FakeServer(503, 200)
         server.client(IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 }).stationList()
