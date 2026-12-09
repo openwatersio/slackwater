@@ -29,7 +29,7 @@ Say "tide and current" only where a surface predicts currents. `@slackwater/reac
 
 ## Mark
 
-The mark is the iPhone app icon: one period of a current curve on a navy field, with flood shaded blue above the zero line, ebb shaded amber below, and a green dot at slack water, where the curve crosses zero. Use it as drawn. Do not redraw, recolor, rotate, crop into the curve, or add effects.
+The Slackwater mark shows layered blue and teal waves beneath a crescent moon and two stars. Use the artwork below as drawn.
 
 | File                                                         | Use it for                                                                                     |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
@@ -59,17 +59,7 @@ The wordmark is the word Slackwater set in the system sans-serif, semibold, with
 
 ### Source
 
-The shipped app icon is `Slackwater/Assets.xcassets/AppIcon.appiconset/icon-1024.png` in [slackwater-ios](https://github.com/openwatersio/slackwater-ios). It was drawn by code, `tools/gen-icon.swift` (candidate A) as of [`5dae50e`](https://github.com/openwatersio/slackwater-ios/commit/5dae50e), and these SVGs use that script's geometry. The script built its colors in Core Graphics' Generic RGB space, which renders them a little lighter than the token values. The SVGs use the colors as rendered, so they match the shipped icon, and the token values below stay the ones the app's UI uses.
-
-| Mark element  | Token            | In the mark |
-| ------------- | ---------------- | ----------- |
-| Field         | `canvas`         | `#041838`   |
-| Field glow    | `canvas-glow`    | `#082d51`   |
-| Flood shading | `flood`          | `#59afe0`   |
-| Ebb shading   | `ebb`            | `#eeb24d`   |
-| Slack dot     | `go`             | `#98c27b`   |
-| Curve         | (sky, `#c0d8e4`) | `#cbdfe9`   |
-| Zero line     | `foam`           | `#e9f3e9`   |
+[The square SVG](slackwater-icon.svg) is the master artwork for export. The iOS app uses a 1024 px PNG of the same design in [its shared app icon catalog](https://github.com/openwatersio/slackwater-ios/tree/main/Slackwater/Assets.xcassets/AppIcon.appiconset). Use the full-bleed version when the platform applies its own mask and the rounded version when the mark stands alone.
 
 ## Colors
 
