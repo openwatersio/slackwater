@@ -7,6 +7,7 @@ import {
   type HarmonicConstituent,
   type HarmonicSample,
 } from "../src/index.js";
+import { fitLimits } from "../src/fit.js";
 
 const truth = [
   { name: "M2", amplitude: 1.2, phase: 40 },
@@ -80,6 +81,226 @@ const coverage = (phi: number) => {
 
 const samples60 = () => noisy(9, 0.1);
 
+describe("fit design diagnostics", () => {
+  test("reports X rather than XᵀX and excludes the offset from pair correlations", () => {
+    const samples = Array.from({ length: 2 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      const time = new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000);
+      return { time, value: tide(time) + 0.05 * Math.sin(i * 1.7) };
+    });
+    const result = fit(samples, ["K1", "P1"]);
+    // The condition number of X is about 28; XᵀX's would be its square.
+    expect(result.conditionNumber).toBeGreaterThan(20);
+    expect(result.conditionNumber).toBeLessThan(40);
+    expect(result.maxCoefficientCorrelation?.constituents).toEqual(["K1", "P1"]);
+    expect(result.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.9);
+
+    const offset = fit(samples, []);
+    expect(offset.conditionNumber).toBe(1);
+    expect(offset.maxCoefficientCorrelation).toBeUndefined();
+  });
+
+  test("uses the final weighted design at the actual sample times", () => {
+    const samples = samples60();
+    const weights = samples.map((_, i) => (i % 5 === 0 ? 0 : 1));
+    const weighted = fit(samples, names, { weights });
+    const removed = fit(
+      samples.filter((_, i) => weights[i] > 0),
+      names,
+    );
+    expect(weighted.conditionNumber).toBeCloseTo(removed.conditionNumber, 12);
+    expect(weighted.maxCoefficientCorrelation?.constituents).toEqual(
+      removed.maxCoefficientCorrelation?.constituents,
+    );
+    expect(weighted.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+      removed.maxCoefficientCorrelation!.correlation,
+      12,
+    );
+  });
+
+  test("keeps correlations and condition numbers invariant when all weights are rescaled", () => {
+    const samples = Array.from({ length: 100 }, (_, i) => ({
+      time: new Date(Date.UTC(2000, 0, 1) + i * 3600000),
+      value: tide(new Date(Date.UTC(2000, 0, 1) + i * 3600000)),
+    }));
+    const baseline = fit(samples, ["M2", "S2"]);
+    for (const scale of [1e-320, 1e-300, 1e-200, 1e200, 1e300]) {
+      const scaled = fit(samples, ["M2", "S2"], { weights: samples.map(() => scale) });
+      expect(scaled.conditionNumber).toBeCloseTo(baseline.conditionNumber, 11);
+      expect(scaled.maxCoefficientCorrelation?.constituents).toEqual(
+        baseline.maxCoefficientCorrelation?.constituents,
+      );
+      expect(scaled.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+        baseline.maxCoefficientCorrelation!.correlation,
+        12,
+      );
+    }
+  });
+
+  test("keeps robust fits invariant under an extreme common weight scale", () => {
+    const samples = Array.from({ length: 720 }, (_, i) => ({
+      time: new Date(Date.UTC(2024, 0, 1) + i * 3600000),
+      value: 1e10 * (Math.sin(i * 0.51) + (i === 100 ? 10 : 0)),
+    }));
+    const baseline = fit(samples, ["M2", "S2"], { robust: true });
+    const scaled = fit(samples, ["M2", "S2"], {
+      robust: true,
+      weights: samples.map(() => 1e290),
+    });
+    expect(scaled.conditionNumber).toBeCloseTo(baseline.conditionNumber, 12);
+    expect(scaled.maxCoefficientCorrelation?.constituents).toEqual(
+      baseline.maxCoefficientCorrelation?.constituents,
+    );
+    expect(scaled.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+      baseline.maxCoefficientCorrelation!.correlation,
+      12,
+    );
+  });
+
+  test("preserves positive observations across an extreme mixed weight range", () => {
+    const samples = [
+      { time: new Date(Date.UTC(2024, 0, 1)), value: 0 },
+      { time: new Date(Date.UTC(2024, 0, 1, 1)), value: 1 },
+    ];
+    const result = fit(samples, [], { weights: [1e100, 1e-240] });
+    expect(result.offset).toBe(0);
+    expect(result.rms / 1e-170).toBeCloseTo(1, 12);
+  });
+
+  test("keeps finite extreme responses representable after weight normalization", () => {
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2024, 0, 1)), value: 1e308 },
+        { time: new Date(Date.UTC(2024, 0, 1, 1)), value: 1e308 },
+      ],
+      [],
+      { weights: [1e-200, 1e-200] },
+    );
+    expect(result.offset / 1e308).toBeCloseTo(1, 12);
+    expect(result.rms / 1e308).toBeLessThan(1e-14);
+  });
+
+  test("preserves weighted small responses beside an extreme low-weight response", () => {
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2024, 0, 1)), value: 1e-110 },
+        { time: new Date(Date.UTC(2024, 0, 1, 1)), value: 1e-110 },
+        { time: new Date(Date.UTC(2024, 0, 1, 2)), value: 1e230 },
+      ],
+      [],
+      { weights: [1e100, 1e100, Number.MIN_VALUE] },
+    );
+    expect(result.offset / 1e-110).toBeCloseTo(1, 12);
+  });
+
+  test("keeps a maximum finite constant under unequal weights", () => {
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2024, 0, 1)), value: Number.MAX_VALUE },
+        { time: new Date(Date.UTC(2024, 0, 1, 1)), value: Number.MAX_VALUE },
+      ],
+      [],
+      { weights: [0.1, 0.5] },
+    );
+    expect(Number.isFinite(result.offset)).toBe(true);
+    expect(result.offset / Number.MAX_VALUE).toBeCloseTo(1, 12);
+    expect(result.rms / Number.MAX_VALUE).toBeLessThan(1e-14);
+  });
+
+  test("keeps a near-maximum constant under uniformly tiny weights", () => {
+    const value = Number.MAX_VALUE * 0.9999999999999999;
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2024, 0, 1)), value },
+        { time: new Date(Date.UTC(2024, 0, 1, 1)), value },
+      ],
+      [],
+      { weights: [1e-200, 1e-200] },
+    );
+    expect(Number.isFinite(result.offset)).toBe(true);
+    expect(result.offset / value).toBeCloseTo(1, 12);
+  });
+
+  test("keeps every positive-weight observation under an extreme value and weight range", () => {
+    const result = fit(
+      [
+        { time: new Date(0), value: 1e308 },
+        { time: new Date(1), value: 0 },
+      ],
+      [],
+      { weights: [1e308, Number.MIN_VALUE] },
+    );
+    expect(result.offset / 1e308).toBeCloseTo(1, 12);
+    expect(result.rms).toBeGreaterThan(0);
+    expect(Number.isFinite(result.rms)).toBe(true);
+  });
+
+  test("preserves distinct minimum weights beside a maximum weight", () => {
+    const result = fit(
+      [
+        { time: new Date(0), value: 1e308 },
+        { time: new Date(1), value: 1e308 },
+        { time: new Date(2), value: 0 },
+      ],
+      [],
+      { weights: [1e308, Number.MIN_VALUE, 2 * Number.MIN_VALUE] },
+    );
+    expect(result.rms).toBeCloseTo(3.143455569405258e-8, 12);
+  });
+
+  test("preserves orthogonal response components across the finite exponent range", () => {
+    const result = fit(
+      [
+        { time: new Date(Date.UTC(2000, 0, 1)), value: 1e308 },
+        { time: new Date(Date.UTC(2000, 0, 1, 6)), value: 1e-110 },
+        { time: new Date(Date.UTC(2000, 0, 1, 18)), value: -1e-110 },
+      ],
+      ["S1"],
+    );
+    expect(result.constituents[0].amplitude / 1e308).toBeCloseTo(1, 12);
+    expect(Number.isFinite(result.offset)).toBe(true);
+  });
+
+  test("keeps confidence diagnostics finite for an extreme finite amplitude", () => {
+    const noise = [1, -1, 0.5, -0.5, -0.75, 0.75, -0.25, 0.25];
+    const result = fit(
+      Array.from({ length: 12 }, (_, i) => ({
+        time: new Date(Date.UTC(2000, 0, 1) + i * 3600000),
+        value:
+          8e307 * Math.cos((i * constituents.M2.speed * Math.PI) / 180) +
+          noise[i % noise.length] * 1e292,
+      })),
+      ["M2"],
+      { confidence: true },
+    );
+    expect(Number.isFinite(result.constituents[0].amplitudeInterval)).toBe(true);
+    expect(Number.isFinite(result.constituents[0].phaseInterval)).toBe(true);
+    expect(Number.isFinite(result.constituents[0].snr)).toBe(true);
+  });
+
+  test("reports the same diagnostics from QR and normal-equation solves", () => {
+    const samples = samples60();
+    const saved = fitLimits.normalLeastWork;
+    try {
+      fitLimits.normalLeastWork = Infinity;
+      const qr = fit(samples, names);
+      fitLimits.normalLeastWork = 0;
+      const normal = fit(samples, names);
+      expect(normal.conditionNumber).toBeCloseTo(qr.conditionNumber, 9);
+      expect(normal.maxCoefficientCorrelation?.constituents).toEqual(
+        qr.maxCoefficientCorrelation?.constituents,
+      );
+      expect(normal.maxCoefficientCorrelation!.correlation).toBeCloseTo(
+        qr.maxCoefficientCorrelation!.correlation,
+        10,
+      );
+    } finally {
+      fitLimits.normalLeastWork = saved;
+    }
+  });
+});
+
 describe("fit weights", () => {
   const samples = noisy(1, 0.1);
 
@@ -98,18 +319,20 @@ describe("fit weights", () => {
     });
   });
 
-  test("a zero weight leaves a sample out", () => {
-    const spiked = samples.map((s, i) => (i === 100 ? { ...s, value: 50 } : s));
+  test("a zero weight leaves even an extreme sample out", () => {
+    const spiked = samples.map((s, i) => (i === 100 ? { ...s, value: 1e308 } : s));
     const weights = samples.map((_, i) => (i === 100 ? 0 : 1));
-    const weighted = fit(spiked, names, { weights });
+    const weighted = fit(spiked, names, { weights, confidence: true });
     const removed = fit(
       samples.filter((_, i) => i !== 100),
       names,
+      { confidence: true },
     );
     expect(weighted.offset).toBeCloseTo(removed.offset, 10);
-    weighted.constituents.forEach((c, i) =>
-      expect(c.amplitude).toBeCloseTo(removed.constituents[i].amplitude, 10),
-    );
+    weighted.constituents.forEach((c, i) => {
+      expect(c.amplitude).toBeCloseTo(removed.constituents[i].amplitude, 10);
+      expect(c.snr).toBeCloseTo(removed.constituents[i].snr!, 6);
+    });
   });
 
   test("zero weights leave samples out of the intervals and the span", () => {
@@ -173,6 +396,31 @@ describe("robust fit", () => {
     const result = fit(samples, names, { robust: true, weights });
     const firstHalf = fit(samples.slice(0, 720), names, { robust: true });
     expect(result.offset).toBeCloseTo(firstHalf.offset, 8);
+  });
+
+  test("keeps an overflowing zero-weight residual out of robust weights", () => {
+    const values = [-1e308, -1.1e308, -0.9e308, -1.2e308, Number.MAX_VALUE];
+    const result = fit(
+      values.map((value, i) => ({ time: new Date(i * 3600000), value })),
+      [],
+      { robust: true, weights: [1, 1, 1, 1, 0] },
+    );
+    expect(Number.isFinite(result.rms)).toBe(true);
+    expect(result.rms / 1.0850292082171477e307).toBeCloseTo(1, 12);
+  });
+
+  test("uses a scale-safe stopping test for extreme finite residuals", () => {
+    const ordinary = Array.from({ length: 720 }, (_, i) => ({
+      time: new Date(Date.UTC(2024, 0, 1) + i * 3600000),
+      value: Math.sin(i * 0.51) + (i === 100 ? 10 : 0),
+    }));
+    const baseline = fit(ordinary, [], { robust: true });
+    const scaled = fit(
+      ordinary.map((sample) => ({ ...sample, value: sample.value * 1e154 })),
+      [],
+      { robust: true, weights: ordinary.map(() => 1e-100) },
+    );
+    expect(scaled.offset / 1e154).toBeCloseTo(baseline.offset, 12);
   });
 
   test("stops when most samples fit exactly", () => {

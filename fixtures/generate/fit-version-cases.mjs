@@ -10,7 +10,13 @@
 // where they answered one, as they do before the QR takes exact data.
 
 /** Tolerances a result keeps from the fixture's while `fitVersion` stays the same. */
-export const tolerances = { amplitude: 1e-9, phase: 1e-6, snr: 1e-6 };
+export const tolerances = {
+  amplitude: 1e-9,
+  phase: 1e-6,
+  snr: 1e-6,
+  conditionNumber: 1e-6,
+  coefficientCorrelation: 1e-6,
+};
 
 const HOUR = 3600000;
 
@@ -51,6 +57,8 @@ const plain = (result) => ({
   offset: result.offset,
   rms: result.rms,
   dropped: result.dropped,
+  conditionNumber: result.conditionNumber,
+  maxCoefficientCorrelation: result.maxCoefficientCorrelation ?? null,
   constituents: result.constituents.map(({ name, amplitude, phase, amplitudeInterval, phaseInterval, snr }) => ({
     name,
     amplitude,
@@ -152,6 +160,9 @@ export function fitVersionCases(engine) {
   const sixHourly = record(engine, { days: 7 * 365, start: year2015, lines: TIDE, noise: 0.05, seed: 11, step: 6 * HOUR });
   // Three-hourly values over 60 days, which alias the fastest candidates and leave many pairs unseparated.
   const sparse = long.filter((_, i) => i < 60 * 24 && i % 3 === 0);
+  // One week in each nominal year: its calendar span separates K1 and P1 by
+  // Rayleigh, while the sample times leave their fitted coefficients correlated.
+  const seasonal = long.filter((_, i) => i % (365 * 24) < 7 * 24);
   // A year of hourly values, fitted for every catalog line the year separates from the rest.
   const year = long.slice(0, 365 * 24);
   const again = {
@@ -211,6 +222,16 @@ export function fitVersionCases(engine) {
       run: () => select(sparse, { minSnr: 2 }),
     },
     {
+      name: "a sparse selection with a coefficient-correlation cut",
+      solvers: ["qr"],
+      run: () =>
+        select(seasonal, {
+          candidates: [{ name: "K1" }, { name: "P1" }],
+          minSnr: 0,
+          maxCoefficientCorrelation: 0.8,
+        }),
+    },
+    {
       name: "a selection with a copy of M2, which the fit drops",
       solvers: ["normal", "qr"],
       run: () =>
@@ -257,7 +278,7 @@ export function fitVersionCases(engine) {
 const WIDE = ["Ssa", "MSm", "Mm", "MSf", "Mf", "Snu2", "SN", "Mfm", "2SM", "MSqm", "Mqm", "2SMN", "ALP1", "NJ1", "nuJ1", "NK1", "rho1", "O1", "MP1", "BET1", "M1B", "LP1", "pi1", "S1", "RP1", "lambdaO1", "J1", "2PO1", "SO1", "OO1", "ups1", "2MN2S2", "3M(SK)2", "3MS2", "OQ2", "MNS2", "MnuS2", "2MS2K2", "2MK2", "mu2", "SNK2", "3N2", "NB2", "MKL2S2", "MSK2", "M2", "MKS2", "M2(KS)2", "2SN(MK)2", "lambda2", "L2", "2SK2", "S2", "K2", "MSnu2", "MSN2", "eta2", "2KM(SN)2", "2SM2", "2MS2N2", "2Snu2", "2SN2", "SKN2", "3S2M2", "2SK2M2", "MQ3", "MO3", "2MP3", "M3", "SO3", "MK3", "NSO3", "2MQ3", "SP3", "SK3", "K3", "2SO3", "4MS4", "2MNK4", "2MNS4", "2MnuS4", "3MK4", "3MS4", "MSNK4", "MN4", "Mnu4", "2MSK4", "M4", "2MKS4", "SN4", "3MN4", "2SMK4", "MS4", "MK4", "2SNM4", "SL4", "2MKN4", "ST4", "SK4", "K4", "3SM4", "2SKM4", "MNO5", "2NKMS5", "2MO5", "3MP5", "NSO5", "M5", "MSO5", "3MO5", "NSK5", "3MQ5", "MSP5", "MSK5", "3KM5", "2SP5", "2SK5", "(SK)K5", "2(MN)K6", "5MKS6", "5M2S6", "3MNK6", "3MNS6", "3MnuS6", "4MK6", "4MS6", "2MSNK6", "2MN6", "2Mnu6", "3MSK6", "M6", "3MKS6", "MTN6", "2ML6", "MKnu6", "2(MS)K6", "2MS6", "2MK6", "2SN6", "MSL6", "3MKN6", "MST6", "MSK6", "2KM6", "2MSTN6", "2MSKN6", "S6", "2MNO7", "4MK7", "MNSO7"];
 
 const ANGLES = new Set(["phase"]);
-const RELATIVE = new Set(["snr"]);
+const RELATIVE = new Set(["snr", "conditionNumber", "correlation"]);
 const DEGREES = new Set(["phaseInterval"]);
 
 /**
@@ -276,7 +297,11 @@ export function fitVersionDifferences(expected, actual) {
         ANGLES.has(key) || DEGREES.has(key)
           ? tolerances.phase
           : RELATIVE.has(key)
-            ? tolerances.snr * Math.max(Math.abs(a), 1)
+            ? (key === "conditionNumber"
+                ? tolerances.conditionNumber
+                : key === "correlation"
+                  ? tolerances.coefficientCorrelation
+                  : tolerances.snr) * Math.max(Math.abs(a), 1)
             : tolerances.amplitude;
       if (!(d <= limit) && a !== b) differences.push(`${path}: ${a} → ${b}`);
       return;

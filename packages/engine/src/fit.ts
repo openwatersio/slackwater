@@ -32,6 +32,13 @@ export interface HarmonicFit {
   unseparable: { constituents: [string, string]; requiredDays: number }[];
   /** Names left out with `dropDependent`, because the record can't tell them from names before them. */
   dropped: string[];
+  /** Condition number of the final weighted design matrix X, not of XᵀX. */
+  conditionNumber: number;
+  /** Largest absolute correlation between coefficients of two estimated constituents. */
+  maxCoefficientCorrelation?: {
+    correlation: number;
+    constituents: [string, string];
+  };
 }
 
 export interface FitOptions {
@@ -84,8 +91,8 @@ export interface FitOptions {
  * The version of what `fit` and `selectConstituents` return, and of what the
  * predictors give from fitted constants, which a consumer stores scores and
  * datums from beside them. It is raised by a change that moves a fit's
- * constants, offset, RMS, intervals, SNR or dropped names, a selection's
- * verdicts, or a prediction's levels or extremes, past the tolerances in
+ * constants, offset, RMS, intervals, SNR, dropped names, condition number or
+ * coefficient correlations, a selection's verdicts, or a prediction's levels or extremes, past the tolerances in
  * `fixtures/fit-version.json` on its cases, or that is meant to change any of
  * them elsewhere, and by no other, so a consumer that stores fits refits when
  * it changes and needn't on any other release. A change within the
@@ -94,7 +101,7 @@ export interface FitOptions {
  * rounding of it. `test/fit-version.test.ts` fails when the cases move and it
  * wasn't raised.
  */
-export const fitVersion = 1;
+export const fitVersion = 2;
 
 const radians = Math.PI / 180;
 // UTide's defaults for its Cauchy weight function and for stopping (robustfit.py).
@@ -150,11 +157,47 @@ export function fit(
   )
     throw new RangeError("invalidSamples");
   checkWeights(weights, count);
-  const prior = weights ? Float64Array.from(weights) : new Float64Array(count).fill(1);
+  // A common factor changes neither a weighted fit nor its confidence/SNR, but
+  // leaving it in can underflow the QR rows or overflow robust convergence.
+  // Keep normalized square-root weights throughout: their wider representable
+  // ratio preserves positive observations that normalizing the weights first
+  // could round to zero.
+  const roots = weights
+    ? Float64Array.from(weights, (weight) => Math.sqrt(weight))
+    : new Float64Array(count).fill(1);
+  const largestRoot = roots.reduce((largest, scale) => Math.max(largest, scale), 0);
+  // Normalize the largest row scale to one. Every possible finite positive
+  // weight ratio remains representable after taking square roots; reducing
+  // this common factor further for a large response can collapse distinct
+  // subnormal row scales and silently change their relative weights.
+  const commonScale = 1 / largestRoot;
+  const prior = roots.map((scale) => scale * commonScale);
   // Samples weighted zero are out of the record, so they count toward neither its size nor its span.
   const active = samples.filter((_, i) => prior[i] > 0);
   if (active.length < 1 + 2 * names.length || active[active.length - 1].time <= active[0].time)
     throw new RangeError("invalidSamples");
+  // Solve a uniformly scaled response when its finite magnitude is near the
+  // arithmetic limit. This keeps QR updates finite without changing the row
+  // scales (and therefore without collapsing distinct extreme weights).
+  const largestWeightedResponse = samples.reduce(
+    (largest, sample, i) => Math.max(largest, Math.abs(sample.value) * prior[i]),
+    0,
+  );
+  const smallestResponse = samples.reduce(
+    (smallest, sample, i) =>
+      prior[i] > 0 && sample.value !== 0 ? Math.min(smallest, Math.abs(sample.value)) : smallest,
+    Infinity,
+  );
+  // A power of two rescales the final coefficients exactly, including a
+  // constant at Number.MAX_VALUE that a rounded decimal scale can overflow.
+  const proposedResponseScale =
+    largestWeightedResponse > 1e150
+      ? 2 ** Math.min(1023, Math.floor(Math.log2(largestWeightedResponse)))
+      : 1;
+  // Do not normalize when it would round any finite active response to zero.
+  // Orthogonal response components can legitimately span the full exponent
+  // range even though no single returned coefficient overflows.
+  const responseScale = smallestResponse / proposedResponseScale > 0 ? proposedResponseScale : 1;
 
   const catalog = constituentModels(definitions);
   const seen = new Set<string>();
@@ -298,8 +341,9 @@ export function fit(
       if (normalWork(width) && refused !== fitted && !tried) {
         const normal = new NormalEquations(width);
         for (let i = 0; i < count; i++) {
-          const scale = Math.sqrt(w[i]);
-          if (scale > 0) normal.add(rowOf(i), rowOffset, scale, samples[i].value * scale);
+          const scale = w[i];
+          if (scale > 0)
+            normal.add(rowOf(i), rowOffset, scale, (samples[i].value / responseScale) * scale);
         }
         const fast = normal.solve();
         if (fast) {
@@ -311,12 +355,12 @@ export function fit(
       }
       const solver = new LeastSquares(width);
       for (let i = 0; i < count; i++) {
-        const scale = Math.sqrt(w[i]);
+        const scale = w[i];
         if (scale > 0) {
           const row = rowOf(i);
           solver.add(
             Array.from(row.subarray(rowOffset, rowOffset + width), (x) => x * scale),
-            samples[i].value * scale,
+            (samples[i].value / responseScale) * scale,
           );
         }
       }
@@ -345,9 +389,9 @@ export function fit(
       const row = rowOf(i);
       let fitted = 0;
       for (let j = 0; j < solution.length; j++) fitted += row[rowOffset + j] * solution[j];
-      const residual = samples[i].value - fitted;
+      const residual = samples[i].value / responseScale - fitted;
       if (residuals) residuals[i] = residual;
-      const x = Math.abs(Math.sqrt(w[i]) * residual);
+      const x = Math.abs(w[i] * residual);
       if (x > scale) {
         squares = 1 + squares * (scale / x) ** 2;
         scale = x;
@@ -376,26 +420,53 @@ export function fit(
     let w = prior;
     let { solver, solution, residuals } = settle(w);
     if (robust && residuals) {
-      let meanSquare = solver.residualNorm ** 2 / sum(w);
+      let weightedRms = solver.residualNorm / Math.sqrt(sumSquares(w));
       for (let i = 0; i < ROBUST_ITERATIONS; i++) {
         // A robust fit asks for every residual, so `settle` gives them.
         const next = robustWeights(residuals!, prior);
         if (!next) break;
         w = next;
         ({ solver, solution, residuals } = settle(w));
-        const nextMeanSquare = solver.residualNorm ** 2 / sum(w);
+        const nextWeightedRms = solver.residualNorm / Math.sqrt(sumSquares(w));
         // Stop once the weighted mean square improves by less than the tolerance, as UTide does.
-        if (!((meanSquare - nextMeanSquare) / meanSquare >= ROBUST_TOLERANCE)) break;
-        meanSquare = nextMeanSquare;
+        const ratio = nextWeightedRms / weightedRms;
+        if (!(1 - ratio * ratio >= ROBUST_TOLERANCE)) break;
+        weightedRms = nextWeightedRms;
       }
     }
 
     const spanHours =
       (active[active.length - 1].time.getTime() - active[0].time.getTime()) / 3600000;
+    const scaledSolution = solution.map((value) => {
+      const scaled = value * responseScale;
+      if (Number.isFinite(scaled)) return scaled;
+      // A representable boundary solution can round one ulp outward while it
+      // is normalized. Clamp only that rounding margin; larger overflows are
+      // still invalid fits.
+      const limit = Number.MAX_VALUE / responseScale;
+      if (Number.isFinite(value) && Math.abs(value) <= limit * (1 + 16 * Number.EPSILON))
+        return Math.sign(value) * Number.MAX_VALUE;
+      /* v8 ignore next -- a full-rank finite solve cannot exceed this margin; keep the guard at the unit boundary */
+      throw new RangeError("rankDeficient");
+    });
     const intervals =
       confidence && residuals
         ? colouredIntervals(samples, residuals, w, solver, solution, fitted, spanHours)
         : undefined;
+
+    let maxCoefficientCorrelation: HarmonicFit["maxCoefficientCorrelation"];
+    fitted.forEach(({ name }, i) => {
+      for (let j = i + 1; j < fitted.length; j++) {
+        let value = 0;
+        for (const p of [1 + 2 * i, 2 + 2 * i])
+          for (const q of [1 + 2 * j, 2 + 2 * j])
+            value = Math.max(value, solver.coefficientCorrelation(p, q));
+        /* v8 ignore next -- both solvers supply a finite inverse for every accepted full-rank design */
+        if (!Number.isFinite(value)) throw new RangeError("rankDeficient");
+        if (!maxCoefficientCorrelation || value > maxCoefficientCorrelation.correlation)
+          maxCoefficientCorrelation = { correlation: value, constituents: [name, fitted[j].name] };
+      }
+    });
 
     const unseparable: HarmonicFit["unseparable"] = [];
     fitted.forEach(({ name, model: a }, i) => {
@@ -409,21 +480,52 @@ export function fit(
       }
     });
     unseparable.sort((a, b) => b.requiredDays - a.requiredDays);
-    return {
+    const answer = {
       constituents: fitted.map(({ name }, j) => ({
         name,
-        amplitude: Math.hypot(solution[1 + 2 * j], solution[2 + 2 * j]),
-        phase: (Math.atan2(solution[2 + 2 * j], solution[1 + 2 * j]) / radians + 360) % 360,
-        ...intervals?.[j],
+        amplitude: Math.hypot(scaledSolution[1 + 2 * j], scaledSolution[2 + 2 * j]),
+        phase:
+          (Math.atan2(scaledSolution[2 + 2 * j], scaledSolution[1 + 2 * j]) / radians + 360) % 360,
+        ...(intervals && {
+          amplitudeInterval: intervals[j].amplitudeInterval * responseScale,
+          phaseInterval: intervals[j].phaseInterval,
+          snr: intervals[j].snr,
+        }),
       })),
-      offset: solution[0],
-      rms: solver.residualNorm / Math.sqrt(sum(w)),
+      offset: scaledSolution[0],
+      rms: (solver.residualNorm / Math.sqrt(sumSquares(w))) * responseScale,
       unseparable,
       dropped,
+      ...(maxCoefficientCorrelation && { maxCoefficientCorrelation }),
     };
+    return withConditionNumber(answer, solver.conditionFactor());
   } finally {
     release(held);
   }
+}
+
+// Keep the lazy diagnostic's closure out of fit(), so retaining a result keeps
+// only its final factor rather than the fit's samples and released row cache.
+function withConditionNumber<T extends object>(
+  answer: T,
+  held: { width: number; factor: Float64Array },
+): T & HarmonicFit {
+  let conditionNumber: number | undefined;
+  Object.defineProperty(answer, "conditionNumber", {
+    enumerable: true,
+    get: () => {
+      if (conditionNumber === undefined) {
+        const { width, factor } = held;
+        conditionNumber = upperConditionNumber(
+          width,
+          (row, column) => factor[row * width + column],
+        );
+        held = undefined!;
+      }
+      return conditionNumber;
+    },
+  });
+  return answer as T & HarmonicFit;
 }
 
 export function checkWeights(weights: readonly number[] | undefined, count: number) {
@@ -437,7 +539,7 @@ export function checkWeights(weights: readonly number[] | undefined, count: numb
     throw new RangeError("invalidWeights");
 }
 
-const sum = (values: Float64Array) => values.reduce((total, x) => total + x, 0);
+const sumSquares = (values: Float64Array) => values.reduce((total, x) => total + x * x, 0);
 
 export const median = (values: Float64Array) => {
   const sorted = values.slice().sort();
@@ -446,19 +548,20 @@ export const median = (values: Float64Array) => {
 };
 
 /**
- * Cauchy weights for the residuals, times the caller's weights. The scale is
+ * Square roots of Cauchy weights for the residuals, times the caller's
+ * square-root weights. The scale is
  * UTide's median absolute deviation over 0.6745. UTide also divides each
  * residual by √(1 − leverage), which is within p/n of 1 for a tidal record.
  */
 function robustWeights(residuals: Float64Array, prior: Float64Array) {
   // Samples the caller left out don't count toward the scale.
-  const scaled = residuals.map((r, i) => Math.sqrt(prior[i]) * r).filter((_, i) => prior[i] > 0);
+  const scaled = residuals.map((r, i) => prior[i] * r).filter((_, i) => prior[i] > 0);
   const centre = median(scaled);
   const scale = median(scaled.map((r) => Math.abs(r - centre))) / 0.6745;
   // An exact fit to most samples leaves nothing to weigh the rest against.
   if (!(scale > 0)) return undefined;
-  return residuals.map(
-    (r, i) => prior[i] / (1 + ((Math.sqrt(prior[i]) * r) / (ROBUST_TUNE * scale)) ** 2),
+  return residuals.map((r, i) =>
+    prior[i] > 0 ? prior[i] / Math.sqrt(1 + ((prior[i] * r) / (ROBUST_TUNE * scale)) ** 2) : 0,
   );
 }
 
@@ -482,7 +585,7 @@ function colouredIntervals(
   if (used.length <= solution.length) throw new RangeError("invalidSamples");
   const start = samples[used[0]].time.getTime();
   const hours = Float64Array.from(used, (i) => (samples[i].time.getTime() - start) / 3600000);
-  const weighted = Float64Array.from(used, (i) => Math.sqrt(w[i]) * residuals[i]);
+  const weighted = Float64Array.from(used, (i) => w[i] * residuals[i]);
   const frequencies = fitted.map(({ model }) => model.speed / 360);
   const levels = BANDS.map((band) => bandLevel(hours, weighted, spanHours, band, frequencies));
   const variance = solver.residualNorm ** 2 / (used.length - solution.length);
@@ -565,6 +668,76 @@ function bandLevel(
 interface Solver {
   residualNorm: number;
   unscaledCovariance(): (p: number, q: number) => number;
+  /** Scale-free correlation between two coefficients' covariance columns. */
+  coefficientCorrelation(p: number, q: number): number;
+  /** A compact copy of the upper factor that represents the weighted design. */
+  conditionFactor(): { width: number; factor: Float64Array };
+}
+
+/** Correlation of two columns of an inverse triangular factor, without
+ *  forming covariance products that can overflow or underflow when every
+ *  observation weight is rescaled. */
+function inverseColumnCorrelation(
+  inverse: readonly Float64Array[],
+  width: number,
+  p: number,
+  q: number,
+) {
+  let scaleP = 0;
+  let scaleQ = 0;
+  for (let k = p; k < width; k++) scaleP = Math.max(scaleP, Math.abs(inverse[k][p]));
+  for (let k = q; k < width; k++) scaleQ = Math.max(scaleQ, Math.abs(inverse[k][q]));
+  /* v8 ignore next -- accepted triangular factors have nonzero inverse diagonals */
+  if (!(scaleP > 0) || !(scaleQ > 0)) return 0;
+  let pp = 0;
+  let pq = 0;
+  let qq = 0;
+  for (let k = p; k < width; k++) pp += (inverse[k][p] / scaleP) ** 2;
+  for (let k = q; k < width; k++) qq += (inverse[k][q] / scaleQ) ** 2;
+  for (let k = Math.max(p, q); k < width; k++)
+    pq += (inverse[k][p] / scaleP) * (inverse[k][q] / scaleQ);
+  return Math.min(1, Math.abs(pq) / Math.sqrt(pp * qq));
+}
+
+/** Singular-value condition number of an upper-triangular factor R, where XᵀX = RᵀR. */
+function upperConditionNumber(width: number, at: (row: number, column: number) => number) {
+  const matrix = Array.from({ length: width }, () => new Float64Array(width));
+  let scale = 0;
+  for (let column = 0; column < width; column++)
+    for (let row = 0; row <= column; row++) scale = Math.max(scale, Math.abs(at(row, column)));
+  for (let column = 0; column < width; column++)
+    for (let row = 0; row <= column; row++) matrix[column][row] = at(row, column) / scale;
+
+  // One-sided Jacobi rotations preserve R's singular values while making its columns orthogonal.
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let changed = false;
+    for (let p = 0; p < width - 1; p++)
+      for (let q = p + 1; q < width; q++) {
+        let pp = 0;
+        let qq = 0;
+        let pq = 0;
+        for (let row = 0; row < width; row++) {
+          pp += matrix[p][row] ** 2;
+          qq += matrix[q][row] ** 2;
+          pq += matrix[p][row] * matrix[q][row];
+        }
+        if (Math.abs(pq) <= Number.EPSILON * width * Math.sqrt(pp * qq)) continue;
+        changed = true;
+        const tau = (qq - pp) / (2 * pq);
+        const t = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.hypot(1, tau));
+        const cosine = 1 / Math.hypot(1, t);
+        const sine = cosine * t;
+        for (let row = 0; row < width; row++) {
+          const a = matrix[p][row];
+          const b = matrix[q][row];
+          matrix[p][row] = cosine * a - sine * b;
+          matrix[q][row] = sine * a + cosine * b;
+        }
+      }
+    if (!changed) break;
+  }
+  const singular = matrix.map((column) => Math.hypot(...column));
+  return Math.max(...singular) / Math.min(...singular);
 }
 
 /** `rowCacheBytes`'s default. */
@@ -785,6 +958,10 @@ class NormalEquations implements Solver {
     return x;
   }
 
+  conditionFactor() {
+    return { width: this.width, factor: this.g.slice() };
+  }
+
   /** Whether the measured residual is so small beside the values that rounding is most of it. */
   nearlyExact(): boolean {
     return this.residualNorm <= NORMAL_EXACT * this.largest * Math.sqrt(this.count);
@@ -814,6 +991,10 @@ class NormalEquations implements Solver {
       return sum;
     };
   }
+
+  coefficientCorrelation(p: number, q: number) {
+    return inverseColumnCorrelation(this.inverse, this.width, p, q);
+  }
 }
 
 /**
@@ -832,6 +1013,7 @@ class LeastSquares implements Solver {
   // Rows below `width` hold R and Qᵀb; they start as zero rows, which add nothing.
   private rows: number;
   private count = 0;
+  private inverse?: Float64Array[];
   residualNorm = 0;
 
   constructor(private readonly width: number) {
@@ -905,10 +1087,10 @@ class LeastSquares implements Solver {
     return x;
   }
 
-  /** Entries of (RᵀR)⁻¹ = (AᵀA)⁻¹, from R⁻¹. Call after `solve`. */
-  unscaledCovariance() {
+  // inverse[j][i] holds (R⁻¹)ᵢⱼ, upper triangular like R.
+  private inverseOf() {
+    if (this.inverse) return this.inverse;
     const { a, width } = this;
-    // inverse[j][i] holds (R⁻¹)ᵢⱼ, upper triangular like R.
     const inverse = Array.from({ length: width }, () => new Float64Array(width));
     for (let j = 0; j < width; j++) {
       inverse[j][j] = 1 / a[j][j];
@@ -918,10 +1100,29 @@ class LeastSquares implements Solver {
         inverse[j][i] = -sum / a[i][i];
       }
     }
+    return (this.inverse = inverse);
+  }
+
+  /** Entries of (RᵀR)⁻¹ = (AᵀA)⁻¹, from R⁻¹. Call after `solve`. */
+  unscaledCovariance() {
+    const { width } = this;
+    const inverse = this.inverseOf();
     return (p: number, q: number) => {
       let sum = 0;
       for (let k = Math.max(p, q); k < width; k++) sum += inverse[k][p] * inverse[k][q];
       return sum;
     };
+  }
+
+  coefficientCorrelation(p: number, q: number) {
+    return inverseColumnCorrelation(this.inverseOf(), this.width, p, q);
+  }
+
+  conditionFactor() {
+    const factor = new Float64Array(this.width * this.width);
+    for (let column = 0; column < this.width; column++)
+      for (let row = 0; row <= column; row++)
+        factor[row * this.width + column] = this.a[column][row];
+    return { width: this.width, factor };
   }
 }

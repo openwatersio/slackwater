@@ -617,13 +617,13 @@ describe("fit", () => {
     expect(spread.rms / 1e307).toBeCloseTo(1, 12);
   });
 
-  test("rejects overflow in the solution", () => {
-    expect(() =>
-      fit(
-        samples.map((s) => ({ ...s, value: Number.MAX_VALUE })),
-        [],
-      ),
-    ).toThrow("rankDeficient");
+  test("keeps a maximum finite constant without explicit weights", () => {
+    const result = fit(
+      samples.map((s) => ({ ...s, value: Number.MAX_VALUE })),
+      [],
+    );
+    expect(result.offset / Number.MAX_VALUE).toBeCloseTo(1, 12);
+    expect(result.rms / Number.MAX_VALUE).toBeLessThan(1e-14);
   });
 
   test.each(invalid)("rejects shared invalid input %#", ({ samples, names, error }) => {

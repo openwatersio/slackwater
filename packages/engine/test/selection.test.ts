@@ -102,6 +102,25 @@ const record = (days: number, stepHours = 1) => {
   });
 };
 
+// A week of hourly values in each nominal year. Its long calendar span passes
+// Rayleigh pairs a complete record separates, while its sample times may not.
+const seasonalRecord = (years: number) =>
+  Array.from({ length: years * 7 * 24 }, (_, i) => {
+    const year = Math.floor(i / (7 * 24));
+    const hour = i % (7 * 24);
+    const time = new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000);
+    const state = astro(time);
+    const value = truth.reduce(
+      (height, { name, amplitude, phase }) => {
+        const c = constituents[name];
+        const { f, u } = c.correction(state);
+        return height + amplitude * f * Math.cos(((c.value(state) + u - phase) * Math.PI) / 180);
+      },
+      Math.sin(i * 1.7) * 0.05,
+    );
+    return { time, value };
+  });
+
 describe("foremanCandidates", () => {
   test("lists Foreman's standard constituents on his lines", () => {
     expect(foremanCandidates).toHaveLength(67);
@@ -266,6 +285,8 @@ describe("selectConstituents", () => {
     expect(fit.constituents.map((c) => c.name)).toEqual(
       selection.filter((s) => s.kept).map((s) => s.name),
     );
+    expect(Object.getOwnPropertyDescriptor(fit, "conditionNumber")?.get).toBeTypeOf("function");
+    expect(Number.isFinite(fit.conditionNumber)).toBe(true);
   }, 30_000);
 
   test("compares candidates without a comparison with every one kept before them", () => {
@@ -325,7 +346,156 @@ describe("selectConstituents", () => {
     expect(selection.find((s) => s.name === "N2")).toMatchObject({ reason: "rayleigh" });
   });
 
-  test("reports the SNR and dropped names of the fit it returns", () => {
+  test("optionally removes a Rayleigh-separated pair the actual sparse design cannot resolve", () => {
+    const samples = seasonalRecord(5);
+    const candidates = [{ name: "K1" }, { name: "P1" }];
+    const without = selectConstituents(samples, { candidates, minSnr: 0 });
+    expect(without.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(without.fit.maxCoefficientCorrelation?.constituents).toEqual(["K1", "P1"]);
+    expect(without.fit.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.8);
+
+    const selected = selectConstituents(samples, {
+      candidates,
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(selected.fit.constituents.map((c) => c.name)).toEqual(["K1"]);
+    expect(selected.fit.maxCoefficientCorrelation).toBeUndefined();
+  });
+
+  test("keeps sparse separated pairs and complete records under the same explicit bound", () => {
+    const sparse = selectConstituents(seasonalRecord(5), {
+      candidates: [{ name: "M2" }, { name: "N2" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(sparse.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(sparse.fit.maxCoefficientCorrelation!.correlation).toBeLessThan(0.8);
+
+    const complete = selectConstituents(record(400), {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(complete.selection.map((s) => s.kept)).toEqual([true, true]);
+    expect(complete.fit.maxCoefficientCorrelation!.correlation).toBeLessThan(0.8);
+  });
+
+  test("retries a candidate after its correlation blocker is cut", () => {
+    const samples = Array.from({ length: 2 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      return {
+        time: new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000),
+        value: Math.sin(i * 1.7),
+      };
+    });
+    const { fit, selection } = selectConstituents(samples, {
+      candidates: [{ name: "K1" }, { name: "O1" }, { name: "Q1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.325,
+    });
+    expect(fit.constituents.map((c) => c.name)).toEqual(["K1", "Q1"]);
+    expect(selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "O1", kept: false, reason: "correlation", conflict: "K1" },
+      { name: "Q1", kept: true },
+    ]);
+  });
+
+  test("restores a correlation cut after its blocker falls below the SNR bound", () => {
+    let state = 2064059773;
+    const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const names = ["K1", "P1", "O1"];
+    const amplitudes = names.map(() => next() * 2);
+    const phases = names.map(() => next() * 2 * Math.PI);
+    const samples = Array.from({ length: 3 * 7 * 24 }, (_, i) => {
+      const year = Math.floor(i / (7 * 24));
+      const hour = i % (7 * 24);
+      return {
+        time: new Date(Date.UTC(2000, 0, 1) + (year * 365 * 24 + hour) * 3600000),
+        value:
+          names.reduce(
+            (value, name, j) =>
+              value +
+              amplitudes[j] *
+                Math.sin((hour * constituents[name].speed * Math.PI) / 180 + phases[j]),
+            0,
+          ) +
+          (next() - 0.5),
+      };
+    });
+    const { selection } = selectConstituents(samples, {
+      candidates: names.map((name) => ({ name })),
+      minSnr: 2,
+      maxCoefficientCorrelation: 0.2,
+    });
+    expect(selection).toMatchObject([
+      { name: "K1", kept: false, reason: "snr" },
+      { name: "P1", kept: true },
+      { name: "O1", kept: false, reason: "snr" },
+    ]);
+  });
+
+  test("validates the optional coefficient-correlation threshold", () => {
+    for (const maxCoefficientCorrelation of [
+      -0.1,
+      1.1,
+      Number.NaN,
+      null,
+      false,
+      "0.8",
+      Symbol("0.8"),
+    ] as unknown[])
+      expect(() =>
+        selectConstituents(record(15), {
+          maxCoefficientCorrelation: maxCoefficientCorrelation as number,
+        }),
+      ).toThrow("invalidMaxCoefficientCorrelation");
+  });
+
+  test("does not change a correlation verdict when all weights are rescaled", () => {
+    const samples = seasonalRecord(5);
+    const candidates = [{ name: "K1" }, { name: "P1" }];
+    const verdicts = [1e-320, 1e-300, 1, 1e300].map(
+      (scale) =>
+        selectConstituents(samples, {
+          candidates,
+          minSnr: 0,
+          maxCoefficientCorrelation: 0.8,
+          weights: samples.map(() => scale),
+        }).selection,
+    );
+    for (const selection of verdicts)
+      expect(selection).toMatchObject([
+        { name: "K1", kept: true },
+        { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+      ]);
+  });
+
+  test("updates the admitted verdict when a duplicate name was rejected earlier", () => {
+    const samples = Array.from({ length: 5 * 168 }, (_, i) => ({
+      time: new Date(Date.UTC(2000, 0, 1) + (Math.floor(i / 168) * 365 * 24 + (i % 168)) * 3600000),
+      value: Math.sin(i * 1.7),
+    }));
+    const { fit, selection } = selectConstituents(samples, {
+      candidates: [{ name: "P1", comparison: "P1" }, { name: "K1" }, { name: "P1" }],
+      minSnr: 0,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selection).toMatchObject([
+      { name: "P1", kept: false, reason: "rayleigh", conflict: "P1" },
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(fit.constituents.map((c) => c.name)).toEqual(["K1"]);
+  });
+
+  test("returns only constituents meeting SNR and reports its dropped names", () => {
     const { fit, selection } = selectConstituents(record(30), {
       candidates: [{ name: "Z0" }, { name: "M2" }, { name: "S2" }, { name: "MSf" }],
       minSnr: 50,
@@ -334,6 +504,7 @@ describe("selectConstituents", () => {
     expect(selection.find((s) => s.name === "MSf")).toMatchObject({ reason: "snr" });
     for (const c of fit.constituents)
       expect(selection.find((s) => s.name === c.name)!.snr).toBe(c.snr);
+    expect(fit.constituents.every((c) => c.snr! >= 50)).toBe(true);
   });
 
   test("rejects records too sparse for the candidates they resolve", () => {
