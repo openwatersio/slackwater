@@ -25,12 +25,15 @@ class IwlsClient internal constructor(
 
     suspend fun stationList(): List<IwlsStation> = decoding(get(IwlsFetch.stationsUrl), IwlsFetch::decodeStations)
 
-    /** The live station record for a public CHS code, with operating status and its listed series. */
-    suspend fun observationStation(stationCode: String): String = get(IwlsFetch.observationStationUrl(stationCode))
+    /** The one station whose public code is exactly `code` and that serves `series`, or null when there is not exactly one. */
+    suspend fun station(code: String, series: String): IwlsStation? {
+        val stations = decoding(get(IwlsFetch.observationStationUrl(code)), IwlsFetch::decodeStations)
+        return stations.filter { it.code == code && series in it.timeSeries }.singleOrNull()
+    }
 
-    /** Five-minute observed water levels, including the provider's quality flags. */
-    suspend fun waterLevelObservations(stationId: String, window: ChsChunk): String =
-        get(IwlsFetch.waterLevelObservationsUrl(stationId, window))
+    /** Five-minute observed water levels (`wlo`), with the provider's quality flags. */
+    suspend fun waterLevelObservations(stationId: String, window: ChsChunk): List<IwlsObservation> =
+        decoding(get(IwlsFetch.waterLevelObservationsUrl(stationId, window)), IwlsFetch::decodeObservations)
 
     suspend fun metadata(stationId: String): IwlsMetadata =
         decoding(get(IwlsFetch.metadataUrl(stationId)), IwlsFetch::decodeMetadata)

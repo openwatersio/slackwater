@@ -71,7 +71,12 @@ data class IwlsStation(
     val latitude: Double,
     val longitude: Double,
     val timeSeries: List<String>,
+    /** The public CHS code, such as `07120`, absent from some records; [IwlsClient.station] matches it exactly. */
+    val code: String? = null,
 )
+
+/** One observed reading: epoch milliseconds, the provider's value, and its quality flag when IWLS sends one. */
+data class IwlsObservation(val tMillis: Long, val value: Double, val qcFlagCode: String?)
 
 data class IwlsMetadata(val floodDirection: Double?, val ebbDirection: Double?)
 

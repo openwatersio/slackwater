@@ -81,6 +81,7 @@ object IwlsFetch {
             station.requireNumber("longitude"),
             (station["timeSeries"] as? JsonArray ?: throw IllegalArgumentException("IWLS timeSeries must be an array"))
                 .map { it.jsonObject.requireString("code") },
+            station.optionalString("code"),
         )
     }
 
@@ -100,16 +101,22 @@ object IwlsFetch {
     }
 
     /** Samples in response order, dropping a timestamp only when it repeats the one just kept. */
-    fun decode(json: String): List<ChsSample> {
-        val samples = ArrayList<ChsSample>()
+    fun decode(json: String): List<ChsSample> = decodeRows(json, { it.tMillis }) { t, value, _ -> ChsSample(t, value) }
+
+    /** Observations by the rules of [decode], keeping each row's quality flag; a dropped repeat's flag is dropped with it. */
+    fun decodeObservations(json: String): List<IwlsObservation> =
+        decodeRows(json, { it.tMillis }) { t, value, row -> IwlsObservation(t, value, row.optionalString("qcFlagCode")) }
+
+    private fun <T> decodeRows(json: String, time: (T) -> Long, make: (Long, Double, JsonObject) -> T): List<T> {
+        val rows = ArrayList<T>()
         for (element in Json.parseToJsonElement(json).jsonArray) {
             val row = element.jsonObject
             // Both fields are required even on a row whose date is skipped, as Swift's Codable decode requires them.
             val value = row.requireNumber("value")
             val t = parseEventDate(row.requireString("eventDate")) ?: continue
-            if (samples.lastOrNull()?.tMillis != t) samples += ChsSample(t, value)
+            if (rows.lastOrNull()?.let(time) != t) rows += make(t, value, row)
         }
-        return samples
+        return rows
     }
 
     fun onGrid(samples: List<ChsSample>, grid: IwlsSampleGrid = IwlsSampleGrid.fifteenMinutes): List<ChsSample> =
@@ -125,13 +132,15 @@ object IwlsFetch {
 
     val stationsUrl: URL get() = URL("$BASE/stations")
 
+    private val PUBLIC_CODE = Regex("[0-9]{5}")
+
     internal fun observationStationUrl(stationCode: String): URL {
-        if (stationCode.isBlank()) throw IwlsException.Permanent("invalid public CHS station code")
-        return URL("$stationsUrl?code=${URLEncoder.encode(stationCode, "UTF-8")}")
+        if (!PUBLIC_CODE.matches(stationCode)) throw IwlsException.Permanent("invalid public CHS station code")
+        return URL("$stationsUrl?code=$stationCode")
     }
 
     internal fun waterLevelObservationsUrl(stationId: String, window: ChsChunk): URL =
-        dataUrl("wlo", stationId, window, "FIVE_MINUTES")
+        dataUrl("wlo", stationId, window, IwlsSampleGrid(5).resolution)
 
     fun dataUrl(code: String, stationId: String, chunk: ChsChunk, grid: IwlsSampleGrid = IwlsSampleGrid.fifteenMinutes): URL {
         if (code !in FIT_SERIES) throw IwlsException.Permanent("invalid IWLS series request")
