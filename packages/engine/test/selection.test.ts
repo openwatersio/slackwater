@@ -367,6 +367,22 @@ describe("selectConstituents", () => {
     expect(selected.fit.maxCoefficientCorrelation).toBeUndefined();
   });
 
+  test("conditions a sparse design before applying SNR", () => {
+    // On the unresolved two-line fit, the inflated confidence intervals put
+    // both real lines below the SNR bound. Once the lower-priority line is
+    // correlation-cut, the kept line's SNR is meaningful.
+    const selected = selectConstituents(seasonalRecord(5), {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 12,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(selected.fit.constituents[0].snr).toBeGreaterThan(12);
+  });
+
   test("keeps sparse separated pairs and complete records under the same explicit bound", () => {
     const sparse = selectConstituents(seasonalRecord(5), {
       candidates: [{ name: "M2" }, { name: "N2" }],
