@@ -227,7 +227,7 @@ export function fitVersionCases(engine) {
       run: () =>
         select(seasonal, {
           candidates: [{ name: "K1" }, { name: "P1" }],
-          minSnr: 0,
+          minSnr: 12,
           maxCoefficientCorrelation: 0.8,
         }),
     },

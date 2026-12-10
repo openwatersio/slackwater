@@ -383,6 +383,27 @@ describe("selectConstituents", () => {
     expect(selected.fit.constituents[0].snr).toBeGreaterThan(12);
   });
 
+  test("keeps a lower-priority line when only it clears SNR in the unresolved fit", () => {
+    const samples = seasonalRecord(5).map(({ time }, i) => {
+      const state = astro(time);
+      const c = constituents.P1;
+      const { f, u } = c.correction(state);
+      return {
+        time,
+        value: f * Math.cos(((c.value(state) + u) * Math.PI) / 180) + Math.sin(i * 1.7) * 0.05,
+      };
+    });
+    const selected = selectConstituents(samples, {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 12,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: false, reason: "correlation", conflict: "P1" },
+      { name: "P1", kept: true },
+    ]);
+  });
+
   test("keeps sparse separated pairs and complete records under the same explicit bound", () => {
     const sparse = selectConstituents(seasonalRecord(5), {
       candidates: [{ name: "M2" }, { name: "N2" }],
