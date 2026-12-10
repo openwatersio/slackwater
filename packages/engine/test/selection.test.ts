@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { astro, constituents, foremanCandidates, selectConstituents } from "../src/index.js";
+import { astro, constituents, fit, foremanCandidates, selectConstituents } from "../src/index.js";
 import { foremanLines } from "../src/node-corrections/foreman.js";
 
 // Foreman (1977), Appendix 1: each standard constituent's frequency in cycles per hour. mu2's
@@ -393,6 +393,11 @@ describe("selectConstituents", () => {
         value: f * Math.cos(((c.value(state) + u) * Math.PI) / 180) + Math.sin(i * 1.7) * 0.05,
       };
     });
+    const joint = fit(samples, ["K1", "P1"], { confidence: true });
+    expect(joint.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.8);
+    expect(joint.constituents.find((c) => c.name === "K1")!.snr).toBeLessThan(12);
+    expect(joint.constituents.find((c) => c.name === "P1")!.snr).toBeGreaterThan(12);
+
     const selected = selectConstituents(samples, {
       candidates: [{ name: "K1" }, { name: "P1" }],
       minSnr: 12,
