@@ -101,7 +101,7 @@ export interface FitOptions {
  * rounding of it. `test/fit-version.test.ts` fails when the cases move and it
  * wasn't raised.
  */
-export const fitVersion = 2;
+export const fitVersion = 3;
 
 const radians = Math.PI / 180;
 // UTide's defaults for its Cauchy weight function and for stopping (robustfit.py).

@@ -314,12 +314,33 @@ export function selectConstituents(
     return false;
   };
 
-  // SNR and correlation removal both refit the record, and robust weights can
-  // make either decision change after the other. Remove failed-SNR candidates
-  // first so a noisy high-priority constituent cannot correlation-cut a real
-  // lower-priority one. A correlation-cut candidate re-enters if its conflict
-  // is later removed by SNR or rank, then gets tested again on the new basis.
+  // SNR is not trustworthy on an ill-conditioned basis: inflated confidence
+  // intervals can make real constituents look insignificant, while an absent
+  // line can absorb a correlated real line and look significant. Condition
+  // the basis by caller priority first, then apply SNR. A correlation-cut
+  // candidate re-enters if its conflict is later removed by SNR or rank.
   for (;;) {
+    // Rayleigh only judges the calendar span. This optional pass tests the
+    // actual, nodally corrected design at the sample times.
+    const worst = result.maxCoefficientCorrelation;
+    if (
+      maxCoefficientCorrelation !== undefined &&
+      worst &&
+      worst.correlation > maxCoefficientCorrelation
+    ) {
+      const [a, b] = worst.constituents;
+      const remove = priorities.get(a)! > priorities.get(b)! ? a : b;
+      const conflict = remove === a ? b : a;
+      Object.assign(entry(remove), {
+        kept: false,
+        reason: "correlation",
+        conflict,
+        snr: undefined,
+      });
+      refit();
+      continue;
+    }
+
     let removed = false;
     for (const c of result.constituents) {
       const selected = entry(c.name);
@@ -335,27 +356,8 @@ export function selectConstituents(
       continue;
     }
 
-    // Rayleigh only judges the calendar span. This optional pass tests the
-    // actual, nodally corrected design at the sample times.
-    const worst = result.maxCoefficientCorrelation;
-    if (
-      maxCoefficientCorrelation === undefined ||
-      !worst ||
-      !(worst.correlation > maxCoefficientCorrelation)
-    ) {
-      if (retryCorrelationCuts()) continue;
-      break;
-    }
-    const [a, b] = worst.constituents;
-    const remove = priorities.get(a)! > priorities.get(b)! ? a : b;
-    const conflict = remove === a ? b : a;
-    Object.assign(entry(remove), {
-      kept: false,
-      reason: "correlation",
-      conflict,
-      snr: undefined,
-    });
-    refit();
+    if (retryCorrelationCuts()) continue;
+    break;
   }
   // Preserve fit's lazy condition-number getter rather than evaluating it for
   // every selection and turning it into an eager data property.

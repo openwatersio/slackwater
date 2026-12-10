@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { astro, constituents, foremanCandidates, selectConstituents } from "../src/index.js";
+import { astro, constituents, fit, foremanCandidates, selectConstituents } from "../src/index.js";
 import { foremanLines } from "../src/node-corrections/foreman.js";
 
 // Foreman (1977), Appendix 1: each standard constituent's frequency in cycles per hour. mu2's
@@ -365,6 +365,48 @@ describe("selectConstituents", () => {
     ]);
     expect(selected.fit.constituents.map((c) => c.name)).toEqual(["K1"]);
     expect(selected.fit.maxCoefficientCorrelation).toBeUndefined();
+  });
+
+  test("conditions a sparse design before applying SNR", () => {
+    // On the unresolved two-line fit, the inflated confidence intervals put
+    // both real lines below the SNR bound. Once the lower-priority line is
+    // correlation-cut, the kept line's SNR is meaningful.
+    const selected = selectConstituents(seasonalRecord(5), {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 12,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
+    expect(selected.fit.constituents[0].snr).toBeGreaterThan(12);
+  });
+
+  test("uses priority when an unresolved fit gives the lower-priority line higher SNR", () => {
+    const samples = seasonalRecord(5).map(({ time }, i) => {
+      const state = astro(time);
+      const c = constituents.P1;
+      const { f, u } = c.correction(state);
+      return {
+        time,
+        value: f * Math.cos(((c.value(state) + u) * Math.PI) / 180) + Math.sin(i * 1.7) * 0.05,
+      };
+    });
+    const joint = fit(samples, ["K1", "P1"], { confidence: true });
+    expect(joint.maxCoefficientCorrelation!.correlation).toBeGreaterThan(0.8);
+    expect(joint.constituents.find((c) => c.name === "K1")!.snr).toBeLessThan(12);
+    expect(joint.constituents.find((c) => c.name === "P1")!.snr).toBeGreaterThan(12);
+
+    const selected = selectConstituents(samples, {
+      candidates: [{ name: "K1" }, { name: "P1" }],
+      minSnr: 12,
+      maxCoefficientCorrelation: 0.8,
+    });
+    expect(selected.selection).toMatchObject([
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
+    ]);
   });
 
   test("keeps sparse separated pairs and complete records under the same explicit bound", () => {

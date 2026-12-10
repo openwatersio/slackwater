@@ -146,7 +146,7 @@ function predictions({ createTidePredictor }) {
  * computed when `run` is called.
  */
 export function fitVersionCases(engine) {
-  const { fit, selectConstituents, constituents } = engine;
+  const { astro, fit, selectConstituents, constituents } = engine;
   const year2015 = Date.UTC(2015, 0, 1);
   const short = record(engine, { days: 30, start: year2015, lines: TIDE.slice(0, 6), noise: 0.05, seed: 3 });
   const long = record(engine, { days: 450, start: year2015, lines: TIDE, noise: 0.2, seed: 5 });
@@ -163,6 +163,15 @@ export function fitVersionCases(engine) {
   // One week in each nominal year: its calendar span separates K1 and P1 by
   // Rayleigh, while the sample times leave their fitted coefficients correlated.
   const seasonal = long.filter((_, i) => i % (365 * 24) < 7 * 24);
+  const seasonalP1 = seasonal.map(({ time }, i) => {
+    const state = astro(time);
+    const c = constituents.P1;
+    const { f, u } = c.correction(state);
+    return {
+      time,
+      value: f * Math.cos(((c.value(state) + u) * Math.PI) / 180) + Math.sin(i * 1.7) * 0.05,
+    };
+  });
   // A year of hourly values, fitted for every catalog line the year separates from the rest.
   const year = long.slice(0, 365 * 24);
   const again = {
@@ -227,7 +236,17 @@ export function fitVersionCases(engine) {
       run: () =>
         select(seasonal, {
           candidates: [{ name: "K1" }, { name: "P1" }],
-          minSnr: 0,
+          minSnr: 12,
+          maxCoefficientCorrelation: 0.8,
+        }),
+    },
+    {
+      name: "an unresolved sparse selection decided by candidate priority",
+      solvers: ["qr"],
+      run: () =>
+        select(seasonalP1, {
+          candidates: [{ name: "K1" }, { name: "P1" }],
+          minSnr: 12,
           maxCoefficientCorrelation: 0.8,
         }),
     },
