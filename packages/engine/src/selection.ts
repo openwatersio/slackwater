@@ -314,13 +314,11 @@ export function selectConstituents(
     return false;
   };
 
-  // SNR is not trustworthy enough to remove every weak-looking line from an
-  // ill-conditioned basis: inflated confidence intervals can make both sides
-  // of a correlated pair look insignificant. It can still choose between the
-  // pair when exactly one side clears the bound; otherwise caller priority
-  // decides. Condition the basis that way, then apply SNR to the result. A
-  // correlation-cut candidate re-enters if its conflict is later removed by
-  // SNR or rank.
+  // SNR is not trustworthy on an ill-conditioned basis: inflated confidence
+  // intervals can make real constituents look insignificant, while an absent
+  // line can absorb a correlated real line and look significant. Condition
+  // the basis by caller priority first, then apply SNR. A correlation-cut
+  // candidate re-enters if its conflict is later removed by SNR or rank.
   for (;;) {
     // Rayleigh only judges the calendar span. This optional pass tests the
     // actual, nodally corrected design at the sample times.
@@ -331,16 +329,7 @@ export function selectConstituents(
       worst.correlation > maxCoefficientCorrelation
     ) {
       const [a, b] = worst.constituents;
-      const aFailsSnr = !(result.constituents.find((c) => c.name === a)!.snr! >= minSnr);
-      const bFailsSnr = !(result.constituents.find((c) => c.name === b)!.snr! >= minSnr);
-      const remove =
-        aFailsSnr !== bFailsSnr
-          ? aFailsSnr
-            ? a
-            : b
-          : priorities.get(a)! > priorities.get(b)!
-            ? a
-            : b;
+      const remove = priorities.get(a)! > priorities.get(b)! ? a : b;
       const conflict = remove === a ? b : a;
       Object.assign(entry(remove), {
         kept: false,

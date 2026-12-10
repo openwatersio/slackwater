@@ -383,7 +383,7 @@ describe("selectConstituents", () => {
     expect(selected.fit.constituents[0].snr).toBeGreaterThan(12);
   });
 
-  test("keeps a lower-priority line when only it clears SNR in the unresolved fit", () => {
+  test("uses priority when an unresolved fit gives the lower-priority line higher SNR", () => {
     const samples = seasonalRecord(5).map(({ time }, i) => {
       const state = astro(time);
       const c = constituents.P1;
@@ -399,8 +399,8 @@ describe("selectConstituents", () => {
       maxCoefficientCorrelation: 0.8,
     });
     expect(selected.selection).toMatchObject([
-      { name: "K1", kept: false, reason: "correlation", conflict: "P1" },
-      { name: "P1", kept: true },
+      { name: "K1", kept: true },
+      { name: "P1", kept: false, reason: "correlation", conflict: "K1" },
     ]);
   });
 
