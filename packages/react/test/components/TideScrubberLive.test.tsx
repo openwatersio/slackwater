@@ -80,28 +80,24 @@ describe("TideScrubber live readings", () => {
     expect(html({ live: [] })).toBe(html({}));
   });
 
-  test("the dot turns blue on live readings and is white everywhere else", async () => {
+  test("the dot is white on live readings and blue on predictions", async () => {
     const onLive = render(strip({ live: readings(2) }));
     await settles(() => expect(spoken()).toContain("3.5"));
-    // Blue against the white live line it rides.
-    expect(ridingDot(onLive.container).style.backgroundColor).toContain("--sw-graph-line");
-    expect(ridingDot(onLive.container).style.boxShadow).toContain("--sw-graph-line");
+    const liveLine = onLive.container.querySelector("[data-live-line]")!;
+    expect(ridingDot(onLive.container).style.backgroundColor).toBe(liveLine.getAttribute("stroke"));
+    expect(ridingDot(onLive.container).style.boxShadow).toContain("--sw-paper");
     onLive.unmount();
 
-    // On the prediction it is the white dot every strip has, readings or not.
     const ahead = render(strip({ live: readings(2), selected: NOW + 6 * H }));
     await settles(() => expect(spoken()).toContain("0.5"));
-    expect(ridingDot(ahead.container).style.backgroundColor).toBe("");
-    expect(ridingDot(ahead.container).className).toContain("bg-white");
-    // Its usual white glow, not a shadow with no colour in it.
-    expect(ridingDot(ahead.container).style.boxShadow).toContain("255");
+    expect(ridingDot(ahead.container).style.backgroundColor).toContain("--sw-graph-line");
+    expect(ridingDot(ahead.container).style.boxShadow).toContain("--sw-graph-line");
   });
 
-  test("the dot stays white on a strip with no readings", async () => {
+  test("the dot is blue on a strip with no readings", async () => {
     const view = render(strip());
     await settles(() => expect(spoken()).toContain("1.5"));
-    expect(ridingDot(view.container).style.backgroundColor).toBe("");
-    expect(ridingDot(view.container).className).toContain("bg-white");
+    expect(ridingDot(view.container).style.backgroundColor).toContain("--sw-graph-line");
   });
 
   test("the scale makes room for water above every predicted high", async () => {
@@ -183,7 +179,9 @@ describe("TideScrubber live drawing", () => {
     const view = render(strip({ live: readings(2, 6, NOW - 2 * H) }));
     await settles(() => expect(stretches(view.container)).toHaveLength(1));
     const [stretch] = stretches(view.container);
-    expect(stretch.querySelector("[data-live-end]")).not.toBeNull();
+    expect(stretch.querySelector("[data-live-end]")?.getAttribute("stroke")).toContain(
+      "--sw-paper",
+    );
     expect(stretch.querySelector("[data-live-drop]")).toBeNull();
   });
 
@@ -196,6 +194,9 @@ describe("TideScrubber live drawing", () => {
     await settles(() => {
       expect(opacity(stretch.querySelector("[data-live-ground]"))).toBe(1);
       expect(opacity(stretch.querySelector("[data-live-line]"))).toBe(1);
+      expect(stretch.querySelector("[data-live-ghost]")?.getAttribute("stroke")).toContain(
+        "--sw-graph-line",
+      );
     });
   });
 

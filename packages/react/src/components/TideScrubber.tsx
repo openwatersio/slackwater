@@ -109,10 +109,9 @@ function drawTide(
   // Thinned across the whole strip, so a stretch keeps the labels the whole strip shows there.
   const times = thinLabels(turns);
   const marks = turns.filter((e) => shows(e.time, EDGE_MS));
-  const nowLevel =
-    now !== undefined && now >= g.start && now <= g.end
-      ? (live?.level(now) ?? levelAt(timeline, new Date(now)))
-      : undefined;
+  const nowInStrip = now !== undefined && now >= g.start && now <= g.end;
+  const liveNow = nowInStrip ? live?.level(now) : undefined;
+  const nowLevel = liveNow ?? (nowInStrip ? levelAt(timeline, new Date(now)) : undefined);
   const front = live?.front ?? false;
   const fades = { transition: `opacity ${FRONT_MS}ms, stroke-width ${FRONT_MS}ms` };
   const stretches = (live?.levels.stretches ?? [])
@@ -303,7 +302,7 @@ function drawTide(
               data-live-ghost=""
               d={s.ghost}
               fill="none"
-              stroke={C.foam}
+              stroke={C.line}
               strokeOpacity={0.3}
               strokeWidth={1.25}
               strokeDasharray="2 5"
@@ -404,7 +403,14 @@ function drawTide(
         },
       )}
 
-      {nowLevel !== undefined && <circle cx={g.x(now!)} cy={y(nowLevel)} r={3.5} fill={C.paper} />}
+      {nowLevel !== undefined && (
+        <circle
+          cx={g.x(now!)}
+          cy={y(nowLevel)}
+          r={3.5}
+          fill={liveNow === undefined ? C.line : C.paper}
+        />
+      )}
 
       {dayChrome}
     </>
@@ -653,8 +659,7 @@ function TideStrip({
       dot: {
         size: 13,
         glow: 4,
-        // Blue on live readings, where white would be lost against the white line; on the prediction, the white dot every strip has.
-        color: levels && ((t) => (levels.gapAt(t) === undefined ? undefined : C.line)),
+        color: (t) => (levels?.gapAt(t) === undefined ? C.line : C.paper),
       },
       stops: tideStops(extremes, peaks),
       targets: (stops, first, last) =>
