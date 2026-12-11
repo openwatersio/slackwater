@@ -1,5 +1,15 @@
 # @neaps/tide-predictor
 
+## 1.0.0-beta.20
+
+### Minor Changes
+
+- [#627](https://github.com/openwatersio/slackwater/pull/627) [`5a9e0de`](https://github.com/openwatersio/slackwater/commit/5a9e0de0541cdab6fdf79f735e04320b648a3c17) Thanks [@eddycoriolis](https://github.com/eddycoriolis)! - Report the exact fitted design's condition number and worst coefficient correlation, and let constituent selection apply a caller-chosen correlation bound to sparse records. Selection now refits until every retained constituent satisfies the requested SNR, even without a correlation bound; this selection change is reflected in fit version 2.
+
+### Patch Changes
+
+- [#629](https://github.com/openwatersio/slackwater/pull/629) [`52c9046`](https://github.com/openwatersio/slackwater/commit/52c904693498dc1d3fbb74c665270d61ecc1e669) Thanks [@eddycoriolis](https://github.com/eddycoriolis)! - Condition constituent selection against the coefficient-correlation bound before applying SNR, so inflated confidence intervals from an unresolved basis do not remove real lines.
+
 ## 1.0.0-beta.19
 
 ### Patch Changes
