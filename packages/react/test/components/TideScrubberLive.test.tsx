@@ -179,7 +179,9 @@ describe("TideScrubber live drawing", () => {
     const view = render(strip({ live: readings(2, 6, NOW - 2 * H) }));
     await settles(() => expect(stretches(view.container)).toHaveLength(1));
     const [stretch] = stretches(view.container);
-    expect(stretch.querySelector("[data-live-end]")?.getAttribute("stroke")).toContain("--sw-paper");
+    expect(stretch.querySelector("[data-live-end]")?.getAttribute("stroke")).toContain(
+      "--sw-paper",
+    );
     expect(stretch.querySelector("[data-live-drop]")).toBeNull();
   });
 
@@ -192,7 +194,9 @@ describe("TideScrubber live drawing", () => {
     await settles(() => {
       expect(opacity(stretch.querySelector("[data-live-ground]"))).toBe(1);
       expect(opacity(stretch.querySelector("[data-live-line]"))).toBe(1);
-      expect(stretch.querySelector("[data-live-ghost]")?.getAttribute("stroke")).toContain("--sw-graph-line");
+      expect(stretch.querySelector("[data-live-ghost]")?.getAttribute("stroke")).toContain(
+        "--sw-graph-line",
+      );
     });
   });
 

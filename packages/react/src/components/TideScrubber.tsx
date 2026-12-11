@@ -404,7 +404,12 @@ function drawTide(
       )}
 
       {nowLevel !== undefined && (
-        <circle cx={g.x(now!)} cy={y(nowLevel)} r={3.5} fill={liveNow === undefined ? C.line : C.paper} />
+        <circle
+          cx={g.x(now!)}
+          cy={y(nowLevel)}
+          r={3.5}
+          fill={liveNow === undefined ? C.line : C.paper}
+        />
       )}
 
       {dayChrome}
