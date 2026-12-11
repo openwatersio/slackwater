@@ -1,5 +1,11 @@
 # @neaps/api
 
+## 1.0.0-beta.11
+
+### Minor Changes
+
+- [#605](https://github.com/openwatersio/slackwater/pull/605) [`8633e6a`](https://github.com/openwatersio/slackwater/commit/8633e6a5bce1deb106edbc730ed8a6ea5ee224b1) Thanks [@gmann14](https://github.com/gmann14)! - Tide station search, bounding-box, and full listings include each station's `astronomical_bounds`, its lowest and highest astronomical tide in meters above chart datum, as proximity listings and station lookups already did, so a list can rank stations by tide range without fetching each one. Stations the database has no bounds for leave the field out.
+
 ## 1.0.0-beta.10
 
 ### Patch Changes

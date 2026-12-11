@@ -1,5 +1,15 @@
 # @neaps/react
 
+## 1.0.0-beta.15
+
+### Patch Changes
+
+- [#605](https://github.com/openwatersio/slackwater/pull/605) [`8633e6a`](https://github.com/openwatersio/slackwater/commit/8633e6a5bce1deb106edbc730ed8a6ea5ee224b1) Thanks [@gmann14](https://github.com/gmann14)! - When stations share a pin's cell on `StationsMap`, a harmonic station still wins over a subordinate, and between two of the same type the one with the larger tide range now wins, read from the listing's `astronomical_bounds`. Current stations and tide stations listed without bounds come after those with a range, then by station ID as before. Within each label layer (names, gauge readings, and other readings), labels that would overlap give way in the same order. An older `@slackwater/api` or an injected data source that leaves the field out keeps the order by ID.
+
+- [#631](https://github.com/openwatersio/slackwater/pull/631) [`114a338`](https://github.com/openwatersio/slackwater/commit/114a3381f29d2dd126c71ca7b4733e830b43548d) Thanks [@clarkbw](https://github.com/clarkbw)! - Match tide chart dots to their lines: white for live readings and blue for predictions.
+- Updated dependencies [[`52c9046`](https://github.com/openwatersio/slackwater/commit/52c904693498dc1d3fbb74c665270d61ecc1e669), [`5a9e0de`](https://github.com/openwatersio/slackwater/commit/5a9e0de0541cdab6fdf79f735e04320b648a3c17)]:
+  - @slackwater/engine@1.0.0-beta.20
+
 ## 1.0.0-beta.14
 
 ### Minor Changes
