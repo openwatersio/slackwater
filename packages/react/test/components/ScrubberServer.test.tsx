@@ -222,7 +222,7 @@ describe("a selected moment", () => {
 });
 
 describe("without now", () => {
-  const NOW_DOT = 'fill="var(--sw-paper, #fcfcfc)"';
+  const NOW_DOT = 'fill="var(--sw-graph-line, #38bdf8)"';
 
   test("the server claims no now: no now dot, relative days, past, or Now pill", () => {
     const html = renderToString(tide({ selected: NOW + 6 * H }));
