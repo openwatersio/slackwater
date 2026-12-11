@@ -6,7 +6,7 @@ import java.time.Instant
 import javax.net.ssl.SSLHandshakeException
 import kotlin.test.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.*
 
 private class FakeServer(
@@ -212,7 +212,7 @@ class ClientTest {
 
     @Test fun sharesThePacerAndReleasesTheAttemptLockDuringBackoff() = runTest {
         val pacer = IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 }
-        val lock = Mutex()
+        val lock = IwlsAttemptLock()
         val starts = mutableListOf<Pair<String, Long>>()
         val firstFitStarted = CompletableDeferred<Unit>()
         val finishFirstFit = CompletableDeferred<Unit>()
@@ -248,6 +248,24 @@ class ClientTest {
         assertEquals(listOf("fit" to 0L, "observation" to 2500L, "preview" to 5000L, "fit" to 62500L), starts)
     }
 
+    @Test fun aCancelledLockWaiterDoesNotSendARequest() = runTest {
+        val lock = IwlsAttemptLock()
+        var requests = 0
+        val client = IwlsClient(IwlsTransport {
+            assertTrue(lock.mutex.isLocked)
+            requests++
+            IwlsResponse(200, "[]", null)
+        }, lock)
+
+        lock.mutex.withLock {
+            val waiter = launch(start = CoroutineStart.UNDISPATCHED) { client.stationList() }
+            assertEquals(0, requests)
+            waiter.cancelAndJoin()
+        }
+        client.stationList()
+        assertEquals(1, requests)
+    }
+
     @Test fun cancellationInterruptsABackoffAndSendsNothingMore() = runTest {
         val server = FakeServer(429, 200, retryAfter = "600")
         val client = IwlsClient(server.transport, IwlsPacer(0))
@@ -261,7 +279,7 @@ class ClientTest {
     @Test fun defaultClientsShareOnePacer() {
         assertSame(IwlsClient.sharedPacer, IwlsClient().pacer)
         assertSame(IwlsClient.sharedPacer, IwlsClient(FakeServer().transport).pacer)
-        assertSame(IwlsClient.sharedPacer, IwlsClient(FakeServer().transport, Mutex()).pacer)
+        assertSame(IwlsClient.sharedPacer, IwlsClient(FakeServer().transport, IwlsAttemptLock()).pacer)
         assertEquals(2_500L, IwlsClient.sharedPacer.intervalMillis)
     }
 }
