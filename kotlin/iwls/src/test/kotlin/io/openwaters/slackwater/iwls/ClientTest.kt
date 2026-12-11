@@ -6,6 +6,7 @@ import java.time.Instant
 import javax.net.ssl.SSLHandshakeException
 import kotlin.test.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.*
 
 private class FakeServer(
@@ -209,6 +210,44 @@ class ClientTest {
         assertEquals(2_500L, testScheduler.currentTime)
     }
 
+    @Test fun sharesThePacerAndReleasesTheAttemptLockDuringBackoff() = runTest {
+        val pacer = IwlsPacer(2_500_000_000L) { testScheduler.currentTime * 1_000_000 }
+        val lock = Mutex()
+        val starts = mutableListOf<Pair<String, Long>>()
+        val firstFitStarted = CompletableDeferred<Unit>()
+        val finishFirstFit = CompletableDeferred<Unit>()
+        val fit = IwlsClient(IwlsTransport {
+            starts += "fit" to testScheduler.currentTime
+            if (firstFitStarted.complete(Unit)) {
+                finishFirstFit.await()
+                IwlsResponse(503, null, "60")
+            } else {
+                IwlsResponse(200, "[]", null)
+            }
+        }, pacer, lock)
+        val preview = IwlsClient(IwlsTransport {
+            starts += "preview" to testScheduler.currentTime
+            IwlsResponse(200, "[]", null)
+        }, pacer, lock)
+        val observation = IwlsClient(IwlsTransport {
+            starts += "observation" to testScheduler.currentTime
+            IwlsResponse(200, "[]", null)
+        }, pacer)
+
+        val pendingFit = async { fit.series("wlp", "fit", firstChunk) }
+        firstFitStarted.await()
+        val pendingPreview = async(start = CoroutineStart.UNDISPATCHED) {
+            preview.series("wlp", "preview", firstChunk)
+        }
+        observation.observationStation("07120")
+        assertEquals(listOf("fit" to 0L, "observation" to 2500L), starts)
+
+        finishFirstFit.complete(Unit)
+        pendingPreview.await()
+        pendingFit.await()
+        assertEquals(listOf("fit" to 0L, "observation" to 2500L, "preview" to 5000L, "fit" to 62500L), starts)
+    }
+
     @Test fun cancellationInterruptsABackoffAndSendsNothingMore() = runTest {
         val server = FakeServer(429, 200, retryAfter = "600")
         val client = IwlsClient(server.transport, IwlsPacer(0))
@@ -222,6 +261,7 @@ class ClientTest {
     @Test fun defaultClientsShareOnePacer() {
         assertSame(IwlsClient.sharedPacer, IwlsClient().pacer)
         assertSame(IwlsClient.sharedPacer, IwlsClient(FakeServer().transport).pacer)
+        assertSame(IwlsClient.sharedPacer, IwlsClient(FakeServer().transport, Mutex()).pacer)
         assertEquals(2_500L, IwlsClient.sharedPacer.intervalMillis)
     }
 }

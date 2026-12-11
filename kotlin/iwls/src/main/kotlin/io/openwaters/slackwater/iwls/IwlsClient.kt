@@ -9,19 +9,25 @@ import kotlin.math.ceil
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /** Fetches the contract's inputs for fitting on this device. Every call is cancellable. */
 class IwlsClient internal constructor(
     private val transport: IwlsTransport,
     internal val pacer: IwlsPacer,
+    private val attemptLock: Mutex? = null,
     private val sleep: suspend (Double) -> Unit,
 ) {
     // Every public client shares the process pacer, as the contract requires; only tests pace separately.
     constructor(transport: IwlsTransport = HttpUrlConnectionTransport()) : this(transport, sharedPacer)
 
-    internal constructor(transport: IwlsTransport, pacer: IwlsPacer) :
-        this(transport, pacer, { seconds -> delay(ceil(seconds * 1_000).toLong()) })
+    /** Share [attemptLock] among clients that serialize HTTP attempts, leaving it free during retries. */
+    constructor(transport: IwlsTransport, attemptLock: Mutex?) : this(transport, sharedPacer, attemptLock)
+
+    internal constructor(transport: IwlsTransport, pacer: IwlsPacer, attemptLock: Mutex? = null) :
+        this(transport, pacer, attemptLock, { seconds -> delay(ceil(seconds * 1_000).toLong()) })
 
     suspend fun stationList(): List<IwlsStation> = decoding(get(IwlsFetch.stationsUrl), IwlsFetch::decodeStations)
 
@@ -46,14 +52,18 @@ class IwlsClient internal constructor(
         throw IwlsException.Permanent("IWLS sent a response that could not be read", e)
     }
 
+    private suspend fun send(url: URL): IwlsResponse {
+        pacer.await()
+        return transport.get(url)
+    }
+
     private suspend fun get(url: URL): String {
         var attempt = 0
         while (true) {
             attempt += 1
-            pacer.await()
             var failure: Exception? = null
             var response = try {
-                transport.get(url)
+                attemptLock?.withLock { send(url) } ?: send(url)
             } catch (e: Exception) {
                 // A failure that arrives because the caller cancelled is the cancellation, not a retry.
                 currentCoroutineContext().ensureActive()
