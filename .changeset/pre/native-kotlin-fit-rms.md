@@ -4,4 +4,4 @@ _:
   pr: 525
 ---
 
-Kotlin’s harmonic fit avoids overflow when calculating RMS error for very large finite samples.
+Kotlin’s harmonic fit uses `hypot` to avoid overflow from squaring large residuals when calculating RMS error.

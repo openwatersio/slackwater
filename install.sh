@@ -35,9 +35,12 @@ TARGET="${os}-${arch}"
 # Only linux-x64 and darwin-arm64 binaries are available
 if [ "$TARGET" != "linux-x64" ] && [ "$TARGET" != "darwin-arm64" ]; then
   echo "Error: no pre-built binary for ${TARGET}." >&2
-  echo "Install via npm instead: npm install -g @slackwater/cli" >&2
+  echo "Install via npm instead: npm install -g @slackwater/cli@beta" >&2
   exit 1
 fi
+
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
 
 # Resolve the release tag. Every package in the repo gets its own GitHub release,
 # and only @slackwater/cli releases carry binaries, so releases/latest can't be used.
@@ -49,15 +52,26 @@ if [ -n "$SLACKWATER_VERSION" ]; then
     *)              TAG="${TAG_PREFIX}${SLACKWATER_VERSION#v}" ;;
   esac
 else
-  TAG=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=100" \
-    | awk -F'"' -v prefix="$TAG_PREFIX" '
+  TAG=""
+  page=1
+  while :; do
+    curl -fsSL -D "$TMPDIR/headers" \
+      "https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}" > "$TMPDIR/releases"
+    candidate=$(awk -F'"' -v prefix="$TAG_PREFIX" '
         $2 == "tag_name" { tag = $4 }
         $2 == "draft" { draft = ($3 ~ /true/) }
         $2 == "prerelease" && !draft && index(tag, prefix) == 1 {
           if ($3 ~ /false/ && stable == "") stable = tag
           if (newest == "") newest = tag
         }
-        END { print (stable != "" ? stable : newest) }')
+        END { print (stable != "" ? "stable:" stable : newest) }' "$TMPDIR/releases")
+    case "$candidate" in
+      stable:*) TAG=${candidate#stable:}; break ;;
+      *)        TAG=${TAG:-$candidate} ;;
+    esac
+    grep -iq '^link:.*rel="next"' "$TMPDIR/headers" || break
+    page=$((page + 1))
+  done
 fi
 
 if [ -z "$TAG" ]; then
@@ -71,9 +85,6 @@ BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 echo "Installing slackwater ${TAG#"$TAG_PREFIX"} (${TARGET})..."
 
 # Download archive and checksums
-TMPDIR=$(mktemp -d)
-trap 'rm -rf "$TMPDIR"' EXIT
-
 curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "${TMPDIR}/${ARCHIVE}"
 curl -fsSL "${BASE_URL}/checksums.txt" -o "${TMPDIR}/checksums.txt"
 
@@ -112,7 +123,7 @@ if ! "${TMPDIR}/slackwater" --version >/dev/null 2>"${TMPDIR}/run.log"; then
   if [ "$os" = "linux" ] && grep -q "shared libraries" "${TMPDIR}/run.log"; then
     echo "The Linux binary needs libstdc++ and libatomic. On Debian or Ubuntu:" >&2
     echo "  sudo apt-get install libstdc++6 libatomic1" >&2
-    echo "Or install with npm, which runs on your existing Node: npm install -g @slackwater/cli" >&2
+    echo "Or install with npm, which runs on your existing Node: npm install -g @slackwater/cli@beta" >&2
   fi
   exit 1
 fi

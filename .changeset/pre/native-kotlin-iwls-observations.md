@@ -1,7 +1,7 @@
 ---
-"@slackwater/native": minor
+"@slackwater/native": major
 _:
   pr: 624
 ---
 
-Kotlin’s IWLS client resolves five-digit station codes with `station(code, series)` and fetches up to a week of observed water levels with `waterLevelObservations(stationId, window)`. Readings include `qcFlagCode` and requests share the prediction client’s pacing and retries.
+Rebuild consumers of Kotlin’s `IwlsStation`. Java callers must pass the station code as the sixth constructor argument, or `null` if unknown. Use `station(code, series)` to look up a five-digit code and `waterLevelObservations(stationId, window)` for up to a week of readings with `qcFlagCode`. Both calls share the prediction client’s pacing and retries.

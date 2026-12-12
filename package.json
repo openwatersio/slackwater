@@ -18,7 +18,7 @@
     "benchmarks:extremes": "node benchmarks/extremes.ts",
     "benchmarks:subordinate-datums": "node benchmarks/subordinate-datums.ts",
     "changeset": "changeset",
-    "version": "changeset version && npm install --package-lock-only --ignore-scripts"
+    "version": "node scripts/native-notes.mjs --check && changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",

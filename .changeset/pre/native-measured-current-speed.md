@@ -1,7 +1,7 @@
 ---
-"@slackwater/native": patch
+"@slackwater/native": major
 _:
   pr: 569
 ---
 
-Set `magnitudeIsKnown` to `true` for a measured current speed with unknown direction to avoid a false bearing or slack. Rebuild Kotlin consumers compiled against an earlier artifact. When using `CurrentPoint.copy` to change signed speed, also supply the matching magnitude, direction and flag.
+Rebuild Kotlin consumers because `CurrentPoint.copy` changed. When copying a point with a new signed speed, supply the matching magnitude, direction and `magnitudeIsKnown` flag. In both engines set `magnitudeIsKnown` to `true` for a measured current speed with unknown direction to avoid a false bearing or slack.

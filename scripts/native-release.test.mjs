@@ -34,6 +34,7 @@ function fixture(t, version = "2.0.0") {
   const write = (path, data) => writeFileSync(join(cwd, path), data);
   mkdirSync(join(cwd, "native"));
   mkdirSync(join(cwd, ".changeset/pre"), { recursive: true });
+  write("package.json", JSON.stringify({ private: true, workspaces: ["native"] }));
   if (version.includes("-beta.")) write(".changeset/pre.json", '{"mode":"pre","tag":"beta"}');
   write(
     "native/package.json",
@@ -43,8 +44,8 @@ function fixture(t, version = "2.0.0") {
     "native/CHANGELOG.md",
     `# Native\n\n## ${version}\n\n- Refit saved models.\n\n## 1.0.0\n\nEarlier release.\n`,
   );
-  function notes(tag = `v${version}`) {
-    return spawnSync(process.execPath, [join(root, "scripts/native-notes.mjs"), tag], {
+  function notes(tag = `v${version}`, ...args) {
+    return spawnSync(process.execPath, [join(root, "scripts/native-notes.mjs"), tag, ...args], {
       cwd,
       encoding: "utf8",
     });
@@ -78,11 +79,59 @@ test("beta skips consumed changesets while stable rejects unconsumed native hist
     const result = notes();
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), "- Refit saved models.");
+    write(".changeset/late.md", '---\n"@slackwater/native": patch\n---\nNext release.\n');
+    const queued = notes();
+    assert.equal(queued.status, 0, queued.stderr);
+    assert.equal(queued.stdout, result.stdout);
+    assert.match(queued.stderr, /late/);
     write(".changeset/pre/done.md", sharedNote);
     if (version.includes("-beta.")) assert.equal(notes().status, 0);
     else assert.match(notes().stderr, /Pending native changesets: pre\/done/);
-    write(".changeset/late.md", sharedNote);
-    assert.match(notes().stderr, /Pending native changesets: .*late/);
+  }
+});
+
+test("manual stable tags cannot bypass the joint promotion", (t) => {
+  const { cwd, write, notes } = fixture(t);
+  mkdirSync(join(cwd, "engine"));
+  write("package.json", JSON.stringify({ private: true, workspaces: ["native", "engine"] }));
+  write(
+    "engine/package.json",
+    JSON.stringify({ name: "@slackwater/engine", version: "2.0.0-beta.4" }),
+  );
+  assert.match(notes().stderr, /engine must target 2\.0\.0/);
+  write("engine/package.json", JSON.stringify({ name: "@slackwater/engine", version: "2.0.0" }));
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], {
+      cwd,
+    });
+  git("init", "-b", "main");
+  git("add", ".");
+  git("commit", "-m", "Graduate");
+  git("tag", "v2.0.0-beta.0");
+  assert.equal(notes("v2.0.0").status, 0);
+  assert.notEqual(notes("v2.0.0", "--published").status, 0);
+  git("tag", "@slackwater/engine@2.0.0");
+  assert.equal(notes("v2.0.0", "--published").status, 0);
+  git("commit", "--allow-empty", "-m", "Later commit");
+  assert.match(notes("v2.0.0", "--published").stderr, /does not match the joint release commit/);
+  write(
+    "engine/package.json",
+    JSON.stringify({ name: "@slackwater/engine", version: "2.0.0", private: true }),
+  );
+  git("commit", "-am", "Make a public participant private");
+  assert.match(notes("v2.0.0", "--published").stderr, /engine is missing or private/);
+  git("commit", "--allow-empty", "-m", "Later manual tag");
+  assert.match(notes("v2.0.0", "--published").stderr, /engine is missing or private/);
+});
+
+test("the version command validates the marker and note IDs before moving anything", (t) => {
+  const { write, notes } = fixture(t, "2.0.0-beta.0");
+  write(".changeset/pre/same.md", sharedNote);
+  write(".changeset/same.md", npmNote);
+  assert.match(notes("--check").stderr, /Duplicate changeset ID/);
+  for (const mode of [undefined, "beta"]) {
+    write(".changeset/pre.json", JSON.stringify({ tag: "beta", mode }));
+    assert.match(notes("--check").stderr, /Invalid Changesets prerelease/);
   }
 });
 

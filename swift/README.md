@@ -6,7 +6,7 @@ Tide prediction is deterministic astronomy, not a live feed. Given a station's h
 constituents you can compute heights and the high/low turns for any minute, years ahead,
 with **zero network**. The `SlackwaterKit` product is a pure-Swift harmonic engine that does exactly that.
 
-The separate [`SlackwaterIWLS`](Sources/SlackwaterIWLS) product fetches CHS inputs directly on a user's device. It follows the shared [fetching contract](../docs/iwls-fetch.md) and has no dependency on the prediction engine. Pass `try IwlsSampleGrid(sampleMinutes: ChsTideFit.sampleMinutes)` (or `ChsCurrentFit.sampleMinutes` for currents) to the client's `series` call. Supported steps are 1, 3, 5, 15, and 60 minutes; the default is 15. `IwlsChunkCacheEntry` validates full-week endpoints and grid identity, keeps complete weeks indefinitely, and expires successfully empty weeks after 24 hours. Configure `IwlsChunkCache(directory:)` on the client for persistent fetch-through caching; the module owns storage, migration, synchronization, and backup exclusion. The application chooses the directory and requests station cleanup or reset.
+The separate [`SlackwaterIWLS`](Sources/SlackwaterIWLS) product fetches CHS inputs directly on a user's device. It follows the shared [fetching contract](../docs/iwls-fetch.md) and has no dependency on the prediction engine. Pass `try IwlsSampleGrid(sampleMinutes: ChsTideFit.sampleMinutes)` (or `ChsCurrentFit.sampleMinutes` for currents) to the client's `series` call. Supported steps are 1, 3, 5, 15, and 60 minutes; the default is 15. `IwlsChunkCacheEntry` validates full-week endpoints and grid identity, allows interior gaps, and expires successfully empty weeks after 24 hours. Weeks with both endpoints and valid samples can be reused indefinitely. Configure `IwlsChunkCache(directory:)` on the client for persistent fetch-through caching; the module owns storage, migration, synchronization, and backup exclusion. The application chooses the directory and requests station cleanup or reset.
 
 **It's all open — the engine MIT, the app GPL v3.** If you sail somewhere our numbers are
 off, read the code, check it against your home waters, and send a fix.
@@ -84,7 +84,7 @@ let rotary = CurrentStation(constituents: major, floodDirection: 20, ebbDirectio
 let vectors = rotary.speeds(from: start, to: end)
 ```
 
-`CurrentStation` and `SubordinateStation` accept optional flood and ebb bearings. Pass `nil` for unknown bearings instead of substituting zero. Their existing `floodDirection` and `ebbDirection` properties remain `Double` with a zero placeholder when missing; use the optional timeline `direction` to display a bearing. Empty or ineffective minor constituents without mean cross-flow use the one-axis fallback. Without minor-axis data, magnitude is `abs(speed)` and direction is the published flood or ebb bearing. A zero vector has no direction. A major-axis crossing with nonzero vector magnitude is not a slack event. Extrema use the major axis; windows use full current speed. `CurrentPoint(time:speed:)` defaults to absolute speed and no direction for caller-synthesized series. For an independently measured full speed with an unknown direction, pass `magnitudeIsKnown: true` to avoid substituting a phase bearing or inventing slack.
+`CurrentStation` and `SubordinateStation` accept optional flood and ebb bearings. Pass `nil` for unknown bearings instead of substituting zero. Their existing `floodDirection` and `ebbDirection` properties remain `Double` with a zero placeholder when missing; use the optional timeline `direction` to display a bearing. Empty or ineffective minor constituents without mean cross-flow use the one-axis fallback. Without minor-axis data, magnitude is `abs(speed)` and direction is the published flood or ebb bearing. A zero vector has no direction. At a rotary current’s major-axis crossing, slack requires a minor-axis speed below 1e-7 kn in magnitude. Extrema use the major axis; windows use full current speed. `CurrentPoint(time:speed:)` defaults to absolute speed and no direction for caller-synthesized series. For an independently measured full speed with an unknown direction, pass `magnitudeIsKnown: true` to avoid substituting a phase bearing or inventing slack.
 
 `maxima(from:to:)` returns true flood and ebb maxima only. `events(from:to:)` also retains `.minFlood` and `.minEbb`, lulls that do not reverse, as curve knots. Use `kind.isMaximum` to select peaks and `maxSpeeds` to rank only maxima. `events(from:to:)` and `slacks(from:to:)` return the `eventsByDay(from:to:)` events inside the window, widened to whole 10-minute steps, so an event's time does not depend on the window asked for. Each UTC day's slacks are searched from its own midnight, so a slack at midnight is listed once, and a current that barely reverses keeps both of its slacks, unless its speed turns more than once between two of the search's sample points ([#362](https://github.com/openwatersio/slackwater/issues/362)).
 
@@ -110,7 +110,7 @@ if let now = readCurrent(at: Date(), timeline: speeds, events: events, flood: 92
 let runs = slackRuns(speeds, events: events, threshold: defaultSlackThreshold)  // [SlackWindow], merged
 ```
 
-`readCurrent` reads `.slack` within one second of a slack event and `.maxFlood`, `.maxEbb`, `.minFlood` or `.minEbb` within one second of an extremum; otherwise the sign of the speed gives `.flooding` or `.ebbing`. `speeds.vector(at:flood:ebb:)` interpolates the full vector through bearings, so a set turning through north stays north and opposing flows cancel. A zero vector has no direction. A point with no `direction` whose `magnitude` is `abs(speed)`, as `CurrentPoint(time:speed:)` builds, is a one-axis sample unless `magnitudeIsKnown` is true: it takes the `flood` or `ebb` bearing for its sign, and the two need not be reciprocal. `slackWindow(_:around:threshold:)` returns the full-speed window containing a time, and `slackRuns` merges touching windows. `currentWindows` also returns each window’s `slackTimes`. A slack without a measured window remains a zero-width run; minima do not become slack events. A threshold at or below zero produces only zero-width slack runs.
+`readCurrent` reads `.slack` within one second of a slack event and `.maxFlood`, `.maxEbb`, `.minFlood` or `.minEbb` within one second of an extremum; otherwise the sign of the speed gives `.flooding` or `.ebbing`. `speeds.vector(at:flood:ebb:)` interpolates the full vector through bearings, so a set turning through north stays north and opposing flows cancel. A zero vector has no direction. A point with no `direction` whose `magnitude` is `abs(speed)`, as `CurrentPoint(time:speed:)` builds, is a one-axis sample unless `magnitudeIsKnown` is true: it takes the `flood` or `ebb` bearing for its sign, and the two need not be reciprocal. `slackWindow(_:around:threshold:)` returns the full-speed window containing a time, and `slackRuns` merges touching windows. Pass both samples and events to `currentWindows` for low-speed windows and their `slackTimes`. Scalar samples alone can miss a reversal between samples. A slack without a measured window remains a zero-width run; minima do not become slack events. A threshold at or below zero produces only zero-width slack runs.
 
 ```swift
 let heights = station.heights(from: start, to: end)
@@ -141,7 +141,7 @@ The synthetic inputs in `fixtures/harmonic-fit.json` cover 60- and 210-day windo
 
 ### Constituent definitions
 
-A harmonic constant only means something under the definition it was analyzed with. To predict or fit a line the catalog doesn't have, or defines differently, pass `ConstituentDefinition`s to `Station(constituents:offset:definitions:)`, `CurrentStation(constituents:…:definitions:)` or `fit(samples:constituents:definitions:)`. They have the same shape and rules as [`@slackwater/engine`'s catalog definitions](../packages/engine/README.md#catalog-definitions).
+A harmonic constant only means something under the definition it was analyzed with. To predict or fit a line the catalog doesn't have, or defines differently, pass `ConstituentDefinition`s to `Station(constituents:offset:definitions:)`, `CurrentStation(constituents:…:definitions:)` or `fit(samples:constituents:definitions:)`. See the [catalog definition fields](../packages/engine/README.md#catalog-definitions). Swift treats canonically equivalent Unicode names such as `K1` (Latin K, U+004B) and `K1` (Kelvin sign, U+212A) as the same key.
 
 ```swift
 let station = try Station(
@@ -158,6 +158,8 @@ Stations predict with IHO's nodal corrections by default. Pass `.schureman` for 
 ```swift
 let station = try Station(constituents: kartverket, nodeCorrections: .foreman(latitude: 59.9))
 ```
+
+Foreman changes the nodal corrections only. Before predicting with imported t_tide or UTide phases, add 180° to O2. For M7, add the difference between [Slackwater’s and the source’s equilibrium arguments](../packages/engine/docs/nodal-corrections.md#nodal-corrections) at the reference time used to fit the source phase. It can be 0° or 180° because the source wraps M2 to one turn before multiplying by 3.5. If the reference time is unknown or the source evaluated the argument at each sample, refit M7 with Slackwater. Kartverket records in `@slackwater/database` contain neither line.
 
 For NOAA tide constants, initialize `Station` with `nodeCorrections: .schureman, nodal: .yearly`. Each UTC calendar year uses its January 1 equilibrium arguments and July 2 corrections. A subordinate uses its harmonic reference's timing.
 
@@ -201,10 +203,16 @@ The module is named `SlackwaterKit` — not `Slackwater` — because the iOS app
 
 ## Releases
 
-Swift and Kotlin share [release notes](../native/CHANGELOG.md) and Git tags. The original `v1.0.0` shipped as `Neaps`. To try the first 2.0 beta, pin the exact version in your SwiftPM dependencies without the tag’s `v` prefix.
+Swift and Kotlin share [release notes](../native/CHANGELOG.md) and Git tags. The original `v1.0.0` shipped as `Neaps`. In SwiftPM, omit the tag’s `v` prefix. For the first 2.0 beta, pin the exact version.
 
 ```swift
 .package(url: "https://github.com/openwatersio/slackwater.git", exact: "2.0.0-beta.0")
+```
+
+Once 2.0.0 ships, use this range to accept compatible 2.x updates. To pin that release instead, replace `from: "2.0.0"` with `exact: "2.0.0"`.
+
+```swift
+.package(url: "https://github.com/openwatersio/slackwater.git", from: "2.0.0")
 ```
 
 Select `.product(name: "SlackwaterKit", package: "slackwater")` and replace `import Neaps` with `import SlackwaterKit`. Add `SlackwaterIWLS` from the same package if you fetch CHS inputs. Check the native notes for saved models to refit. Later native beta numbers can differ from npm package versions.

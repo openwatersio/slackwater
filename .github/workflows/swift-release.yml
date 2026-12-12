@@ -40,7 +40,7 @@ jobs:
       - name: Check the native version and extract its changelog entry
         run: |
           npm ci --ignore-scripts
-          node scripts/native-notes.mjs "$NATIVE_TAG" > "$RUNNER_TEMP/notes.md"
+          node scripts/native-notes.mjs "$NATIVE_TAG" --published > "$RUNNER_TEMP/notes.md"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: native-notes

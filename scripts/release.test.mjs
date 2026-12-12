@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +46,7 @@ function fixture(t, prerelease = false, series = "1.0.0") {
     return r.stdout.trim();
   }
   mkdirSync(join(cwd, ".changeset"));
+  symlinkSync(join(root, "scripts"), join(cwd, "scripts"), "dir");
   const workspaces = ["packages/engine", "packages/cli", "packages/untouched"];
   json("package.json", { private: true, workspaces });
   json("package-lock.json", { lockfileVersion: 3, packages: {} });
@@ -60,7 +69,7 @@ function fixture(t, prerelease = false, series = "1.0.0") {
   git("commit", "-m", "Fixture");
   const base = git("rev-parse", "HEAD");
   const version = prerelease ? `${series}-beta.2` : "1.0.1";
-  function bump() {
+  function bump({ stageOnly = false } = {}) {
     for (const path of workspaces.slice(0, 2)) {
       json(`${path}/package.json`, {
         ...read(`${path}/package.json`),
@@ -73,6 +82,7 @@ function fixture(t, prerelease = false, series = "1.0.0") {
       );
     }
     git("add", "packages");
+    if (stageOnly) return;
     git("commit", "-m", "Version Packages");
     return git("rev-parse", "HEAD");
   }
@@ -522,6 +532,133 @@ test("an npm package cannot leave the shared beta early or be left behind at pre
     /@slackwater\/engine must target 2\.0\.0/,
   );
   assert.deepEqual(f.log("publish.log"), []);
+});
+
+test("entering a later beta leaves stable versions alone and recovery uses the original channel", (t) => {
+  const f = fixture(t);
+  const stable = addNative(f, "2.0.0");
+  f.json(".changeset/pre.json", { mode: "pre", tag: "beta" });
+  f.git("add", ".changeset");
+  f.git("commit", "-m", "Enter the next beta cycle");
+  const enter = f.git("rev-parse", "HEAD");
+  const plan = f.command("plan", {}, stable);
+  success(plan);
+  assert.equal(plan.stdout.trim(), "count=0\nnative_tag=");
+  const recover = f.command("plan", {}, `recover:${stable}`);
+  success(recover);
+  assert.match(recover.stdout, /native_tag=v2\.0\.0$/m);
+  addNative(f, "2.1.0-beta.0");
+  const next = f.command("plan", {}, enter);
+  success(next);
+  assert.equal(next.stdout.trim(), "count=0\nnative_tag=v2.1.0-beta.0");
+});
+
+test("a late note stays queued while recovery publishes the versioned native and npm releases", (t) => {
+  const f = fixture(t, true, "2.0.0");
+  f.bump({ stageOnly: true });
+  const sha = addNative(f, "2.0.0-beta.0");
+  f.git("init", "--bare", "origin.git");
+  f.git("remote", "add", "origin", join(f.cwd, "origin.git"));
+  writeFileSync(
+    join(f.cwd, ".changeset/late.md"),
+    '---\n"@slackwater/native": patch\n---\nLate fix.\n',
+  );
+  f.git("add", ".changeset");
+  f.git("commit", "-m", "Fix a native bug during recovery");
+  const selection = `recover:${sha}`;
+  const check = f.run(process.execPath, [join(root, "scripts/native-notes.mjs"), "v2.0.0-beta.0"]);
+  success(check);
+  assert.match(check.stderr, /late/);
+  assert.equal(check.stdout.trim(), "Native changes.");
+  assert.ok(existsSync(join(f.cwd, ".changeset/late.md")));
+  success(f.command("pack", {}, selection));
+  success(f.command("publish", {}, selection));
+  success(f.command("finalize", {}, selection));
+  assert.equal(f.log("publish.log").length, 2);
+  assert.equal(f.git("tag", "--list", "v*"), "v2.0.0-beta.0");
+  assert.equal(f.git("tag", "--list", "@slackwater/*").split("\n").length, 2);
+});
+
+test("internal workspaces do not participate in the joint release", (t) => {
+  const f = fixture(t, true, "2.0.0");
+  const beta = addNative(f, "2.0.0-beta.0");
+  const pkg = JSON.parse(readFileSync(join(f.cwd, "package.json"), "utf8"));
+  pkg.workspaces.push("examples");
+  mkdirSync(join(f.cwd, "examples"));
+  f.json("examples/package.json", { name: "examples", private: true, version: "0.0.0" });
+  f.json("package.json", pkg);
+  f.git("add", "package.json", "examples");
+  f.git("commit", "-m", "Add private examples");
+  success(f.command("plan", {}, beta));
+  const base = f.git("rev-parse", "HEAD");
+  addNative(f, "2.0.0-beta.1");
+  const plan = f.command("plan", {}, base);
+  success(plan);
+  assert.equal(plan.stdout.trim(), "count=0\nnative_tag=v2.0.0-beta.1");
+});
+
+test("the first native beta keeps missing and private launch packages visible across later commits", (t) => {
+  const f = fixture(t, true, "2.0.0");
+  addNative(f, "2.0.0-beta.0");
+  f.git("tag", "v2.0.0-beta.0");
+  f.json("packages/untouched/package.json", {
+    name: "@slackwater/untouched",
+    version: "2.0.0-beta.1",
+    private: true,
+  });
+  f.git("commit", "-am", "Hide a public participant");
+  const hidden = f.git("rev-parse", "HEAD");
+  f.git("commit", "--allow-empty", "-m", "Unrelated push");
+  assert.match(f.command("plan", {}, hidden).stderr, /untouched is missing or private/);
+  f.json("package.json", {
+    private: true,
+    workspaces: ["packages/engine", "packages/cli", "native"],
+  });
+  f.git("commit", "-am", "Drop the participant");
+  const dropped = f.git("rev-parse", "HEAD");
+  f.git("commit", "--allow-empty", "-m", "Another push");
+  rmSync(join(f.cwd, ".changeset/pre.json"));
+  for (const name of ["engine", "cli"])
+    f.json(`packages/${name}/package.json`, { name: `@slackwater/${name}`, version: "2.0.0" });
+  f.git("add", "packages");
+  const exit = addNative(f, "2.0.0");
+  assert.match(f.command("plan", {}, dropped).stderr, /untouched is missing or private/);
+  assert.match(f.command("plan", {}, `recover:${exit}`).stderr, /untouched is missing or private/);
+});
+
+test("correcting a rejected 2.0 exit publishes the full set, including unchanged versions", (t) => {
+  const f = fixture(t, true, "2.0.0");
+  const base = addNative(f, "2.0.0-beta.0");
+  const change = (name, version, isPrivate = false) =>
+    f.json(`packages/${name}/package.json`, {
+      name: `@slackwater/${name}`,
+      version,
+      private: isPrivate,
+    });
+  rmSync(join(f.cwd, ".changeset/pre.json"));
+  change("engine", "2.0.0");
+  change("cli", "2.0.0");
+  f.git("add", "packages");
+  const rejected = addNative(f, "2.0.0");
+  assert.match(f.command("plan", {}, base).stderr, /untouched must target 2\.0\.0/);
+  change("untouched", "2.0.0");
+  f.git("commit", "-am", "Finish promoting the remaining package");
+  const complete = f.git("rev-parse", "HEAD");
+  for (const selection of [rejected, `recover:${complete}`]) {
+    const plan = f.command("plan", {}, selection);
+    success(plan);
+    assert.equal(plan.stdout.trim(), "count=3\nnative_tag=v2.0.0");
+  }
+  change("untouched", "2.0.0-beta.1", true);
+  f.git("commit", "-am", "Hide a beta from the public release");
+  assert.match(f.command("plan", {}, base).stderr, /missing or private/);
+  assert.match(f.command("plan", {}, `recover:${complete}`).stderr, /superseded/);
+  f.json("package.json", {
+    private: true,
+    workspaces: ["packages/engine", "packages/cli", "native"],
+  });
+  f.git("commit", "-am", "Drop the beta workspace");
+  assert.match(f.command("plan", {}, base).stderr, /missing or private/);
 });
 
 test("one Changesets queue advances affected betas and graduates all seven together", (t) => {

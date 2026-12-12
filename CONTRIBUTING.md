@@ -161,6 +161,8 @@ One Changesets workflow versions the six public npm packages and the private `@s
 
 The migration sets all seven versions to `2.0.0-beta.0`. Merging that version change to `main` releases the first beta automatically once checks pass. After that, Changesets opens or updates one **Version Packages** PR on `main` with the affected versions, changelogs and workspace lockfile. Review the PR and merge it to release those versions. Run `npm run test:release` to exercise versioning, packaging and recovery locally.
 
+Before merging any version change, including a beta, follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md). Preserve lasting guidance in maintained docs and have a maintainer review any retired specs or plans. If the bot's push to the version PR has no CI run, start one on its branch with `gh workflow run ci.yml --ref changeset-release/main`. Check the run matches the PR's current commit before merging.
+
 ### Release Notes
 
 Run `npm run changeset` at the repository root. Select every package affected by a user-visible change. Include `@slackwater/native` for Swift, Kotlin or either IWLS client. Name the language when only one port changes. For a change shared with TypeScript, select the affected npm packages in the same changeset.
@@ -178,11 +180,11 @@ Tide turns at midnight UTC now appear once in both short and full-day searches.
 
 Commit the new Markdown file in `.changeset/`. Empty frontmatter loses the summary. All seven packages share the root `.changeset/pre.json`, and each affected package advances its own beta counter. Changesets moves versioned beta entries into `.changeset/pre/`. Keep them there for the stable release.
 
-The release workflow checks that all seven packages target the same stable version during beta and exit together. The [station database](https://github.com/openwatersio/slackwater-database) ships separately. When changing beta series, check that its optional engine peer range includes the new prerelease and run the npm consumer rehearsal.
+The release workflow checks that all seven packages target 2.0.0 during this beta and exit together. After 2.0, a package can enter another beta independently. The [station database](https://github.com/openwatersio/slackwater-database) ships separately. When changing beta series, check that its optional engine peer range includes the new prerelease and run the npm consumer rehearsal with strict peer resolution.
 
 #### Releasing 2.0.0
 
-1. When all seven packages are ready for stable release, review the accumulated notes in `.changeset/pre/` for migration instructions and PR links. Follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md). Move lasting guidance into maintained docs, remove completed plans and have a maintainer review the changes.
+1. Review the accumulated notes in `.changeset/pre/` for migration instructions, PR links and advice specific to earlier betas. Update the install examples from `@beta` to the stable channel in the release PR.
 2. On a branch from current `main`, run `npm run changeset -- pre exit` once at the root. Commit the change to `"mode": "exit"` in `.changeset/pre.json` and merge it through a PR.
 3. Review the generated **Version Packages** PR. Check that all seven versions move to `2.0.0` together and that the changelogs include the relevant beta notes. Merge after CI passes. Check the npm versions, Git tags and [GitHub releases](https://github.com/openwatersio/slackwater/releases) for the merged commit.
 
@@ -199,6 +201,12 @@ See the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases
 Every main push runs CI, the full reference benchmarks, the npm and Actions lockfile checks, and the three-platform CLI build and smoke tests. A push that changes public workspace versions stages their built npm tarballs and checks each package entry point. Once the checks pass, the release job publishes those same tarballs in workspace dependency order with npm provenance and lifecycle scripts disabled. Each internal runtime dependency must already be on npm or precede the package in the same publish plan. After publication, the workflow reconciles GitHub releases and dispatches CLI distribution for the exact CLI tag.
 
 #### Release recovery
+
+Before merging a version PR, wait for it to include any new changesets, especially migration instructions. The tag includes all code on the merged commit. A late note in `.changeset/` stays queued for the next version PR even though its code ships in this release. Native notes still in `.changeset/pre/` block a stable release because Changesets must first collect that archive.
+
+Correct a partial 2.0 promotion on `main` by finishing the missing versions and notes together. The release planner selects the entire set on that correction. If the fix changes only release notes, run recovery with the original version commit. Finish recovering the joint release before merging another version PR. Recovery stops if any 2.0.0 participant has been superseded.
+
+SwiftPM can resolve the tag as soon as it is pushed. The remote consumer test needs that tag. If either native check fails, retry a transient failure on the original commit. For a source fix or a reverted release, cut a new version before tagging again.
 
 For a partial publish or transient failure, rerun the original workflow even if `main` has advanced. Its push range selects the versions and its tested SHA identifies their source. Existing npm versions must have that exact `gitHead`, and existing tags must resolve to that SHA. A delayed older version uses the npm `backfill` tag to preserve a newer `latest` or prerelease channel. Never move a release tag.
 

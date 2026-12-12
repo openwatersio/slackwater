@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/openwatersio/slackwater/main/instal
 ### npm
 
 ```sh
-npm install -g @slackwater/cli
+npm install -g @slackwater/cli@beta
 ```
 
 ### Download binary

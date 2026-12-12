@@ -27,6 +27,73 @@ const archives = [
   "slackwater-win-x64.zip",
 ];
 const tag = "@slackwater/cli@1.0.0-beta.11";
+test("the installer checks later pages for a stable CLI before using a prerelease", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "slackwater-install-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, "uname"),
+    '#!/bin/sh\nif [ "$1" = -s ]; then echo Linux; else echo x86_64; fi\n',
+    {
+      mode: 0o755,
+    },
+  );
+  writeFileSync(
+    join(dir, "curl"),
+    `#!${process.execPath}
+const { writeFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const url = new URL(args.find(arg => arg.startsWith("https://")));
+if (url.hostname === "github.com") {
+  console.log(url.pathname);
+  process.exit(42); // Stop at the first binary download.
+}
+const page = Number(url.searchParams.get("page") || 1);
+if (page > 2 || process.env.SLACKWATER_VERSION) process.exit(43);
+const nativeOnly = process.env.SCENARIO === "native";
+const stable = nativeOnly || process.env.SCENARIO === "stable";
+if (args.includes("-D")) writeFileSync(args[args.indexOf("-D") + 1],
+  page === 1 || stable ? 'link: <' + url.origin + url.pathname + '?per_page=100&page=' + (page + 1) + '>; rel="next"\\r\\n' : "");
+const cli = (version, prerelease, draft = false) => ({tag_name:"@slackwater/cli@" + version, draft, prerelease});
+const releases = page === 1
+  ? Array.from({length:100}, (_, i) => ({tag_name:"v2.0.0-beta."+i, draft:false, prerelease:true}))
+  : [cli(stable ? "1.0.0" : "2.0.0-beta.0", !stable)];
+if (page === 1 && !nativeOnly) {
+  releases[0] = cli("3.0.0", false, true);
+  releases[1] = cli("2.0.0-beta.1", true);
+}
+writeFileSync(1, JSON.stringify(releases, null, 2));
+if (page === 2 && process.env.SCENARIO === "failure") process.exit(22);
+`,
+    { mode: 0o755 },
+  );
+  function install(scenario, expected, version = "") {
+    const result = spawnSync("sh", [join(import.meta.dirname, "../install.sh")], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 10000,
+      env: {
+        ...process.env,
+        PATH: dir + delimiter + process.env.PATH,
+        SLACKWATER_VERSION: version,
+        SLACKWATER_INSTALL_DIR: dir,
+        SCENARIO: scenario,
+      },
+    });
+    assert.equal(result.status, expected ? 42 : 22, result.stdout + result.stderr);
+    if (expected)
+      assert.ok(
+        result.stdout.includes(`/download/@slackwater/cli@${expected}/${archives[0]}`),
+        result.stdout,
+      );
+    else assert.equal(result.stdout, "");
+  }
+  install("native", "1.0.0");
+  install("stable", "1.0.0");
+  install("beta", "2.0.0-beta.1");
+  install("failure", null);
+  install("pinned", "1.2.3", "v1.2.3");
+});
+
 test("manual distribution resolves the latest published CLI across pages; a release candidate only builds", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "slackwater-tag-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

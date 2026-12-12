@@ -4,6 +4,6 @@ _:
   pr: 460
 ---
 
-Keep incomplete IWLS weeks out of permanent caches, remember empty weeks for a day, and fetch on the fitting recipe’s sample grid. Bound Android request resources and retry truncated transfers.
+Fetch IWLS samples on the fitting recipe’s grid. Permanent caching requires both weekly endpoints but allows interior gaps. Empty weeks expire after 24 hours. Android bounds request resources and retries potentially truncated transfers.
 
 Move Swift chunk persistence and fetch-through caching into `SlackwaterIWLS`. Applications configure the cache directory and request cleanup.

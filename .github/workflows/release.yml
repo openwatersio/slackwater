@@ -76,7 +76,7 @@ jobs:
           if [[ "$REHEARSAL" == true ]]; then
             node scripts/release.mjs pack-all "$SELECTION" "$RUNNER_TEMP/npm-release"
             consumer=$(mktemp -d)
-            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz maplibre-gl react-map-gl
+            npm install --prefix "$consumer" --strict-peer-deps --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/npm-release/*.tgz maplibre-gl react-map-gl
             cd "$consumer"
             node --input-type=module -e '
               import { readFileSync } from "node:fs";

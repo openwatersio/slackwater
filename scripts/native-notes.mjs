@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import { readChangesets } from "@changesets/read";
-import { nativeTag, releaseNotes } from "./release.mjs";
+import { prereleaseState, releaseNotes, verifyNativeTag } from "./release.mjs";
 
 export async function nativeChangesets(root) {
   const ids = new Set();
@@ -24,14 +23,22 @@ export async function nativeChangesets(root) {
 }
 
 if (import.meta.main) {
-  const { version } = JSON.parse(readFileSync("native/package.json", "utf8"));
-  const expected = nativeTag(version);
-  if (process.argv[2] !== expected) throw new Error(`Expected native tag ${expected}`);
+  const expected = process.argv[2];
+  if (expected === "--check") {
+    // Validate before Changesets can rename a duplicate ID over its archived note.
+    prereleaseState();
+    await nativeChangesets(".");
+    process.exit(0);
+  }
+  const version = verifyNativeTag(expected, process.argv[3] === "--published");
 
-  // Beta notes stay under pre/ until Changesets collects them into the stable release.
-  const pending = (await nativeChangesets(".")).filter(
-    (id) => !version.includes("-beta.") || !id.startsWith("pre/"),
-  );
-  if (pending.length) throw new Error(`Pending native changesets: ${pending.join(", ")}`);
+  const ids = await nativeChangesets(".");
+  const archived = ids.filter((id) => id.startsWith("pre/"));
+  if (!version.includes("-beta.") && archived.length)
+    throw new Error(`Pending native changesets: ${archived.join(", ")}`);
+  // Changesets arriving after the version PR was cut belong to the next release.
+  const queued = ids.filter((id) => !id.startsWith("pre/"));
+  if (queued.length)
+    console.error(`::warning::Native notes queued for the next version: ${queued.join(", ")}`);
   console.log(releaseNotes({ workspace: "native", version }));
 }

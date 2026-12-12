@@ -4,4 +4,4 @@ _:
   pr: 365
 ---
 
-TICON’s 3N2 uses its own speed of 28.4350877°/h and a 90° phase constant. It previously shared MKS2’s definition.
+If Swift fitted `3N2` when it was an alias for `MKS2`, refit it or rename that saved component to `MKS2` to preserve the old prediction. Keep published TICON constants named `3N2`. Both engines now use 3N2’s speed of 28.4350877°/h and a 90° phase constant.

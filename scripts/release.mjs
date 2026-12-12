@@ -15,49 +15,90 @@ const registry = "https://registry.npmjs.org";
 const semver = createRequire(join(run("npm", ["root", "-g"]), "npm/package.json"))("semver");
 const nativeName = "@slackwater/native";
 
-function prereleaseState() {
-  return (
-    existsSync(".changeset/pre.json") && JSON.parse(readFileSync(".changeset/pre.json", "utf8"))
-  );
+export function prereleaseState(ref) {
+  const path = ".changeset/pre.json";
+  if (ref ? !git("ls-tree", "--name-only", ref, path) : !existsSync(path)) return null;
+  const state = JSON.parse(ref ? git("show", `${ref}:${path}`) : readFileSync(path, "utf8"));
+  if (!["pre", "exit"].includes(state?.mode) || !state.tag)
+    throw new Error("Invalid Changesets prerelease marker in .changeset/pre.json");
+  return state;
 }
 
-export function nativeTag(version) {
-  const pre = prereleaseState();
+function nativeTag(version, channel) {
   const suffix = semver.prerelease(version);
   const beta = suffix?.length === 2 && suffix[0] === "beta" && Number.isInteger(suffix[1]);
-  if (!version || semver.valid(version) !== version || (pre ? pre.tag !== "beta" || !beta : suffix))
-    throw new Error(`Expected a ${pre ? "beta.N" : "stable"} native version, got ${version}`);
+  if (
+    !version ||
+    semver.valid(version) !== version ||
+    (channel ? channel !== "beta" || !beta : suffix)
+  )
+    throw new Error(`Expected a ${channel ? "beta.N" : "stable"} native version, got ${version}`);
   return `v${version}`;
 }
 
-// Check unchanged packages too, so a partial exit cannot publish to latest.
-function verifyBetaCycle(previous, current) {
-  const native = current.get(nativeName);
-  if (!native) return;
-  if (!native.private) throw new Error(`${nativeName} must remain private`);
-  nativeTag(native.version);
-  const beta = native.version.includes("-beta.");
-  const prior = previous.get(nativeName)?.version;
-  const wasBeta = prior?.includes("-beta.");
-  if (!beta && !wasBeta) return;
-  const target = (wasBeta ? prior : native.version).split("-")[0];
-  const expected = beta ? `${target}-beta.N` : target;
-  for (const { name, version, private: isPrivate } of current.values()) {
-    if (isPrivate && name !== nativeName) continue;
-    const actual = beta ? version.replace(/-beta\.\d+$/, "-beta.N") : version;
+// Only the 2.0 launch graduates all ports together. Later releases may be independent.
+const jointVersion = "2.0.0";
+const participant = (pkg) => pkg && (pkg.name === nativeName || !pkg.private);
+const jointBeta = (pkg) => participant(pkg) && pkg.version.startsWith(`${jointVersion}-beta.`);
+
+function verifyJointVersions(current, pre, previous) {
+  const expected = pre ? `${jointVersion}-beta.N` : jointVersion;
+  const snapshots = [current];
+  if (previous) {
+    snapshots.push(previous);
+    // A rejected removal can be several pushes old. The first beta still
+    // records every public package that must graduate with the native ports.
+    const firstBeta = `v${jointVersion}-beta.0`;
+    if (git("tag", "--list", firstBeta)) snapshots.push(workspacesAt(`refs/tags/${firstBeta}`));
+  }
+  const required = new Set();
+  for (const packages of snapshots)
+    for (const pkg of packages.values()) if (participant(pkg)) required.add(pkg.name);
+  for (const name of required) {
+    const pkg = current.get(name);
+    if (!participant(pkg)) throw new Error(`${name} is missing or private in the joint release`);
+    const { version } = pkg;
+    const actual = pre ? version.replace(/-beta\.\d+$/, "-beta.N") : version;
     if (semver.valid(version) !== version || actual !== expected)
       throw new Error(`${name} must target ${expected}, got ${version}`);
   }
 }
 
 function workspacesAt(ref) {
-  const paths = JSON.parse(git("show", `${ref}:package.json`)).workspaces;
+  const read = (file) =>
+    JSON.parse(ref ? git("show", `${ref}:${file}`) : readFileSync(file, "utf8"));
+  const paths = read("package.json").workspaces;
   return new Map(
     paths.map((workspace) => {
-      const manifest = JSON.parse(git("show", `${ref}:${workspace}/package.json`));
+      const manifest = read(`${workspace}/package.json`);
       return [manifest.name, { ...manifest, workspace }];
     }),
   );
+}
+
+export function verifyNativeTag(tag, published) {
+  const packages = workspacesAt();
+  const native = packages.get(nativeName);
+  if (!native?.private) throw new Error(`${nativeName} must remain private`);
+  const { version } = native;
+  const channel = semver.prerelease(version)?.[0];
+  const expected = nativeTag(version, channel);
+  if (tag !== expected) throw new Error(`Expected native tag ${expected}`);
+  // A manual tag can target a commit the main release workflow rejected.
+  if (version === jointVersion || jointBeta(native)) {
+    const parent = published && git("rev-list", "--parents", "-1", "HEAD").split(" ")[1];
+    verifyJointVersions(packages, channel, parent ? workspacesAt(parent) : undefined);
+  }
+  if (published && version === jointVersion) {
+    const sha = git("rev-parse", "HEAD");
+    for (const { name, private: isPrivate } of packages.values()) {
+      if (isPrivate) continue;
+      const npmTag = `${name}@${version}`;
+      if (git("rev-parse", "--verify", `refs/tags/${npmTag}^{commit}`) !== sha)
+        throw new Error(`${npmTag} does not match the joint release commit`);
+    }
+  }
+  return version;
 }
 
 function candidates(selection) {
@@ -69,25 +110,37 @@ function candidates(selection) {
   const previous = workspacesAt(base);
   const current = workspacesAt("HEAD");
   const versioned = recover ? workspacesAt(commit) : current;
-  verifyBetaCycle(previous, versioned);
+  const pre = prereleaseState(recover ? commit : "HEAD");
+  const native = versioned.get(nativeName);
+  if (native && !native.private) throw new Error(`${nativeName} must remain private`);
+  if (native && (native.version !== previous.get(nativeName)?.version || jointBeta(native)))
+    nativeTag(native.version, pre?.tag);
+  const joint = [...previous.values(), ...versioned.values()].some(jointBeta);
+  if (joint) verifyJointVersions(versioned, pre, previous);
+  // A rejected partial exit may already have updated some manifests. Recheck and
+  // select the whole release on the correcting commit, including unchanged versions.
+  const graduating = joint && !pre;
   const entries = [];
   for (const { name, version, private: isPrivate } of versioned.values()) {
     const native = name === nativeName;
     const before = previous.get(name);
     if (isPrivate && !native) continue;
-    if (before && !!before.private === !!isPrivate && before.version === version) continue;
+    if (!graduating && before && !!before.private === !!isPrivate && before.version === version)
+      continue;
     const currentPackage = current.get(name);
     if (
       !currentPackage ||
       !!currentPackage.private !== !!isPrivate ||
       currentPackage.version !== version
     ) {
+      if (graduating)
+        throw new Error(`Cannot recover superseded ${name}@${version} in the joint release`);
       console.warn(`Skipping superseded ${name}@${version}`);
       continue;
     }
     if (semver.valid(version) !== version)
       throw new Error(`Invalid version for ${name}: ${version}`);
-    const tag = native ? nativeTag(version) : `${name}@${version}`;
+    const tag = native ? `v${version}` : `${name}@${version}`;
     entries.push({ name, version, workspace: currentPackage.workspace, tag });
   }
   if (recover && !entries.length)
@@ -202,7 +255,6 @@ function verifyTags(packages, sha) {
 
 async function publish(packages, sha, dir) {
   verifyTags(packages, sha);
-  const pre = prereleaseState();
   const workspaces = workspacesAt("HEAD");
   const planned = new Set();
   const plan = [];
@@ -210,9 +262,7 @@ async function publish(packages, sha, dir) {
     if (pkg.name === nativeName) continue;
     const file = archive(dir, pkg);
     const manifest = validateArchive(file, pkg, sha);
-    const channel = semver.prerelease(pkg.version)
-      ? (pre?.tag ?? String(semver.prerelease(pkg.version)[0]))
-      : "latest";
+    const channel = String(semver.prerelease(pkg.version)?.[0] ?? "latest");
     const publishChannel = await publication(pkg, sha, channel);
     if (publishChannel) {
       for (const [name, range] of Object.entries(manifest.dependencies ?? {})) {
