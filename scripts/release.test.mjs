@@ -13,7 +13,7 @@ const npmCli = join(
   "npm/bin/npm-cli.js",
 );
 
-function fixture(t, prerelease = false) {
+function fixture(t, prerelease = false, series = "1.0.0") {
   const cwd = mkdtempSync(join(tmpdir(), "slackwater-release-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const json = (path, value) => writeFileSync(join(cwd, path), JSON.stringify(value));
@@ -48,7 +48,7 @@ function fixture(t, prerelease = false) {
     const name = path.split("/").pop();
     json(`${path}/package.json`, {
       name: `@slackwater/${name}`,
-      version: prerelease ? "1.0.0-beta.1" : "1.0.0",
+      version: prerelease ? `${series}-beta.1` : "1.0.0",
       exports: { ".": "./index.js" },
       files: ["index.js"],
       scripts: { prepack: "exit 91" },
@@ -59,7 +59,7 @@ function fixture(t, prerelease = false) {
   git("add", ".");
   git("commit", "-m", "Fixture");
   const base = git("rev-parse", "HEAD");
-  const version = prerelease ? "1.0.0-beta.2" : "1.0.1";
+  const version = prerelease ? `${series}-beta.2` : "1.0.1";
   function bump() {
     for (const path of workspaces.slice(0, 2)) {
       json(`${path}/package.json`, {
@@ -434,7 +434,7 @@ function addNative(f, version, isPrivate = true) {
 }
 
 test("a native-only beta publishes no tarball and can recover its exact tag", (t) => {
-  const f = fixture(t, true);
+  const f = fixture(t, true, "2.0.0");
   const sha = addNative(f, "2.0.0-beta.0");
   const plan = f.command("plan");
   success(plan);
@@ -486,7 +486,7 @@ test("joint releases tag the tested commit and only publish the public packages 
 });
 
 test("native version, channel, privacy and tags are checked before publishing", (t) => {
-  const f = fixture(t, true);
+  const f = fixture(t, true, "2.0.0");
   f.bump();
   addNative(f, "2.0.0-beta.0", false);
   assert.match(f.command("plan").stderr, /must remain private/);
@@ -501,6 +501,23 @@ test("native version, channel, privacy and tags are checked before publishing", 
   rmSync(join(f.cwd, ".changeset/pre.json"));
   addNative(f, "2.0.0-beta.1");
   assert.match(f.command("plan").stderr, /Expected a stable/);
+});
+
+test("an npm package cannot leave the shared beta early or be left behind at pre exit", (t) => {
+  const f = fixture(t, true, "2.0.0");
+  const beta = addNative(f, "2.0.0-beta.0");
+  for (const version of ["2.0.0", "2.1.0-beta.0", "2.0.0-rc.1"]) {
+    f.json("packages/engine/package.json", { name: "@slackwater/engine", version });
+    f.git("commit", "-am", "Change just the engine");
+    assert.match(
+      f.command("plan", {}, beta).stderr,
+      /@slackwater\/engine must target 2\.0\.0-beta\.N/,
+    );
+  }
+  rmSync(join(f.cwd, ".changeset/pre.json"));
+  addNative(f, "2.0.0");
+  assert.match(f.command("plan", {}, beta).stderr, /@slackwater\/engine must target 2\.0\.0/);
+  assert.deepEqual(f.log("publish.log"), []);
 });
 
 test("one Changesets queue advances affected betas and graduates all seven together", (t) => {

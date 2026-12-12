@@ -36,6 +36,8 @@ Slackwater is one name for everything Open Waters publishes about tides and curr
 
 The six npm packages and the [Swift and Kotlin engines](native/CHANGELOG.md) start the 2.0 beta together at `2.0.0-beta.0`. Later beta numbers can differ by package. Use `npm install slackwater@beta` for the latest library beta, or follow the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions to pin a native release.
 
+When installing the library, CLI or API beta, npm may warn about an optional peer dependency. The separately published `@slackwater/database@1.0.4-beta.20261128` does not yet include the 2.0 engine beta in its peer range.
+
 The name, logo, and colors are in [brand](brand).
 
 ## Installation

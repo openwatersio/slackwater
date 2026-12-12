@@ -25,9 +25,29 @@ export function nativeTag(version) {
   const pre = prereleaseState();
   const suffix = semver.prerelease(version);
   const beta = suffix?.length === 2 && suffix[0] === "beta" && Number.isInteger(suffix[1]);
-  if (semver.valid(version) !== version || (pre ? pre.tag !== "beta" || !beta : suffix))
+  if (!version || semver.valid(version) !== version || (pre ? pre.tag !== "beta" || !beta : suffix))
     throw new Error(`Expected a ${pre ? "beta.N" : "stable"} native version, got ${version}`);
   return `v${version}`;
+}
+
+// Check unchanged packages too, so a partial exit cannot publish to latest.
+function verifyBetaCycle(previous, current) {
+  const native = current.get(nativeName);
+  if (!native) return;
+  if (!native.private) throw new Error(`${nativeName} must remain private`);
+  nativeTag(native.version);
+  const beta = native.version.includes("-beta.");
+  const prior = previous.get(nativeName)?.version;
+  const wasBeta = prior?.includes("-beta.");
+  if (!beta && !wasBeta) return;
+  const target = (wasBeta ? prior : native.version).split("-")[0];
+  const expected = beta ? `${target}-beta.N` : target;
+  for (const { name, version, private: isPrivate } of current.values()) {
+    if (isPrivate && name !== nativeName) continue;
+    const actual = beta ? version.replace(/-beta\.\d+$/, "-beta.N") : version;
+    if (semver.valid(version) !== version || actual !== expected)
+      throw new Error(`${name} must target ${expected}, got ${version}`);
+  }
 }
 
 function workspacesAt(ref) {
@@ -49,10 +69,10 @@ function candidates(selection) {
   const previous = workspacesAt(base);
   const current = workspacesAt("HEAD");
   const versioned = recover ? workspacesAt(commit) : current;
+  verifyBetaCycle(recover ? current : previous, current);
   const entries = [];
   for (const { name, version, private: isPrivate } of versioned.values()) {
     const native = name === nativeName;
-    if (native && !isPrivate) throw new Error(`${nativeName} must remain private`);
     const before = previous.get(name);
     if (isPrivate && !native) continue;
     if (before && !!before.private === !!isPrivate && before.version === version) continue;

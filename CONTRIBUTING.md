@@ -178,6 +178,8 @@ Tide turns at midnight UTC now appear once in both short and full-day searches.
 
 Commit the new Markdown file in `.changeset/`. Empty frontmatter loses the summary. All seven packages share the root `.changeset/pre.json`, and each affected package advances its own beta counter. Changesets moves versioned beta entries into `.changeset/pre/`. Keep them there for the stable release.
 
+The release workflow checks that all seven packages target the same stable version during beta and exit together. The [station database](https://github.com/openwatersio/slackwater-database) ships separately. When changing beta series, check that its optional engine peer range includes the new prerelease and run the npm consumer rehearsal.
+
 #### Releasing 2.0.0
 
 1. When all seven packages are ready for stable release, review the accumulated notes in `.changeset/pre/` for migration instructions and PR links. Follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md). Move lasting guidance into maintained docs, remove completed plans and have a maintainer review the changes.
