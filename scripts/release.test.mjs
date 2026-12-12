@@ -515,8 +515,12 @@ test("an npm package cannot leave the shared beta early or be left behind at pre
     );
   }
   rmSync(join(f.cwd, ".changeset/pre.json"));
-  addNative(f, "2.0.0");
+  const partial = addNative(f, "2.0.0");
   assert.match(f.command("plan", {}, beta).stderr, /@slackwater\/engine must target 2\.0\.0/);
+  assert.match(
+    f.command("plan", {}, `recover:${partial}`).stderr,
+    /@slackwater\/engine must target 2\.0\.0/,
+  );
   assert.deepEqual(f.log("publish.log"), []);
 });
 

@@ -69,7 +69,7 @@ function candidates(selection) {
   const previous = workspacesAt(base);
   const current = workspacesAt("HEAD");
   const versioned = recover ? workspacesAt(commit) : current;
-  verifyBetaCycle(recover ? current : previous, current);
+  verifyBetaCycle(previous, versioned);
   const entries = [];
   for (const { name, version, private: isPrivate } of versioned.values()) {
     const native = name === nativeName;
