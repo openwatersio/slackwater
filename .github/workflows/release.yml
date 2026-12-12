@@ -132,6 +132,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Remove when changesets/action understands "_" metadata. Upstream report pending maintainer review.
+          node scripts/changeset-reader.mjs > "$RUNNER_TEMP/reader.patch"
           pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md -print -quit)
           if [[ -n "$pending" ]] || { [[ -f .changeset/pre.json ]] && jq -e '.mode == "exit"' .changeset/pre.json >/dev/null; }; then
             npm run version
@@ -141,7 +143,9 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: version-patch
-          path: ${{ runner.temp }}/version.patch
+          path: |
+            ${{ runner.temp }}/version.patch
+            ${{ runner.temp }}/reader.patch
           if-no-files-found: error
           overwrite: true
 
@@ -174,21 +178,10 @@ jobs:
       - name: Hide PR metadata from the action's older Changesets reader
         if: steps.main.outputs.current == 'true'
         run: |
-          # v2.1.2 parses even archived notes before invoking version-script.
-          # The CLI already rendered the PR links in version.patch.
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          import re
-
-          for path in Path(".changeset").rglob("*.md"):
-              text = path.read_text()
-              header, separator, summary = text.partition("\n---\n")
-              if separator and header.startswith("---\n"):
-                  cleaned = re.sub(r"^_:\n  pr: [0-9]+$\n?", "", header, flags=re.M)
-                  if cleaned != header:
-                      path.write_text(cleaned.rstrip("\n") + separator + summary)
-          PYTHON
-          git diff -- .changeset > "$RUNNER_TEMP/reader.patch"
+          # v2.1.2 reads these notes twice, then resets the checkout before version-script.
+          if [[ -s "$RUNNER_TEMP/reader.patch" ]]; then
+            git apply "$RUNNER_TEMP/reader.patch"
+          fi
       - uses: changesets/action@v2.1.2
         if: steps.main.outputs.current == 'true'
         with:
