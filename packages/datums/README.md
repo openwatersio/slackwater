@@ -10,7 +10,7 @@ The package reads no files and makes no network requests: constants and samples 
 ## Install
 
 ```sh
-npm install @slackwater/datums
+npm install @slackwater/datums@beta
 ```
 
 ## Usage

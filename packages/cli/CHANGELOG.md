@@ -1,4 +1,16 @@
-# @neaps/cli
+# @slackwater/cli
+
+## 2.0.0-beta.0
+
+### Major Changes
+
+- The npm packages now share the 2.0 release cycle with Swift and Kotlin. If you use the earlier npm betas, update your direct Slackwater dependencies together, including `@slackwater/datums` if installed. ([#632](https://github.com/openwatersio/slackwater/pull/632))
+
+### Patch Changes
+
+- Updated dependencies
+  - slackwater@2.0.0-beta.0
+  - @slackwater/api@2.0.0-beta.0
 
 ## 1.0.0-beta.12
 

@@ -3,10 +3,12 @@
   "changelog": [
     "@changesets/changelog-github",
     {
-      "repo": "openwatersio/slackwater"
+      "repo": "openwatersio/slackwater",
+      "template": "- {summary} {ref}"
     }
   ],
   "commit": false,
+  "privatePackages": { "version": true, "tag": false },
   "disableThanks": true,
   "fixed": [],
   "linked": [],

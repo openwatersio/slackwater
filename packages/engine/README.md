@@ -12,7 +12,7 @@ The harmonic engine behind [Slackwater](https://openwaters.io/tides/slackwater/)
 # Installation
 
 ```sh
-npm install @slackwater/engine
+npm install @slackwater/engine@beta
 ```
 
 # Usage
@@ -56,7 +56,7 @@ Use `"iho"` unless the harmonic constants were derived with another convention. 
 
 Use `"foreman"` for constants fitted with t_tide or UTide, such as Kartverket's, with the site's `latitude`. Like [`fit`](#harmonic-fitting), the predictor throws a `RangeError` beginning with `invalidLatitude` when Foreman's set has no latitude from -90 to 90, or another set has a latitude, `notForemanLine` for the catalog's Sa, S1 or OQ2 (also `SA` and `OO2`), whose lines t_tide names SA_KV, S1_KV and OQ2_KV, and for t_tide's H1 and H2, the catalog's alpha2 and M(KS)2, and `invalidNodeCorrections` for any other set name. Prediction, fitting and selection also refuse equivalent arguments under those names or aliases, including a compound on the same argument or a whole-turn phase offset. A source definition with a distinct argument keeps its own line. A definition under H1 or H2 takes the corrections of alpha2 or M(KS)2. `foremanLines` maps each of Foreman's names that differs from the catalog's to the catalog line he means. `useStation` and `useCurrentStation` read the station’s `node_corrections`, `node_corrections_latitude` and `constituent_definitions`. Pass `nodeCorrections` on a prediction request to override the formulas while retaining the definitions. A tide subordinate can carry its reference’s prediction metadata in the database record or get it from `options.reference`. A current subordinate predicts from its resolved reference. Records without a declared scheme use IHO by default.
 
-Foreman's set changes `f` and `u` only. Arguments stay the catalog's, which differ from t_tide's by 180° for O2 and by 0° or 180° depending on the date for M7, so constants fitted with the engine's `fit` predict back exactly, while those two lines' phases as t_tide publishes them need that difference added first. Kartverket's published constants use neither.
+Foreman's set changes `f` and `u` only. The engine's `fit` and predictors share the catalog's equilibrium arguments. For imported t_tide or UTide phases, add 180° to O2. For M7, compare the arguments at the source fit’s reference time and add the difference (0° or 180°). If that time is unknown or the source used per-sample arguments, refit M7. Kartverket's published constants use neither.
 
 ### Tide prediction methods
 

@@ -5,7 +5,7 @@ React components for tide and current predictions powered by [Slackwater](https:
 ## Installation
 
 ```sh
-npm install @slackwater/react
+npm install @slackwater/react@beta
 ```
 
 Peer dependencies:

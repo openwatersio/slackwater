@@ -34,13 +34,17 @@ Slackwater is one name for everything Open Waters publishes about tides and curr
 | Database | [`@slackwater/database`](https://github.com/openwatersio/slackwater-database) | The tide and current station database                                                                            |
 | Docs     | [openwaters.io/tides/slackwater](https://openwaters.io/tides/slackwater/)     | Developer documentation                                                                                          |
 
+The six npm packages and the [Swift and Kotlin engines](native/CHANGELOG.md) start the 2.0 beta together at `2.0.0-beta.0`. Later beta numbers can differ by package. Use `npm install slackwater@beta` for the latest library beta, or follow the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions to pin a native release.
+
+The library, CLI and API currently pin a version of `@slackwater/database` whose optional engine peer range excludes the 2.0 beta. npm may warn, and installs with `--strict-peer-deps` fail until Slackwater pins a release with the [database fix](https://github.com/openwatersio/slackwater-database/pull/480).
+
 The name, logo, and colors are in [brand](brand).
 
 ## Installation
 
 ### CLI
 
-Install the command line tool to get tide and current predictions from your terminal with Homebrew on macOS or Linux, or with npm (`npm install -g @slackwater/cli`).
+Install the command line tool to get tide and current predictions from your terminal with Homebrew on macOS or Linux, or with npm (`npm install -g @slackwater/cli@beta`).
 
 ```sh
 brew install openwatersio/tap/slackwater
@@ -61,7 +65,7 @@ See the [CLI README](packages/cli) for full usage and installation options.
 ### Library
 
 ```sh
-npm install slackwater
+npm install slackwater@beta
 ```
 
 ## Usage
@@ -221,7 +225,7 @@ await findStation("9440083"); // Vancouver
 
 ### Current predictions
 
-The database also carries tidal current stations. Current predictions are signed speeds in knots along the station's flood axis: positive is flood, negative is ebb, zero is slack.
+The database also carries tidal current stations. Signed speed in knots is positive for flood and negative for ebb. A slack event requires full speed to reach zero, including any crossing flow.
 
 ```typescript
 import { getCurrentEventsPrediction, getCurrentTimelinePrediction, slackWindows } from "slackwater";
@@ -241,7 +245,7 @@ const { station, events } = await getCurrentEventsPrediction(options);
 // Signed speed, magnitude, and direction when known, sampled every 10 minutes.
 const { timeline } = await getCurrentTimelinePrediction(options);
 
-// The windows where |speed| stays under a threshold around reversals and low-speed lulls.
+// Windows where full current speed stays below 0.5 knots, including same-direction lulls.
 const windows = slackWindows(timeline, 0.5);
 // [{ start: Date, end: Date }, ...]
 ```

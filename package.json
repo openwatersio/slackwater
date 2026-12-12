@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest",
-    "test:release": "node --test scripts/release.test.mjs scripts/cli-distribution.test.mjs",
+    "test:release": "node --test scripts/release.test.mjs scripts/cli-distribution.test.mjs scripts/native-release.test.mjs",
     "coverage": "vitest run --coverage",
     "build": "npm run build --workspaces --if-present && tsc && tsc -p benchmarks",
     "lint": "oxlint && prettier --check .",
@@ -18,11 +18,12 @@
     "benchmarks:extremes": "node benchmarks/extremes.ts",
     "benchmarks:subordinate-datums": "node benchmarks/subordinate-datums.ts",
     "changeset": "changeset",
-    "version": "changeset version && npm install --package-lock-only --ignore-scripts"
+    "version": "node scripts/native-notes.mjs --check && changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.1.0",
+    "@changesets/read": "^1.1.0",
     "@slackwater/engine": "file:packages/engine",
     "@types/make-fetch-happen": "^10.0.4",
     "@types/node": "^26.6.11",
@@ -43,7 +44,8 @@
     "packages/api",
     "packages/cli",
     "packages/react",
-    "packages/datums"
+    "packages/datums",
+    "native"
   ],
   "overrides": {
     "npm-run-all": {
