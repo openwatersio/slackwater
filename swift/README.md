@@ -201,9 +201,9 @@ The module is named `SlackwaterKit` — not `Slackwater` — because the iOS app
 
 ## Releases
 
-The Swift engine versions independently of the npm packages, and the fixtures are what hold the two implementations together. Changesets owns the npm-style tags (`@slackwater/engine@x.y.z`), and SwiftPM ignores every one of them because it recognises only bare `X.Y.Z` and `vX.Y.Z` — so Swift releases take the `vX.Y.Z` namespace, which nothing else uses. Parity between the ports is enforced by the fixtures and [`docs/CONTRACT.md`](../docs/CONTRACT.md), not by matching version numbers.
+Swift and Kotlin share `vX.Y.Z` tags and a [native changelog](../native/CHANGELOG.md). Check the [release notes](https://github.com/openwatersio/slackwater/releases) for upgrade steps and saved models that need refitting. SwiftPM uses the version without the leading `v`. The original `v1.0.0` shipped as `Neaps`. npm packages have separate versions and tags such as `@slackwater/engine@x.y.z`.
 
-A `smoke-swiftpm` workflow runs on every `v*` tag push: it builds a scratch consumer package against the public repository URL at that exact tag, proving resolution before any real consumer cuts over. The `protect-release-tags` ruleset covers `refs/tags/v*` and `refs/tags/*@*` together, blocking deletion and non-fast-forward while leaving tag creation open.
+For a user-visible change to `SlackwaterKit` or `SlackwaterIWLS`, run `npm run changeset:native` from the repository root. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) resolves both products at the exact tag in a scratch SwiftPM package and tests the Kotlin consumer before drafting the GitHub release.
 
 ## Credit & licence
 

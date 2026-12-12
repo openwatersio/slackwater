@@ -51,7 +51,7 @@ function candidates(selection) {
   return entries;
 }
 
-function releaseNotes({ workspace, version }) {
+export function releaseNotes({ workspace, version }) {
   const lines = readFileSync(join(workspace, "CHANGELOG.md"), "utf8").split(/\r?\n/);
   const start = lines.indexOf(`## ${version}`);
   const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));

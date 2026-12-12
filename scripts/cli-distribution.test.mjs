@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { updateFormula } from "./cli-distribution.mjs";
+import { shellStep } from "./workflow-step.mjs";
 
 const npmFormula = (version) =>
   `  url "https://registry.npmjs.org/@slackwater/cli/-/cli-${version}.tgz"`;
@@ -18,19 +19,7 @@ test("Homebrew compares both historical formula formats by SemVer", () => {
   assert.throws(() => updateFormula(npmFormula("1.0.0") + '\n  version "0.9.0"', "1.0.1"));
 });
 
-const workflow = readFileSync(
-  new URL("../.github/workflows/build-binaries.yml", import.meta.url),
-  "utf8",
-);
-function shellStep(name) {
-  const start = workflow.indexOf(`- name: ${name}\n`);
-  assert.notEqual(start, -1, name);
-  const run = workflow.slice(start).match(/^        run: \|\n((?:          [^\n]*\n|\n)+)/m);
-  assert.ok(run, name);
-  return run[1].replace(/^          /gm, "");
-}
-
-const script = shellStep("Reconcile release archives and checksums");
+const script = shellStep("build-binaries.yml", "Reconcile release archives and checksums");
 
 const archives = [
   "slackwater-linux-x64.tar.gz",
@@ -61,9 +50,10 @@ if (args[0] === "api") {
     { mode: 0o755 },
   );
   const output = join(dir, "output");
+  const resolveTag = shellStep("build-binaries.yml", "Resolve tag");
   function resolve(candidate, expected = 0, inputs = {}) {
     writeFileSync(output, "");
-    const result = spawnSync("bash", ["-eo", "pipefail", "-c", shellStep("Resolve tag")], {
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", resolveTag], {
       cwd: dir,
       encoding: "utf8",
       env: {

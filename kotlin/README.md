@@ -2,6 +2,14 @@
 
 An offline tide and current engine for Kotlin/JVM and Android. Callers supply station constants; the engine does no file or network I/O. Runtime dependencies are Kotlin's standard library and its transitive annotations artifact. The constituent catalog is compiled into the library from the same source as the TypeScript and Swift catalogs.
 
+## Releases
+
+Kotlin and Swift share `vX.Y.Z` tags and a [native changelog](../native/CHANGELOG.md). Kotlin joined after the Swift-only `v1.0.0`. Check the [release notes](https://github.com/openwatersio/slackwater/releases) for upgrade steps and saved models that need refitting.
+
+To pin a release, resolve its tag in the repository with `git rev-parse 'vX.Y.Z^{commit}'`. Use the full SHA for a source build or its first ten hex digits for JitPack. The tag identifies the source for both Kotlin modules. Their Gradle coordinates stay the same.
+
+For a user-visible change to the engine or IWLS client, run `npm run changeset:native` from the repository root. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) runs the Kotlin source consumer and the SwiftPM check before drafting the GitHub release.
+
 ## Use from source
 
 Builds require a JDK 17 toolchain; Gradle runs on JDK 17 or 25, using the Kotlin plugin version pinned in [`build.gradle.kts`](build.gradle.kts) and the checked-in Gradle wrapper. The library targets JVM 8 bytecode and uses `java.time.Instant`; Android consumers require `minSdk = 26` because [Instant was added in API 26](https://developer.android.com/reference/java/time/Instant). Android device execution is pending consumer integration testing.

@@ -34,7 +34,7 @@ Slackwater is one name for everything Open Waters publishes about tides and curr
 | Database | [`@slackwater/database`](https://github.com/openwatersio/slackwater-database) | The tide and current station database                                                                            |
 | Docs     | [openwaters.io/tides/slackwater](https://openwaters.io/tides/slackwater/)     | Developer documentation                                                                                          |
 
-The name, logo, and colors are in [brand](brand).
+See the [Swift and Kotlin changelog](native/CHANGELOG.md) for native releases and upgrade instructions. The name, logo, and colors are in [brand](brand).
 
 ## Installation
 

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
+  "baseBranch": "main",
+  "privatePackages": { "version": true, "tag": false },
+  "changelog": [
+    "@changesets/changelog-github",
+    {
+      "repo": "openwatersio/slackwater",
+      "template": "- {summary} {ref}"
+    }
+  ]
+}
