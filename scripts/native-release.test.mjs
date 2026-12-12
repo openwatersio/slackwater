@@ -221,3 +221,29 @@ test("the workflow marks only betas as prereleases and preserves existing drafts
   }
   assert.equal(publish("v2.0.0", "fail").status, 92);
 });
+
+test("the action reads pending and archived notes without PR metadata, then applies the original patch", async (t) => {
+  const cwd = temp(t);
+  const env = { ...process.env, RUNNER_TEMP: cwd };
+  const git = (...args) => execFileSync("git", args, { cwd });
+  git("init", "-q");
+  mkdirSync(join(cwd, ".changeset/pre"), { recursive: true });
+  const note = '---\n"@slackwater/native": patch\n_:\n  pr: 527\n---\n\nKeep this note.\n';
+  const paths = [".changeset/pre/old.md", ".changeset/new.md"];
+  for (const path of paths) writeFileSync(join(cwd, path), note);
+  git("add", ".changeset");
+  writeFileSync(join(cwd, paths[1]), note.replace("Keep", "Update"));
+  writeFileSync(join(cwd, "version.patch"), git("diff"));
+  writeFileSync(join(cwd, paths[1]), note);
+  const script = shellStep(
+    "release.yml",
+    "Hide PR metadata from the action's older Changesets reader",
+  );
+  execFileSync("bash", ["-ec", script], { cwd, env });
+  for (const path of paths)
+    assert.equal(readFileSync(join(cwd, path), "utf8"), note.replace("_:\n  pr: 527\n", ""));
+  assert.equal((await readChangesets(cwd)).length, 2);
+  execFileSync("bash", [join(root, "scripts/apply-version-patch.sh")], { cwd, env });
+  assert.equal(readFileSync(join(cwd, paths[0]), "utf8"), note);
+  assert.equal(readFileSync(join(cwd, paths[1]), "utf8"), note.replace("Keep", "Update"));
+});

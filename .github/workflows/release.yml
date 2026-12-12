@@ -168,9 +168,27 @@ jobs:
         id: main
         run: |
           head=$(git ls-remote --exit-code origin refs/heads/main)
-          if [[ "${head%%[[:space:]]*}" == "$GITHUB_SHA" ]]; then
+          if [[ "${head%%[[:space:]]*}" == "$GITHUB_SHA" && -s "$RUNNER_TEMP/version.patch" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Hide PR metadata from the action's older Changesets reader
+        if: steps.main.outputs.current == 'true'
+        run: |
+          # v2.1.2 parses even archived notes before invoking version-script.
+          # The CLI already rendered the PR links in version.patch.
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+
+          for path in Path(".changeset").rglob("*.md"):
+              text = path.read_text()
+              header, separator, summary = text.partition("\n---\n")
+              if separator and header.startswith("---\n"):
+                  cleaned = re.sub(r"^_:\n  pr: [0-9]+$\n?", "", header, flags=re.M)
+                  if cleaned != header:
+                      path.write_text(cleaned.rstrip("\n") + separator + summary)
+          PYTHON
+          git diff -- .changeset > "$RUNNER_TEMP/reader.patch"
       - uses: changesets/action@v2.1.2
         if: steps.main.outputs.current == 'true'
         with:
