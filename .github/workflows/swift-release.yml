@@ -1,9 +1,18 @@
 name: Native release
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Native tag created for this release commit
+        required: true
+        type: string
   push:
     tags:
       - "v*"
+
+env:
+  NATIVE_TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -16,15 +25,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the tag identifies this commit on main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          tagged=$(git rev-parse --verify "refs/tags/$NATIVE_TAG^{commit}")
+          if [[ "$tagged" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The native tag points to another commit"
+            exit 1
+          fi
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: mise.toml
           package-manager-cache: false
       - name: Check the native version and extract its changelog entry
         run: |
-          git merge-base --is-ancestor HEAD origin/main
           npm ci --ignore-scripts
-          node scripts/native-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          node scripts/native-notes.mjs "$NATIVE_TAG" > "$RUNNER_TEMP/notes.md"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: native-notes
@@ -68,7 +84,7 @@ jobs:
           mise --version
           mise which swift
           mise exec swift -- swift --version
-          version="${GITHUB_REF_NAME#v}"
+          version="${NATIVE_TAG#v}"
           mkdir -p /tmp/slackwater-smoke/Sources/slackwater-smoke
           cat > /tmp/slackwater-smoke/Package.swift <<EOF
           // swift-tools-version: 6.0
@@ -105,26 +121,30 @@ jobs:
           EOF
           mise exec swift -- swift run --package-path /tmp/slackwater-smoke
 
-  draft:
+  publish:
     needs: [smoke-swiftpm, smoke-kotlin]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    concurrency: native-release-${{ github.ref }}
+    concurrency: native-release-${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/download-artifact@v8.0.2
         with:
           name: native-notes
-      - name: Draft the release unless it already exists
+      - name: Publish the release unless it already exists
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
-          if grep -Fxq -- "$GITHUB_REF_NAME" "$RUNNER_TEMP/tags"; then
-            echo "Keeping existing release for $GITHUB_REF_NAME"
+          if grep -Fxq -- "$NATIVE_TAG" "$RUNNER_TEMP/tags"; then
+            echo "Keeping existing release for $NATIVE_TAG"
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-            --title "Slackwater for Swift and Kotlin@${GITHUB_REF_NAME#v}" \
+          flags=()
+          if [[ "$NATIVE_TAG" == *-beta.* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$NATIVE_TAG" --verify-tag "${flags[@]}" \
+            --title "Slackwater for Swift and Kotlin@${NATIVE_TAG#v}" \
             --notes-file notes.md

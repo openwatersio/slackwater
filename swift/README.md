@@ -201,9 +201,15 @@ The module is named `SlackwaterKit` — not `Slackwater` — because the iOS app
 
 ## Releases
 
-Swift and Kotlin share `vX.Y.Z` tags and a [native changelog](../native/CHANGELOG.md). Check the [release notes](https://github.com/openwatersio/slackwater/releases) for upgrade steps and saved models that need refitting. SwiftPM uses the version without the leading `v`. The original `v1.0.0` shipped as `Neaps`. npm packages have separate versions and tags such as `@slackwater/engine@x.y.z`.
+Swift and Kotlin share [release notes](../native/CHANGELOG.md) and Git tags. The original `v1.0.0` shipped as `Neaps`. To try the first 2.0 beta, pin the exact version in your SwiftPM dependencies without the tag’s `v` prefix.
 
-For a user-visible change to `SlackwaterKit` or `SlackwaterIWLS`, run `npm run changeset:native` from the repository root. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) resolves both products at the exact tag in a scratch SwiftPM package and tests the Kotlin consumer before drafting the GitHub release.
+```swift
+.package(url: "https://github.com/openwatersio/slackwater.git", exact: "2.0.0-beta.0")
+```
+
+Select `.product(name: "SlackwaterKit", package: "slackwater")` and replace `import Neaps` with `import SlackwaterKit`. Add `SlackwaterIWLS` from the same package if you fetch CHS inputs. Check the native notes for saved models to refit. Later native beta numbers can differ from npm package versions.
+
+For changes to either Swift product, run `npm run changeset` at the repository root and select `@slackwater/native` alongside any affected npm packages. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) tests both Swift products and the Kotlin consumer before publishing the GitHub release.
 
 ## Credit & licence
 

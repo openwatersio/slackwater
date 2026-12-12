@@ -1,5 +1,52 @@
 # Slackwater for Swift and Kotlin
 
+## 2.0.0-beta.0
+
+### Major Changes
+
+- Swift apps upgrading from Neaps need the new major version. Pin the first beta with `.package(url: "https://github.com/openwatersio/slackwater.git", exact: "2.0.0-beta.0")` or use `from: "2.0.0"` once stable. Select `.product(name: "SlackwaterKit", package: "slackwater")` and replace `import Neaps` with `import SlackwaterKit`. ([#339](https://github.com/openwatersio/slackwater/pull/339))
+- `ChsCurrentFit.stamp` in Swift and `ChsCurrentFit.STAMP` in Kotlin also change when the catalog changes a basis line's speed, argument or nodal members, and this release changes them because M3 is in the basis. Treat CHS current fits saved under an earlier stamp as unfitted and fit them again. ([#537](https://github.com/openwatersio/slackwater/pull/537))
+- Handle `minFlood` and `minEbb` in Swift and `MIN_FLOOD` and `MIN_EBB` in Kotlin when switching over current events and reading states. These mark lulls without a reversal. `maxima` now returns only peaks. Use `events` to keep the lulls when drawing a curve. ([#527](https://github.com/openwatersio/slackwater/pull/527))
+- Current windows now use full speed. When a rotary current’s signed velocity crosses zero, the engines report slack only if the full speed also reaches zero. Use `currentWindows` for each low-speed interval and its `slackTimes`. In Swift, use `axisEventsForReduction(from:to:)` when sharing a reference scan across subordinate stations. ([#549](https://github.com/openwatersio/slackwater/pull/549))
+- Predictions with the M1 constituent no longer drift out of phase in the Swift and Kotlin engines. M1's nodal correction counted the lunar perigee twice. A caller's own M1 defined without the perigee in its argument keeps the formula as written. Refit any M1 phase fitted with an earlier engine. ([#552](https://github.com/openwatersio/slackwater/pull/552))
+- Predict M3, S3 and M7 at Schureman's phase in the Swift and Kotlin engines, 1.5 times M2's or S2's argument and 3.5 times M2's. They were 180° off. Fit any saved `ChsTideFit` model again, since tide fits have no stamp to mark them stale. ([#537](https://github.com/openwatersio/slackwater/pull/537))
+- Refit any saved MLN2S2, 2NMLS6, 2MLNS6, 3MLS6, 4MLS8, ML4, MKL2S2, 3ML8, MSK5, MP1, 3KM5 or RP1 constants fitted with an earlier engine. Both engines now use the corrected phases for NOAA’s shallow-water compounds at Anchorage. The first five have distinct catalog entries. Remove aliases that combine them with 3MS2, 3MNS6, 4MS6, 2Mnu6 or 3Mnu8 respectively, since definitions that replace two entries are rejected. ([#566](https://github.com/openwatersio/slackwater/pull/566))
+- Predict tides and tidal currents with Schureman’s nodal corrections in Swift and Kotlin, for harmonic constants analyzed with those formulas. ([#579](https://github.com/openwatersio/slackwater/pull/579))
+
+  Handle the new Schureman case when rebuilding a consumer that switches exhaustively over `NodeCorrections`.
+
+### Minor Changes
+
+- Predict and fit constituents the catalog doesn't have, or defines differently, in the Swift and Kotlin engines. `Station`, `CurrentStation` and `fit` take `definitions` with the same shape and rules as `@slackwater/engine`, and an invalid set throws `ConstituentDefinitionError` in Swift or `ConstituentDefinitionException` in Kotlin. ([#531](https://github.com/openwatersio/slackwater/pull/531))
+- Supply minor-axis constituents, mean flow and azimuth to predict rotary current speed and direction. Timelines retain signed major-axis speed. In Swift, pass `nil` for an unknown bearing because zero means north. ([#502](https://github.com/openwatersio/slackwater/pull/502))
+- The Swift and Kotlin engines predict with Foreman's nodal corrections at a site's latitude, `.foreman(latitude:)` in Swift and `NodeCorrections.Foreman(latitude)` in Kotlin, for constants fitted with t_tide or UTide, such as Kartverket's. ([#564](https://github.com/openwatersio/slackwater/pull/564))
+- Keep incomplete IWLS weeks out of permanent caches, remember empty weeks for a day, and fetch on the fitting recipe’s sample grid. Bound Android request resources and retry truncated transfers. ([#460](https://github.com/openwatersio/slackwater/pull/460))
+
+  Move Swift chunk persistence and fetch-through caching into `SlackwaterIWLS`. Applications configure the cache directory and request cleanup.
+
+- Add the Kotlin/JVM tide and current engine with source consumer setup and shared fixture validation. ([#393](https://github.com/openwatersio/slackwater/pull/393))
+- Add the harmonic fit to the Kotlin engine, so Android can fit Canadian Hydrographic Service tide ports and current gates on the device with the same `ChsTideFit` and `ChsCurrentFit` recipes as the web and iOS. ([#522](https://github.com/openwatersio/slackwater/pull/522))
+- Kotlin’s IWLS client resolves five-digit station codes with `station(code, series)` and fetches up to a week of observed water levels with `waterLevelObservations(stationId, window)`. Readings include `qcFlagCode` and requests share the prediction client’s pacing and retries. ([#624](https://github.com/openwatersio/slackwater/pull/624))
+- Add a Kotlin client for fetching Canadian Hydrographic Service predictions on Android, following the same IWLS fetching rules as the iOS app. ([#445](https://github.com/openwatersio/slackwater/pull/445))
+- Kotlin projects can use the engine through JitPack with `com.github.openwatersio:slackwater:<commit>`. Use the first ten hexadecimal digits of the reviewed commit. The IWLS module still uses the source build. ([#484](https://github.com/openwatersio/slackwater/pull/484))
+- Use `readTide` or `readCurrent` for a reading at a selected time from a timeline and its events. Both engines also calculate sampled tide rates, flow peaks, swing heights, percentile ranks and slack windows. ([#513](https://github.com/openwatersio/slackwater/pull/513))
+- Prepare a subordinate tide station’s `curve` once per chart window and read its `height` repeatedly as the selection moves. ([#601](https://github.com/openwatersio/slackwater/pull/601))
+- Fit an offset and harmonic constants to heights or signed current velocities on macOS 13, iOS 16 and watchOS 9 with `fit(samples:constituents:)`. For Canadian Hydrographic Service stations, use the shared [`ChsTideFit`](https://github.com/openwatersio/slackwater/pull/429) and [`ChsCurrentFit`](https://github.com/openwatersio/slackwater/pull/435) recipes. Store the [recipe stamp](https://github.com/openwatersio/slackwater/pull/466) with each fitted current model. ([#341](https://github.com/openwatersio/slackwater/pull/341))
+- Add the separate `SlackwaterIWLS` Swift product to fetch Canadian Hydrographic Service predictions on the device. Use [`station(code:series:)`](https://github.com/openwatersio/slackwater/pull/621) to look up a station by its five-digit public code. The client [spaces requests and retries responses with a zero-byte body](https://github.com/openwatersio/slackwater/pull/451). ([#432](https://github.com/openwatersio/slackwater/pull/432))
+- Swift apps can construct `TidePoint`, `TideRatePoint` and `TideExtreme` values from downloaded predictions. ([#356](https://github.com/openwatersio/slackwater/pull/356))
+- For NOAA tide constants, pass `nodeCorrections: .schureman, nodal: .yearly` in Swift or `nodeCorrections = NodeCorrections.Schureman, nodal = NodalMethod.YEARLY` in Kotlin. Each UTC year uses its January 1 equilibrium arguments and July 2 corrections. ([#597](https://github.com/openwatersio/slackwater/pull/597))
+
+### Patch Changes
+
+- Tide turns and current maxima at harmonic stations now agree across short and long searches. The engines [keep highs and lows alternating](https://github.com/openwatersio/slackwater/pull/366) and [retain turns at midnight UTC](https://github.com/openwatersio/slackwater/pull/449). Swift also refreshes nodal corrections on timelines with steps longer than one day. ([#448](https://github.com/openwatersio/slackwater/pull/448))
+- Foreman predictions reject the catalog’s Sa, S1 and OQ2 arguments even when supplied as aliases, equivalent compounds or phases shifted by whole turns. For t_tide’s lines of those names, use the [Kartverket variants](https://github.com/openwatersio/slackwater/pull/340) `SA_KV`, `S1_KV` and `OQ2_KV` respectively. For t_tide’s H1 and H2, use `alpha2` and `M(KS)2` unless you supply your own definitions. ([#580](https://github.com/openwatersio/slackwater/pull/580))
+- Kotlin’s harmonic fit avoids overflow when calculating RMS error for very large finite samples. ([#525](https://github.com/openwatersio/slackwater/pull/525))
+- Current windows retain the sampled bearing when a measured peak or minimum refines the signed speed of a turning current. ([#607](https://github.com/openwatersio/slackwater/pull/607))
+- Set `magnitudeIsKnown` to `true` for a measured current speed with unknown direction to avoid a false bearing or slack. Rebuild Kotlin consumers compiled against an earlier artifact. When using `CurrentPoint.copy` to change signed speed, also supply the matching magnitude, direction and flag. ([#569](https://github.com/openwatersio/slackwater/pull/569))
+- Keep the Swift harmonic fit's RMS accurate for finite samples near the largest and smallest Double values. ([#526](https://github.com/openwatersio/slackwater/pull/526))
+- Swift current stations give each slack the same time whatever window `events(from:to:)` or `slacks(from:to:)` searches, so a short search for a widget or complication agrees with a search over the whole day. A short search also finds a slack close to its end that it could miss before. A slack at midnight UTC is listed once, and a current that reverses for only a few minutes keeps both of its slacks, which a search spanning both could miss before. A reversal whose speed turns more than once between two of the search's sample points can still be missed ([#362](https://github.com/openwatersio/slackwater/issues/362)). ([#596](https://github.com/openwatersio/slackwater/pull/596))
+- TICON’s 3N2 uses its own speed of 28.4350877°/h and a 90° phase constant. It previously shared MKS2’s definition. ([#365](https://github.com/openwatersio/slackwater/pull/365))
+
 ## 1.0.0
 
 - The [first Swift release](https://github.com/openwatersio/slackwater/tree/v1.0.0) shipped the tide and current engine as `Neaps` ([#327](https://github.com/openwatersio/slackwater/pull/327)). Kotlin joined after this release.

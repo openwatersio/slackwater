@@ -1,5 +1,5 @@
 # Changesets
 
-Run `npm run changeset` for npm packages. This directory tracks the npm release cycle, including prereleases in `pre/`.
+Run `npm run changeset` at the repository root. Select every affected package, including `@slackwater/native` for Swift, Kotlin or either IWLS client. A single changeset can cover native and npm packages. Commit the new Markdown file here.
 
-For Swift or Kotlin, run `npm run changeset:native` from the root and commit the file in [`native/.changeset/`](../native/.changeset). A change across both release tracks needs both commands. See [Release notes](../CONTRIBUTING.md#release-notes) for versioning and publishing instructions.
+Changesets moves released beta notes into `pre/` and uses them again for the stable changelogs. All seven packages share `pre.json`. See [Release notes](../CONTRIBUTING.md#release-notes) for the release and recovery steps.

@@ -307,7 +307,7 @@ test("a later CLI release waits for the tested engine, and recovery skips the su
   f.git("commit", "-m", "Supersede the remaining package");
   const empty = f.command("count", {}, selection);
   assert.notEqual(empty.status, 0);
-  assert.match(empty.stderr, /No current public package versions remain/);
+  assert.match(empty.stderr, /No current package versions remain/);
 });
 
 test("refuses mismatched registry provenance and pre-existing Git tags before publishing", (t) => {
@@ -419,4 +419,144 @@ test("versions pending prereleases once and refreshes the lockfile", (t) => {
   assert.ok(existsSync(join(f.cwd, ".changeset/pre/released.md")));
   assert.ok(existsSync(join(f.cwd, ".changeset/pre/pending.md")));
   assert.equal(existsSync(join(f.cwd, ".changeset/pending.md")), false);
+});
+
+function addNative(f, version, isPrivate = true) {
+  const manifest = JSON.parse(readFileSync(join(f.cwd, "package.json"), "utf8"));
+  if (!manifest.workspaces.includes("native")) manifest.workspaces.push("native");
+  f.json("package.json", manifest);
+  mkdirSync(join(f.cwd, "native"), { recursive: true });
+  f.json("native/package.json", { name: "@slackwater/native", version, private: isPrivate });
+  writeFileSync(join(f.cwd, "native/CHANGELOG.md"), `## ${version}\n\nNative changes.\n`);
+  f.git("add", "native", "package.json", ".changeset");
+  f.git("commit", "-m", "Version native engines");
+  return f.git("rev-parse", "HEAD");
+}
+
+test("a native-only beta publishes no tarball and can recover its exact tag", (t) => {
+  const f = fixture(t, true);
+  const sha = addNative(f, "2.0.0-beta.0");
+  const plan = f.command("plan");
+  success(plan);
+  assert.equal(plan.stdout.trim(), "count=0\nnative_tag=v2.0.0-beta.0");
+  f.git("init", "--bare", "origin.git");
+  f.git("remote", "add", "origin", join(f.cwd, "origin.git"));
+  const recover = `recover:${sha}`;
+  success(f.command("publish", {}, recover));
+  success(f.command("finalize", {}, recover));
+  success(f.command("finalize", {}, recover));
+  assert.equal(f.git("tag", "--list"), "v2.0.0-beta.0");
+  assert.equal(f.git("rev-parse", "v2.0.0-beta.0"), sha);
+  assert.deepEqual(f.log("publish.log"), []);
+  assert.deepEqual(f.log("gh.log"), []);
+});
+
+test("joint releases tag the tested commit and only publish the public packages to npm", (t) => {
+  const f = fixture(t);
+  f.bump();
+  const sha = addNative(f, f.version);
+  f.git("init", "--bare", "origin.git");
+  f.git("remote", "add", "origin", join(f.cwd, "origin.git"));
+  const plan = f.command("plan");
+  success(plan);
+  assert.equal(plan.stdout.trim(), `count=2\nnative_tag=v${f.version}`);
+  success(f.command("pack"));
+  success(f.command("publish"));
+  success(f.command("finalize"));
+  const names = ["@slackwater/engine", "@slackwater/cli"];
+  assert.deepEqual(
+    f.log("publish.log").map(([name]) => name),
+    names,
+  );
+  const tags = names.map((name) => `${name}@${f.version}`);
+  assert.deepEqual(
+    f
+      .log("gh.log")
+      .filter(([cmd]) => cmd === "release")
+      .map((args) => args[2]),
+    tags,
+  );
+  assert.equal(
+    f.git("ls-remote", "--tags", "origin"),
+    [...tags, `v${f.version}`]
+      .sort()
+      .map((tag) => `${sha}\trefs/tags/${tag}`)
+      .join("\n"),
+  );
+});
+
+test("native version, channel, privacy and tags are checked before publishing", (t) => {
+  const f = fixture(t, true);
+  f.bump();
+  addNative(f, "2.0.0-beta.0", false);
+  assert.match(f.command("plan").stderr, /must remain private/);
+  for (const version of ["2.0.0", "2.0.0-rc.0", "2.0.0-beta.x", "2.0.0-beta.1.extra"]) {
+    addNative(f, version);
+    assert.match(f.command("plan").stderr, /Expected a beta\.N/);
+  }
+  addNative(f, "2.0.0-beta.0");
+  f.git("tag", "v2.0.0-beta.0", f.base);
+  assert.match(f.command("publish").stderr, /already points to another commit/);
+  assert.deepEqual(f.log("publish.log"), []);
+  rmSync(join(f.cwd, ".changeset/pre.json"));
+  addNative(f, "2.0.0-beta.1");
+  assert.match(f.command("plan").stderr, /Expected a stable/);
+});
+
+test("one Changesets queue advances affected betas and graduates all seven together", (t) => {
+  const f = fixture(t, true);
+  const read = (path) => JSON.parse(readFileSync(join(f.cwd, path), "utf8"));
+  const { workspaces, scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const config = JSON.parse(readFileSync(join(root, ".changeset/config.json"), "utf8"));
+  f.json("package.json", { private: true, workspaces, scripts: { version: scripts.version } });
+  f.json(".changeset/config.json", { ...config, changelog: "@changesets/cli/changelog" });
+  const env = {
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    npm_config_offline: "true",
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+  };
+  const beta = "2.0.0-beta.0";
+  for (const dir of workspaces) {
+    const { name, private: isPrivate } = JSON.parse(
+      readFileSync(join(root, dir, "package.json"), "utf8"),
+    );
+    mkdirSync(join(f.cwd, dir), { recursive: true });
+    f.json(`${dir}/package.json`, {
+      name,
+      private: isPrivate,
+      version: beta,
+      ...(name === "slackwater" && { dependencies: { "@slackwater/engine": `^${beta}` } }),
+    });
+  }
+  const note = (id, targets, summary) =>
+    writeFileSync(
+      join(f.cwd, `.changeset/${id}.md`),
+      `---\n${targets.map((name) => `"${name}": patch`).join("\n")}\n---\n\n${summary}\n`,
+    );
+  const version = () => success(f.run("npm", ["run", "version"], env));
+  const native = "@slackwater/native";
+  note("native", [native], "Fix Swift.");
+  version();
+  assert.equal(read("native/package.json").version, "2.0.0-beta.1");
+  assert.equal(read("packages/engine/package.json").version, beta);
+  note("shared", [native, "@slackwater/engine"], "Refit saved models.");
+  version();
+  assert.equal(read("native/package.json").version, "2.0.0-beta.2");
+  assert.equal(read("packages/engine/package.json").version, "2.0.0-beta.1");
+  success(f.run("changeset", ["pre", "exit"], env));
+  version();
+  assert.equal(existsSync(join(f.cwd, ".changeset/pre.json")), false);
+  for (const dir of workspaces) {
+    assert.equal(read(`${dir}/package.json`).version, "2.0.0", dir);
+    assert.equal(read("package-lock.json").packages[dir].version, "2.0.0", dir);
+  }
+  assert.equal(
+    read("packages/slackwater/package.json").dependencies["@slackwater/engine"],
+    "^2.0.0",
+  );
+  const stable = readFileSync(join(f.cwd, "native/CHANGELOG.md"), "utf8").split("## 2.0.0-beta")[0];
+  assert.match(stable, /## 2\.0\.0\n/);
+  assert.equal(stable.match(/Fix Swift\./g)?.length, 1);
+  assert.equal(stable.match(/Refit saved models\./g)?.length, 1);
 });

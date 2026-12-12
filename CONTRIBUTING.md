@@ -157,67 +157,50 @@ The React station pages share `Scrubber.tsx` for movement and next-event comment
 
 ### Package Publishing
 
-Changesets prepares the Version Packages PR on the current main commit and refreshes the workspace lockfile. Versioned prerelease changesets live in `.changeset/pre/`. Pending changesets stay in `.changeset/` until the next version step. Run `npm run test:release` to exercise versioning, packaging, and release recovery locally.
+One Changesets workflow versions the six public npm packages and the private `@slackwater/native` workspace. The latter holds the shared Swift and Kotlin version and [changelog](native/CHANGELOG.md). Only the six public packages ship to npm.
+
+The migration sets all seven versions to `2.0.0-beta.0`. Merging that version change to `main` releases the first beta automatically once checks pass. After that, Changesets opens or updates one **Version Packages** PR on `main` with the affected versions, changelogs and workspace lockfile. Review the PR and merge it to release those versions. Run `npm run test:release` to exercise versioning, packaging and recovery locally.
 
 ### Release Notes
 
-Each changeset becomes a release note. Describe one change a developer will notice. Put upgrade steps first, including any saved fits to discard or regenerate. Follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md).
+Run `npm run changeset` at the repository root. Select every package affected by a user-visible change. Include `@slackwater/native` for Swift, Kotlin or either IWLS client. Name the language when only one port changes. For a change shared with TypeScript, select the affected npm packages in the same changeset.
 
-| What changed                                  | Run from the repository root | Commit the new file in                    |
-| --------------------------------------------- | ---------------------------- | ----------------------------------------- |
-| Swift or Kotlin, including either IWLS client | `npm run changeset:native`   | [`native/.changeset/`](native/.changeset) |
-| An npm package                                | `npm run changeset`          | [`.changeset/`](.changeset)               |
-| Both                                          | Run both commands            | Both directories                          |
-
-Use one native changeset when both engines change. Name the language for a change in just one. Choose `major` for an incompatible change, `minor` for a compatible addition or `patch` for a fix. The native command creates a file like this one.
+Choose `major` for an incompatible change, `minor` for a compatible addition or `patch` for a fix. Each selected package gets the summary in its changelog. Describe one change a developer will notice, putting upgrade steps first, including any saved fits to discard or regenerate. For example, a fix shared by the three engines could look like this.
 
 ```md
 ---
+"@slackwater/engine": patch
 "@slackwater/native": patch
 ---
 
-Swift widgets now show the same slack time as a full-day search.
+Tide turns at midnight UTC now appear once in both short and full-day searches.
 ```
 
-Empty frontmatter loses the summary. `npm run test:release` checks both queues for that mistake. Leave `.changeset/pre/` to the npm version workflow.
+Commit the new Markdown file in `.changeset/`. Empty frontmatter loses the summary. All seven packages share the root `.changeset/pre.json`, and each affected package advances its own beta counter. Changesets moves versioned beta entries into `.changeset/pre/`. Keep them there for the stable release.
+
+#### Releasing 2.0.0
+
+1. When all seven packages are ready for stable release, review the accumulated notes in `.changeset/pre/` for migration instructions and PR links. Follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md). Move lasting guidance into maintained docs, remove completed plans and have a maintainer review the changes.
+2. On a branch from current `main`, run `npm run changeset -- pre exit` once at the root. Commit the change to `"mode": "exit"` in `.changeset/pre.json` and merge it through a PR.
+3. Review the generated **Version Packages** PR. Check that all seven versions move to `2.0.0` together and that the changelogs include the relevant beta notes. Merge after CI passes. Check the npm versions, Git tags and [GitHub releases](https://github.com/openwatersio/slackwater/releases) for the merged commit.
 
 #### Swift and Kotlin releases
 
-Swift and Kotlin share a stable `vX.Y.Z` tag and [changelog](native/CHANGELOG.md). The private `@slackwater/native` manifest holds the version for Changesets. Its single-package workspace and lockfile keep it independent of the root npm workspaces and their beta cycle. Nothing in `native/` publishes to a registry.
+On a version-changing push, [Release](.github/workflows/release.yml) publishes the tested npm tarballs, if any, then pushes the affected tags atomically at the same tested SHA. Native tags use `vX.Y.Z-beta.N` or `vX.Y.Z`. npm tags use `<package>@<version>`.
 
-1. On a release branch from current `main`, run `npm ci` at the root. Check the proposed bump, then generate the version and changelog. The GitHub token lets Changesets link each entry to its pull request.
+Release calls [Native release](.github/workflows/swift-release.yml) for a new native version. A manual push of a native tag also runs that workflow. It checks the tag against the native manifest, extracts the matching changelog section, resolves both products in an exact-version SwiftPM consumer and runs the Kotlin source consumer. Once both checks pass, it publishes a GitHub prerelease for a beta or a public release for a stable tag. A retry preserves any existing draft or published release.
 
-   ```sh
-   npm run changeset:native -- status --verbose
-   GITHUB_TOKEN="$(gh auth token)" npm run version:native
-   tag=$(node -p "'v' + require('./native/package.json').version")
-   node scripts/native-notes.mjs "$tag"
-   npm run test:release
-   ```
-
-2. Review the new section, especially migration instructions and PR links. Commit the native manifest, lockfile, changelog and removal of the consumed files together. Review any plans from this cycle, move lasting guidance into maintained docs and remove completed plans. Have a maintainer review the release PR and wait for CI. If a new native changeset lands before merge, regenerate from current `main` so it ships in the same section.
-3. After merge, use a clean release worktree with the root dependencies installed. Fetch `main` and tag the reviewed merge commit. Use the full SHA even if `main` has advanced.
-
-   ```sh
-   git fetch origin main --tags
-   sha='<merged-release-commit>'
-   git merge-base --is-ancestor "$sha" origin/main &&
-     git switch --detach "$sha" &&
-     tag=$(node -p "'v' + require('./native/package.json').version") &&
-     node scripts/native-notes.mjs "$tag" &&
-     git tag -a "$tag" "$sha" -m "Slackwater for Swift and Kotlin $tag" &&
-     git push origin "refs/tags/$tag"
-   ```
-
-4. [Native release](.github/workflows/swift-release.yml) checks the tag against the manifest on `main`, rejects pending notes and extracts that version's changelog section. After the SwiftPM and Kotlin consumer checks pass, it creates a **draft** [GitHub release](https://github.com/openwatersio/slackwater/releases). Review the draft, add an opening sentence for app developers and publish it as stable. The `Slackwater for Swift and Kotlin@X.Y.Z` title identifies the native engines on [Open Waters updates](https://openwaters.io/updates/). Check the published notes there after the next rebuild.
-
-Rerun the original tag workflow after a transient failure. It preserves existing drafts and published releases. For a correction that needs a new commit, prepare a new version. Never move a release tag.
+See the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions for pinning a release. Keep the generated `Slackwater for Swift and Kotlin@<version>` title. [Open Waters updates](https://openwaters.io/updates/) uses it to distinguish stable native releases from the old Neaps tags. Check the entry after the next rebuild.
 
 #### npm releases
 
-Every main push runs CI, the full reference benchmarks, the npm and Actions lockfile checks, and the three-platform CLI build and smoke tests. A push that changes public workspace versions stages their built npm tarballs and checks each package entry point. Once the checks pass, the release job publishes those same tarballs in workspace dependency order with npm provenance and lifecycle scripts disabled.
+Every main push runs CI, the full reference benchmarks, the npm and Actions lockfile checks, and the three-platform CLI build and smoke tests. A push that changes public workspace versions stages their built npm tarballs and checks each package entry point. Once the checks pass, the release job publishes those same tarballs in workspace dependency order with npm provenance and lifecycle scripts disabled. Each internal runtime dependency must already be on npm or precede the package in the same publish plan. After publication, the workflow reconciles GitHub releases and dispatches CLI distribution for the exact CLI tag.
 
-Rerun the original Release workflow to finish a partial publish, even after main advances. Its push range selects the package versions and its tested SHA identifies their source. An existing npm version must have that exact `gitHead`, and an existing Git tag must resolve to that SHA. A delayed older version uses the npm `backfill` tag to preserve a newer `latest` or prerelease channel. After npm succeeds for every candidate, the workflow reconciles the tags and per-package GitHub releases and dispatches CLI distribution for the exact CLI tag. If the version-changing commit fails a check and a later fix on main passes it, recover the intended versions from that corrected main commit. Pass the full SHA of the original version-changing commit. Recovery reruns every release gate and selects only public package versions introduced by that commit. It reports superseded versions and continues with those still current on main. Before publishing a package, it checks that its internal runtime dependencies are already available on npm or precede it in the same publish plan. A version already published or tagged from another SHA requires a new version or a retry of its original run.
+#### Release recovery
+
+For a partial publish or transient failure, rerun the original workflow even if `main` has advanced. Its push range selects the versions and its tested SHA identifies their source. Existing npm versions must have that exact `gitHead`, and existing tags must resolve to that SHA. A delayed older version uses the npm `backfill` tag to preserve a newer `latest` or prerelease channel. Never move a release tag.
+
+If checks failed before publication and a later fix on `main` passes them, recover from corrected `main` by supplying the full SHA of the original version-changing commit. Recovery reruns the gates, reports superseded versions and selects only versions introduced by that commit that are still current. A version already published or tagged from another SHA requires a retry of the original run or a new version.
 
 ```bash
 gh workflow run release.yml --ref main -f recover='<original-version-commit-sha>'
@@ -272,7 +255,7 @@ For background on tidal harmonic prediction concepts (constituents, node correct
 - Always add corresponding tests and verify with `npm run coverage`. **100% test coverage is required** for pull requests to be merged.
 - Update this CONTRIBUTING.md document with any relevant architectural notes or patterns related to the new feature.
 - Ensure the `README.md` files in the relevant packages are updated with usage instructions and examples for the new feature.
-- Add a [changeset](#release-notes) for each affected release track with `npm run changeset:native` or `npm run changeset`.
+- Run `npm run changeset` and select [every affected package](#release-notes), including `@slackwater/native` for Swift or Kotlin.
 
 ## React scrubber windows
 

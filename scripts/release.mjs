@@ -13,6 +13,22 @@ const git = (...args) => run("git", args);
 const registry = "https://registry.npmjs.org";
 // Use the publishing toolchain's SemVer rules without installing project dependencies.
 const semver = createRequire(join(run("npm", ["root", "-g"]), "npm/package.json"))("semver");
+const nativeName = "@slackwater/native";
+
+function prereleaseState() {
+  return (
+    existsSync(".changeset/pre.json") && JSON.parse(readFileSync(".changeset/pre.json", "utf8"))
+  );
+}
+
+export function nativeTag(version) {
+  const pre = prereleaseState();
+  const suffix = semver.prerelease(version);
+  const beta = suffix?.length === 2 && suffix[0] === "beta" && Number.isInteger(suffix[1]);
+  if (semver.valid(version) !== version || (pre ? pre.tag !== "beta" || !beta : suffix))
+    throw new Error(`Expected a ${pre ? "beta.N" : "stable"} native version, got ${version}`);
+  return `v${version}`;
+}
 
 function workspacesAt(ref) {
   const paths = JSON.parse(git("show", `${ref}:package.json`)).workspaces;
@@ -35,19 +51,27 @@ function candidates(selection) {
   const versioned = recover ? workspacesAt(commit) : current;
   const entries = [];
   for (const { name, version, private: isPrivate } of versioned.values()) {
+    const native = name === nativeName;
+    if (native && !isPrivate) throw new Error(`${nativeName} must remain private`);
     const before = previous.get(name);
-    if (isPrivate || (before && !before.private && before.version === version)) continue;
+    if (isPrivate && !native) continue;
+    if (before && !!before.private === !!isPrivate && before.version === version) continue;
     const currentPackage = current.get(name);
-    if (!currentPackage || currentPackage.private || currentPackage.version !== version) {
+    if (
+      !currentPackage ||
+      !!currentPackage.private !== !!isPrivate ||
+      currentPackage.version !== version
+    ) {
       console.warn(`Skipping superseded ${name}@${version}`);
       continue;
     }
     if (semver.valid(version) !== version)
       throw new Error(`Invalid version for ${name}: ${version}`);
-    entries.push({ name, version, workspace: currentPackage.workspace, tag: `${name}@${version}` });
+    const tag = native ? nativeTag(version) : `${name}@${version}`;
+    entries.push({ name, version, workspace: currentPackage.workspace, tag });
   }
   if (recover && !entries.length)
-    throw new Error("No current public package versions remain to recover from this commit");
+    throw new Error("No current package versions remain to recover from this commit");
   return entries;
 }
 
@@ -158,12 +182,12 @@ function verifyTags(packages, sha) {
 
 async function publish(packages, sha, dir) {
   verifyTags(packages, sha);
-  const pre =
-    existsSync(".changeset/pre.json") && JSON.parse(readFileSync(".changeset/pre.json", "utf8"));
+  const pre = prereleaseState();
   const workspaces = workspacesAt("HEAD");
   const planned = new Set();
   const plan = [];
   for (const pkg of packages) {
+    if (pkg.name === nativeName) continue;
     const file = archive(dir, pkg);
     const manifest = validateArchive(file, pkg, sha);
     const channel = semver.prerelease(pkg.version)
@@ -216,6 +240,9 @@ function finalize(packages, sha) {
     if (!existing.has(tag)) git("tag", tag, sha);
   }
   git("push", "--atomic", "origin", ...packages.map(({ tag }) => `refs/tags/${tag}`));
+  // The native workflow resolves this exact tag in SwiftPM before creating its release.
+  const npm = packages.filter((pkg) => pkg.name !== nativeName);
+  if (!npm.length) return;
   const releases = new Set(
     run("gh", [
       "api",
@@ -225,7 +252,7 @@ function finalize(packages, sha) {
       ".[] | select(.draft == false) | .tag_name",
     ]).split("\n"),
   );
-  for (const pkg of packages) {
+  for (const pkg of npm) {
     if (!releases.has(pkg.tag)) {
       const args = [
         "release",
@@ -253,9 +280,14 @@ if (import.meta.main) {
       ? [...workspacesAt("HEAD").values()].filter((pkg) => !pkg.private)
       : candidates(selection);
   const sha = git("rev-parse", "HEAD");
-  if (operation === "count") console.log(packages.length);
-  else if (operation === "pack" || operation === "pack-all") pack(packages, sha, dir);
+  const npm = packages.filter((pkg) => pkg.name !== nativeName);
+  if (operation === "plan") {
+    verifyTags(packages, sha);
+    const native = packages.find((pkg) => pkg.name === nativeName);
+    console.log(`count=${npm.length}\nnative_tag=${native?.tag ?? ""}`);
+  } else if (operation === "count") console.log(npm.length);
+  else if (operation === "pack" || operation === "pack-all") pack(npm, sha, dir);
   else if (operation === "publish") await publish(packages, sha, dir);
   else if (operation === "finalize") finalize(packages, sha);
-  else throw new Error("Expected count, pack, pack-all, publish or finalize");
+  else throw new Error("Expected plan, count, pack, pack-all, publish or finalize");
 }

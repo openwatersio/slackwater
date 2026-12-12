@@ -4,11 +4,11 @@ An offline tide and current engine for Kotlin/JVM and Android. Callers supply st
 
 ## Releases
 
-Kotlin and Swift share `vX.Y.Z` tags and a [native changelog](../native/CHANGELOG.md). Kotlin joined after the Swift-only `v1.0.0`. Check the [release notes](https://github.com/openwatersio/slackwater/releases) for upgrade steps and saved models that need refitting.
+Kotlin and Swift share [release notes](../native/CHANGELOG.md) and Git tags. Kotlin joined after the Swift-only `v1.0.0`. Check the native notes for saved models to refit. Later native beta numbers can differ from npm package versions.
 
-To pin a release, resolve its tag in the repository with `git rev-parse 'vX.Y.Z^{commit}'`. Use the full SHA for a source build or its first ten hex digits for JitPack. The tag identifies the source for both Kotlin modules. Their Gradle coordinates stay the same.
+To pin the first 2.0 beta, run `git rev-parse 'v2.0.0-beta.0^{commit}'` in a clone with the tag fetched. For a stable release, substitute its `vX.Y.Z` tag. Use the full SHA for a source build or its first ten hex digits for JitPack. The tag identifies the source for both Kotlin modules. Their Gradle coordinates stay the same.
 
-For a user-visible change to the engine or IWLS client, run `npm run changeset:native` from the repository root. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) runs the Kotlin source consumer and the SwiftPM check before drafting the GitHub release.
+For changes to the engine or IWLS client, run `npm run changeset` at the repository root and select `@slackwater/native` alongside any affected npm packages. The [release workflow](../CONTRIBUTING.md#swift-and-kotlin-releases) tests the Kotlin source consumer and SwiftPM before publishing the GitHub release.
 
 ## Use from source
 

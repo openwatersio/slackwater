@@ -34,7 +34,9 @@ Slackwater is one name for everything Open Waters publishes about tides and curr
 | Database | [`@slackwater/database`](https://github.com/openwatersio/slackwater-database) | The tide and current station database                                                                            |
 | Docs     | [openwaters.io/tides/slackwater](https://openwaters.io/tides/slackwater/)     | Developer documentation                                                                                          |
 
-See the [Swift and Kotlin changelog](native/CHANGELOG.md) for native releases and upgrade instructions. The name, logo, and colors are in [brand](brand).
+The six npm packages and the [Swift and Kotlin engines](native/CHANGELOG.md) start the 2.0 beta together at `2.0.0-beta.0`. Later beta numbers can differ by package. Use `npm install slackwater@beta` for the latest library beta, or follow the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions to pin a native release.
+
+The name, logo, and colors are in [brand](brand).
 
 ## Installation
 

@@ -18,8 +18,6 @@
     "benchmarks:extremes": "node benchmarks/extremes.ts",
     "benchmarks:subordinate-datums": "node benchmarks/subordinate-datums.ts",
     "changeset": "changeset",
-    "changeset:native": "cd native && changeset",
-    "version:native": "cd native && changeset version && npm install --package-lock-only --ignore-scripts --offline",
     "version": "changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
@@ -46,7 +44,8 @@
     "packages/api",
     "packages/cli",
     "packages/react",
-    "packages/datums"
+    "packages/datums",
+    "native"
   ],
   "overrides": {
     "npm-run-all": {

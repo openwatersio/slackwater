@@ -1,16 +1,37 @@
 import { readFileSync } from "node:fs";
 import { readChangesets } from "@changesets/read";
-import { releaseNotes } from "./release.mjs";
+import { nativeTag, releaseNotes } from "./release.mjs";
 
-const tag = process.argv[2];
-const { version } = JSON.parse(readFileSync("native/package.json", "utf8"));
-if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag) || tag !== `v${version}`)
-  throw new Error(`Expected a stable native tag matching native/package.json (v${version})`);
+export async function nativeChangesets(root) {
+  const ids = new Set();
+  const native = [];
+  for (const { id, releases, summary } of await readChangesets(root)) {
+    const file = `.changeset/${id}.md`;
+    const key = id.replace(/^pre\//, "");
+    if (ids.has(key)) throw new Error(`Duplicate changeset ID in .changeset/ and pre/: ${key}`);
+    ids.add(key);
+    if (summary && !releases.length)
+      throw new Error(
+        `Empty frontmatter in ${file}. For Swift or Kotlin select @slackwater/native`,
+      );
+    const target = releases.find(({ name }) => name === "@slackwater/native");
+    if (!target) continue;
+    if (!summary || target.type === "none")
+      throw new Error(`Expected a native version bump and summary in ${file}`);
+    native.push(id);
+  }
+  return native;
+}
 
-const pending = (await readChangesets("native")).map(({ id }) => id);
-if (pending.length)
-  throw new Error(
-    `Run npm run version:native before tagging. Pending changesets: ${pending.join(", ")}`,
+if (import.meta.main) {
+  const { version } = JSON.parse(readFileSync("native/package.json", "utf8"));
+  const expected = nativeTag(version);
+  if (process.argv[2] !== expected) throw new Error(`Expected native tag ${expected}`);
+
+  // Beta notes stay under pre/ until Changesets collects them into the stable release.
+  const pending = (await nativeChangesets(".")).filter(
+    (id) => !version.includes("-beta.") || !id.startsWith("pre/"),
   );
-
-console.log(releaseNotes({ workspace: "native", version }));
+  if (pending.length) throw new Error(`Pending native changesets: ${pending.join(", ")}`);
+  console.log(releaseNotes({ workspace: "native", version }));
+}
