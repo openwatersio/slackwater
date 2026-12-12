@@ -1,6 +1,7 @@
 name: CI
 on:
   workflow_call:
+  workflow_dispatch:
   push:
     branches-ignore: [main]
     tags: ["**"]
@@ -258,7 +259,9 @@ jobs:
         run: npm run build
 
       - name: Check release workflow
-        run: npm run test:release
+        run: |
+          node scripts/native-notes.mjs --check
+          npm run test:release
 
       - name: Publish to pkg.pr.new
         if: github.event_name == 'push'

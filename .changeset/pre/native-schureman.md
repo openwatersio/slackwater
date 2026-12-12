@@ -1,4 +1,7 @@
 ---
+"@slackwater/native": major
+_:
+  pr: 579
 ---
 
 Predict tides and tidal currents with Schureman’s nodal corrections in Swift and Kotlin, for harmonic constants analyzed with those formulas.
