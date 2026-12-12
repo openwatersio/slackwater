@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { symlinkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -220,4 +220,94 @@ test("the workflow marks only betas as prereleases and preserves existing drafts
     assert.equal(retry.stdout.trim(), `Keeping existing release for ${tag}`);
   }
   assert.equal(publish("v2.0.0", "fail").status, 92);
+});
+
+test("only a current main commit with a nonempty patch can open a version PR", (t) => {
+  const cwd = temp(t);
+  const script = shellStep("release.yml", "Check whether main still points to this run");
+  const output = join(cwd, "output");
+  const sha = "1".repeat(40);
+  for (const [head, patch, expected] of [
+    [sha, "", ""],
+    [sha, "diff", "current=true\n"],
+    ["2".repeat(40), "diff", ""],
+  ]) {
+    writeFileSync(output, "");
+    writeFileSync(join(cwd, "version.patch"), patch);
+    execFileSync("bash", ["-ec", 'git() { echo "$REMOTE refs/heads/main"; }\n' + script], {
+      cwd,
+      env: {
+        ...process.env,
+        RUNNER_TEMP: cwd,
+        GITHUB_SHA: sha,
+        GITHUB_OUTPUT: output,
+        REMOTE: head,
+      },
+    });
+    assert.equal(readFileSync(output, "utf8"), expected);
+  }
+});
+
+test("the action reads package bumps before restoring the original notes for versioning", async (t) => {
+  const cwd = temp(t);
+  const env = { ...process.env, RUNNER_TEMP: temp(t) };
+  const git = (...args) => execFileSync("git", args, { cwd });
+  git("init", "-q");
+  mkdirSync(join(cwd, ".changeset/pre"), { recursive: true });
+  const archived = ".changeset/pre/old.md";
+  const pending = ".changeset/new.md";
+  const moved = ".changeset/pre/new.md";
+  const note = (metadata) =>
+    `---\n"@slackwater/native": patch\n${metadata}\n---\n\nKeep this note.\n`;
+  const old = note("_:\n  pr: 527\n  author: alice");
+  const current = note("_: {commit: abc1234, pr: 632}");
+  writeFileSync(join(cwd, archived), old);
+  writeFileSync(join(cwd, pending), current);
+  git("add", ".changeset");
+  mkdirSync(join(cwd, ".changeset/examples/old.md"), { recursive: true });
+  symlinkSync(join(root, "scripts"), join(cwd, "scripts"), "dir");
+  writeFileSync(
+    join(cwd, "package.json"),
+    JSON.stringify({
+      private: true,
+      scripts: { version: `git mv ${pending} ${moved}` },
+    }),
+  );
+  git("add", "scripts", "package.json");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.org",
+    "-c",
+    "commit.gpgSign=false",
+    "commit",
+    "-qm",
+    "Notes",
+  );
+  const run = (name) => execFileSync("bash", ["-ec", shellStep("release.yml", name)], { cwd, env });
+  run("Generate version patch");
+  assert.equal(readFileSync(join(cwd, archived), "utf8"), old);
+  assert.equal(readFileSync(join(cwd, moved), "utf8"), current);
+  const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+  const upload = workflow
+    .split("- uses: actions/upload-artifact@")
+    .find((step) => step.split("if-no-files-found:")[0].includes("name: version-patch"));
+  for (const file of ["reader.patch", "version.patch"])
+    assert.ok(upload?.split("if-no-files-found:")[0].includes("${{ runner.temp }}/" + file));
+  // The version job starts from a fresh checkout.
+  git("mv", moved, pending);
+  run("Hide PR metadata from the action's older Changesets reader");
+  const notes = await readChangesets(cwd);
+  assert.equal(notes.length, 2);
+  for (const { metadata, releases } of notes) {
+    assert.equal(metadata, undefined);
+    assert.deepEqual(releases, [{ name: "@slackwater/native", type: "patch" }]);
+  }
+  // prepareBranch resets tracked files before calling version-script.
+  git("checkout-index", "--all", "--force");
+  execFileSync("bash", [join(root, "scripts/apply-version-patch.sh")], { cwd, env });
+  assert.equal(readFileSync(join(cwd, archived), "utf8"), old);
+  assert.equal(readFileSync(join(cwd, moved), "utf8"), current);
+  assert.equal(git("ls-files", "--deleted").toString().trim(), pending);
 });
