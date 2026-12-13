@@ -39,7 +39,7 @@
     "start": "node bin/server.js"
   },
   "dependencies": {
-    "@slackwater/database": "1.0.5-beta.20261206",
+    "@slackwater/database": "1.0.5-beta.20261213",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
     "express": "^5.2.1",

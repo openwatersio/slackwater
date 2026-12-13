@@ -34,7 +34,7 @@
     "@openwaters/almanac": "^0.15.0"
   },
   "devDependencies": {
-    "@slackwater/database": "1.0.4-beta.20261128"
+    "@slackwater/database": "1.0.5-beta.20261213"
   },
   "scripts": {
     "build": "tsdown",
