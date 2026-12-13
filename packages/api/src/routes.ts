@@ -69,7 +69,9 @@ export function createRoutes(options: RouterOptions = {}) {
     router.get("/stations/:id", async (req: Request, res: Response) => {
       const { id } = req.params as { id: string };
       const db = await loadStations();
-      if (id.includes("/") || !db.accepted.some((s) => s.kind === "tide" && s.id === id))
+      // A single segment names a tide station without a source prefix, or a former id the database has renamed.
+      const named = db.byId(id);
+      if (id.includes("/") || named?.kind !== "tide" || !db.accepted.includes(named))
         return res.status(404).json({ message: `Station not found: ${id}` });
       return show(id, res);
     });

@@ -258,7 +258,22 @@ export async function stationsNear(options: NearOptions) {
 }
 
 /**
- * Find a specific station by its ID or source ID.
+ * The station a former id now names, among `stations`. The database keeps a
+ * renamed record's earlier id (CHS's `chs-active-pass` before `chs/07527`) and
+ * `byId` resolves it.
+ */
+function renamed<S extends DatabaseStation>(
+  db: StationReferences,
+  stations: S[],
+  query: string,
+): S | undefined {
+  const id = db.byId(query)?.id;
+  return id === undefined || id === query ? undefined : stations.find((s) => s.id === id);
+}
+
+/**
+ * Find a specific station by its ID, source ID, or an ID the database has
+ * since renamed.
  */
 export async function findStation(query: string): Promise<StationPredictor> {
   const db = await loadStations();
@@ -272,6 +287,8 @@ export async function findStation(query: string): Promise<StationPredictor> {
     found = tideStations.find(search);
     if (found) break;
   }
+
+  if (!found) found = renamed(db, tideStations, query);
 
   if (!found) {
     const former = db.byId(query) ?? db.all.find((s) => s.kind === "tide" && s.source.id === query);
@@ -344,8 +361,8 @@ export async function currentStationsNear(options: NearOptions) {
 }
 
 /**
- * Find a specific current station by its ID or source ID, including secondary
- * depth bins (`noaa/EPT0003@11`). A station that can't be predicted is still
+ * Find a specific current station by its ID, source ID, or an ID the database
+ * has since renamed, including secondary depth bins (`noaa/EPT0003@11`). A station that can't be predicted is still
  * found; its prediction methods throw the reason `currentStationUnavailable`
  * gives.
  */
@@ -354,7 +371,8 @@ export async function findCurrentStation(query: string): Promise<CurrentStationP
   currentStations ??= db.accepted.filter((station) => station.kind === "current");
   const found =
     currentStations.find((s) => s.id === query) ??
-    currentStations.find((s) => s.source.id === query);
+    currentStations.find((s) => s.source.id === query) ??
+    renamed(db, currentStations, query);
 
   if (!found) throw new Error(`Current station not found: ${query}`);
   return useCurrent(db, found);

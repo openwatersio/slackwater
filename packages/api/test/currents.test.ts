@@ -271,7 +271,7 @@ describe("GET /currents/stations", () => {
       .query({ ...activePass, maxResults: 3 });
 
     expect(response.status).toBe(200);
-    expect(response.body[0].id).toBe("chs-active-pass");
+    expect(response.body[0].id).toBe("chs/07527");
     expect(response.body[0].predictions).toBe(false);
     expect(response.body[0].distance).toBeLessThan(1);
   });
@@ -279,7 +279,7 @@ describe("GET /currents/stations", () => {
   test("flags stations whose predictions can't be served", async () => {
     const response = await request(app).get("/currents/stations").query({ query: "Active Pass" });
 
-    const chs = response.body.find((s: Summary) => s.id === "chs-active-pass");
+    const chs = response.body.find((s: Summary) => s.id === "chs/07527");
     expect(chs.predictions).toBe(false);
     expect(chs.unavailable).toMatch(/Canadian Hydrographic Service/);
     expect(chs.unavailable).toMatch(/tides\.gc\.ca/);
@@ -545,18 +545,22 @@ describe("GET /currents/stations/:source/:id/timeline", () => {
 });
 
 describe("stations whose predictions can't be served", () => {
-  test("returns a CHS station record by its unprefixed id", async () => {
-    const response = await request(app).get("/currents/stations/chs-active-pass");
+  // CHS records are `chs/<code>`; the database keeps each one's former id, such as `chs-active-pass`.
+  test.each(["chs/07527", "chs-active-pass"])("returns a CHS station record by %s", async (id) => {
+    const response = await request(app).get(`/currents/stations/${id}`);
 
     expect(response.status).toBe(200);
-    expect(response.body.id).toBe("chs-active-pass");
+    expect(response.body.id).toBe("chs/07527");
     expect(response.body.predictions).toBe(false);
   });
 
-  test.each(["events", "timeline"])("refuses CHS %s with 451", async (kind) => {
-    const response = await request(app)
-      .get(`/currents/stations/chs-active-pass/${kind}`)
-      .query(span);
+  test.each([
+    ["events", "chs/07527"],
+    ["timeline", "chs/07527"],
+    ["events", "chs-active-pass"],
+    ["timeline", "chs-active-pass"],
+  ])("refuses CHS %s with 451 for %s", async (kind, id) => {
+    const response = await request(app).get(`/currents/stations/${id}/${kind}`).query(span);
 
     expect(response.status).toBe(451);
     expect(response.body.message).toMatch(/Canadian Hydrographic Service/);
@@ -572,17 +576,17 @@ describe("stations whose predictions can't be served", () => {
     expect(response.body.message).toMatch(/no harmonic constituents or subordinate offsets/);
   });
 
-  test.each(["", "/events"])(
-    "lists the bins for an unknown bin of an unprefixed id%s",
-    async (suffix) => {
-      const response = await request(app).get(`/currents/stations/chs-active-pass@1${suffix}`);
+  test.each([
+    ["chs/07527", ""],
+    ["chs/07527", "/events"],
+    ["chs-active-pass", ""],
+    ["chs-active-pass", "/events"],
+  ])("lists the bins for an unknown bin of %s%s", async (id, suffix) => {
+    const response = await request(app).get(`/currents/stations/${id}@1${suffix}`);
 
-      expect(response.status).toBe(404);
-      expect(response.body.message).toBe(
-        "chs-active-pass has no bin 1. Available: chs-active-pass",
-      );
-    },
-  );
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe("chs/07527 has no bin 1. Available: chs/07527");
+  });
 
   test("returns 404 for an unknown unprefixed id", async () => {
     const response = await request(app).get("/currents/stations/nope");

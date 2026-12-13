@@ -22,7 +22,7 @@ const span = {
   end: new Date("2026-06-02T00:00:00Z"),
 };
 
-// Active Pass, chs-active-pass: a CHS station whose predictions can't be served.
+// Active Pass, chs/07527 (formerly chs-active-pass): a CHS station whose predictions can't be served.
 const activePass = { lat: 48.8604, lon: -123.3128 };
 
 function positionOf(id: string) {
@@ -223,8 +223,9 @@ describe("findCurrentStation", () => {
     expect(station.getEventsPrediction(span).events.length).toBeGreaterThan(0);
   });
 
-  test("finds a CHS station but refuses to predict it", async () => {
-    const station = await findCurrentStation("chs-active-pass");
+  test.each(["chs/07527", "chs-active-pass"])("finds %s but refuses to predict it", async (id) => {
+    const station = await findCurrentStation(id);
+    expect(station.id).toBe("chs/07527");
     expect(station.name).toMatch(/Active Pass/);
     expect(() => station.getEventsPrediction(span)).toThrow(
       /Canadian Hydrographic Service.*tides\.gc\.ca/,

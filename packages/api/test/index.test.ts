@@ -138,7 +138,7 @@ describe("GET /extremes", () => {
 
 describe("tide stations without a model", () => {
   // CHS tide stations carry identity only; a location query near one must pick a station that predicts.
-  const chs = dbStations.find((s) => s.id === "chs-campbell-river")!;
+  const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const query = {
     latitude: chs.latitude,
     longitude: chs.longitude,
