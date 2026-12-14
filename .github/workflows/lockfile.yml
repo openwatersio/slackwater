@@ -23,5 +23,12 @@ jobs:
           git ls-files --error-unmatch package-lock.json
           npm install --package-lock-only --ignore-scripts
           git diff --exit-code -- package-lock.json
+      # npm can drop the engine workspace link when it re-resolves @slackwater/database
+      # (see CONTRIBUTING); the published engine then builds in its place.
+      - name: Check every workspace uses the engine in packages/engine
+        run: |
+          jq -e '.packages["node_modules/@slackwater/engine"].resolved == "packages/engine"' package-lock.json
+          nested=$(jq -r '.packages | keys[] | select(test("^packages/[^/]+/node_modules/@slackwater/engine$"))' package-lock.json)
+          test -z "$nested" || { echo "Nested engine copies: $nested"; exit 1; }
       - name: Check every package resolves from the npm registry
         run: npx -y lockfile-lint@5.0.1 --path package-lock.json --allowed-hosts npm --validate-https --validate-integrity --validate-package-names

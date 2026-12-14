@@ -71,12 +71,8 @@ describe("NearbyStations", () => {
     expect(items).toHaveLength(3);
     for (const item of items) fireEvent.click(within(item).getByRole("button"));
     expect(onStationSelect.mock.calls).toHaveLength(3);
-    expect(
-      onStationSelect.mock.calls.some(([station]) => station.id === "chs-campbell-river"),
-    ).toBe(false);
-    expect(fetch.mock.calls.some(([url]) => String(url).includes("chs-campbell-river"))).toBe(
-      false,
-    );
+    expect(onStationSelect.mock.calls.some(([station]) => station.id === "chs/08074")).toBe(false);
+    expect(fetch.mock.calls.some(([url]) => String(url).includes("chs/08074"))).toBe(false);
   });
 
   test("leaves out the current station it is measured from", async () => {
@@ -86,6 +82,16 @@ describe("NearbyStations", () => {
 
     const items = await cards();
     expect(names(items)).toEqual(["Deception Pass State Park", "Cornet Bay", "Yokeko Point"]);
+  });
+
+  test("leaves out a station opened by its former id", async () => {
+    render(<NearbyStations stationId="chs-active-pass" kind="current" maxResults={3} />, {
+      wrapper: createTestWrapper(),
+    });
+
+    const items = await cards();
+    expect(items.length).toBe(3);
+    expect(names(items)).not.toContain("Active Pass");
   });
 
   test("leaves out a depth bin's station by its listed id", async () => {

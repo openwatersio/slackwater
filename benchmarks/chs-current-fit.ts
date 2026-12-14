@@ -97,6 +97,7 @@ const CANARY: Chunk = {
   end: Date.parse("2026-01-08T00:00:00Z"),
 };
 // Malibu Rapids' slack derives from a tide port; it has no current station.
+// Matched by its former id, which the database keeps when it renames a record.
 const NOT_FITTED = new Set(["chs-malibu-rapids"]);
 const NOT_FITTED_REASON = "not fitted: its slack derives from a tide port";
 
@@ -113,6 +114,7 @@ await mkdir(OUT, { recursive: true });
 const grid = selectGrid(process.env, new Date().toISOString().slice(0, 10));
 interface Gate {
   id: string;
+  legacy_id?: string;
   latitude: number;
   longitude: number;
 }
@@ -121,9 +123,10 @@ const curated: Gate[] = process.env.GATES
   : (await loadStations()).accepted.filter(
       (s) => s.kind === "current" && s.source.name === "Canadian Hydrographic Service",
     );
+const notFitted = (g: Gate) => NOT_FITTED.has(g.legacy_id ?? g.id);
 const byId = (a: Gate, b: Gate) => a.id.localeCompare(b.id);
 const gates = curated
-  .filter((g) => !NOT_FITTED.has(g.id))
+  .filter((g) => !notFitted(g))
   .sort(byId)
   .slice(0, FAST ? 3 : Infinity);
 
@@ -146,7 +149,7 @@ if (!list.some(servesSpeed)) {
 }
 const rows: ResultRow[] = [];
 const records: GateRecord[] = curated
-  .filter((g) => NOT_FITTED.has(g.id))
+  .filter((g) => notFitted(g))
   .sort(byId)
   .map((g) => ({ gate: g.id, reason: NOT_FITTED_REASON }));
 

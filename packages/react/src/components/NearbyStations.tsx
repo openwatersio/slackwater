@@ -74,8 +74,8 @@ function NearTideStation({ stationId, ...props }: ListProps & { stationId: strin
 
 function NearCurrentStation({ stationId, ...props }: ListProps & { stationId: string }) {
   const station = useCurrentStation(stationId);
-  // Listings name each station by its primary bin.
-  const id = stationId.split("@")[0];
+  // Listings name each station by its primary bin, and by its current id when stationId is a former one.
+  const id = (station.data?.id ?? stationId).split("@")[0];
   return <NearStation station={station} exclude={{ id, kind: "current" }} {...props} />;
 }
 
