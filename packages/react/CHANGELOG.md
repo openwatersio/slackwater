@@ -1,5 +1,11 @@
 # @slackwater/react
 
+## 2.0.0-beta.1
+
+### Patch Changes
+
+- `<NearbyStations>` on a current station opened by a former ID, such as `chs-active-pass`, no longer lists that station among its neighbours. ([#638](https://github.com/openwatersio/slackwater/pull/638))
+
 ## 2.0.0-beta.0
 
 ### Major Changes
