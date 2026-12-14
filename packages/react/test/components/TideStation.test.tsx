@@ -287,17 +287,22 @@ describe("TideStation", () => {
     expect(within(nearby).queryByRole("region", { name: "Nearby stations map" })).toBeNull();
   });
 
-  test("explains a station whose predictions can't be served, without asking for them", async () => {
-    const fetch = vi.spyOn(window, "fetch");
-    render(<TideStation id="chs-campbell-river" />, { wrapper: createTestWrapper() });
+  test.each(["chs/08074", "chs-campbell-river"])(
+    "explains a station whose predictions can't be served, without asking for them (%s)",
+    async (id) => {
+      const fetch = vi.spyOn(window, "fetch");
+      render(<TideStation id={id} />, { wrapper: createTestWrapper() });
 
-    expect(await screen.findByText(/terms do not allow them to be redistributed/)).toBeDefined();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Campbell River");
-    expect(screen.queryByRole("slider")).toBeNull();
-    expect(screen.queryByText("Station details")).toBeNull();
-    const urls = fetch.mock.calls.map(([url]) => String(url));
-    expect(urls.filter((u) => /\/(timeline|extremes)\?/.test(u) && u.includes("chs-"))).toEqual([]);
-  });
+      expect(await screen.findByText(/terms do not allow them to be redistributed/)).toBeDefined();
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Campbell River");
+      expect(screen.queryByRole("slider")).toBeNull();
+      expect(screen.queryByText("Station details")).toBeNull();
+      const urls = fetch.mock.calls.map(([url]) => String(url));
+      expect(urls.filter((u) => /\/(timeline|extremes)\?/.test(u) && u.includes("chs"))).toEqual(
+        [],
+      );
+    },
+  );
 
   test("a station with no timeline rows keeps the page usable", async () => {
     const original = window.fetch.bind(window);

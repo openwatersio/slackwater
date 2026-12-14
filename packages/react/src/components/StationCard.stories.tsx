@@ -71,7 +71,7 @@ export const Unavailable: Story = {
   args: {
     station: {
       ...deceptionPass,
-      id: "chs-active-pass",
+      id: "chs/07527",
       name: "Active Pass",
       region: "British Columbia",
       country: "Canada",

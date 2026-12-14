@@ -13,7 +13,7 @@ import { createApiRouter, type RouterOptions } from "./router.js";
 import { stationsInBounds } from "./bbox.js";
 
 // CHS tide stations carry identity only, since CHS terms forbid re-serving its
-// predictions; picking one by location would serve a flat zero tide.
+// predictions; predicting one would serve a flat zero tide.
 type ModelFields = { harmonic_constituents: unknown[]; offsets?: unknown };
 const hasTideModel = (station: ModelFields) =>
   station.harmonic_constituents.length > 0 || station.offsets !== undefined;
@@ -29,6 +29,27 @@ function availability(
 ) {
   if (hasTideModel(station)) return { predictions: true };
   return { predictions: false, unavailable: currentStationUnavailableIn(db, station)!.message };
+}
+
+/** HTTP status for each reason `currentStationUnavailableIn` gives. */
+const REFUSAL_STATUS = { redistribution: 451, "no-model": 404 } as const;
+
+/**
+ * The station a prediction route names, or undefined once it has answered with
+ * the refusal: a station without a model would predict a flat zero tide.
+ */
+async function predictable(req: Request, res: Response) {
+  let station: Awaited<ReturnType<typeof findStation>>;
+  try {
+    station = await findStation(`${req.params.source}/${req.params.id}`);
+  } catch (error) {
+    res.status(404).json({ message: (error as Error).message });
+    return undefined;
+  }
+  if (hasTideModel(station)) return station;
+  const unavailable = currentStationUnavailableIn(await loadStations(), station)!;
+  res.status(REFUSAL_STATUS[unavailable.reason]).json({ message: unavailable.message });
+  return undefined;
 }
 
 async function show(id: string, res: Response) {
@@ -69,7 +90,9 @@ export function createRoutes(options: RouterOptions = {}) {
     router.get("/stations/:id", async (req: Request, res: Response) => {
       const { id } = req.params as { id: string };
       const db = await loadStations();
-      if (id.includes("/") || !db.accepted.some((s) => s.kind === "tide" && s.id === id))
+      // A single segment names a tide station without a source prefix, or a former id the database has renamed.
+      const named = db.byId(id);
+      if (id.includes("/") || named?.kind !== "tide" || !db.accepted.includes(named))
         return res.status(404).json({ message: `Station not found: ${id}` });
       return show(id, res);
     });
@@ -117,29 +140,13 @@ export function createRoutes(options: RouterOptions = {}) {
     });
 
     router.get("/stations/:source/:id/extremes", async (req: Request, res: Response) => {
-      let station: Awaited<ReturnType<typeof findStation>>;
-
-      try {
-        station = await findStation(`${req.params.source}/${req.params.id}`);
-      } catch (error) {
-        res.status(404).json({ message: (error as Error).message });
-        return;
-      }
-
-      res.json(station.getExtremesPrediction(await predictionOptions(req)));
+      const station = await predictable(req, res);
+      if (station) res.json(station.getExtremesPrediction(await predictionOptions(req)));
     });
 
     router.get("/stations/:source/:id/timeline", async (req: Request, res: Response) => {
-      let station: Awaited<ReturnType<typeof findStation>>;
-
-      try {
-        station = await findStation(`${req.params.source}/${req.params.id}`);
-      } catch (error) {
-        res.status(404).json({ message: (error as Error).message });
-        return;
-      }
-
-      res.json(station.getTimelinePrediction(await predictionOptions(req)));
+      const station = await predictable(req, res);
+      if (station) res.json(station.getTimelinePrediction(await predictionOptions(req)));
     });
   });
 }

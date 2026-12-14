@@ -113,7 +113,7 @@ function createSpecs(datums: string[]) {
         get: {
           summary: "Get station by unprefixed ID",
           description:
-            "Find a station whose ID has no source prefix (the curated CHS records). These carry identity only, with `predictions: false`.",
+            "Find a station whose ID has no source prefix, or by an ID the database has since renamed (`chs-campbell-river`, now `chs/08074`), answering with the current record.",
           parameters: [{ $ref: "#/components/parameters/unprefixedStationId" }],
           responses: {
             "200": {
@@ -247,7 +247,7 @@ function createSpecs(datums: string[]) {
               },
             },
             "404": {
-              description: "Station not found",
+              description: "Station not found, or the station has no model to predict from",
               content: {
                 "application/json": {
                   schema: {
@@ -255,6 +255,11 @@ function createSpecs(datums: string[]) {
                   },
                 },
               },
+            },
+            "451": {
+              description:
+                "The station's source does not allow its predictions to be redistributed",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
           },
         },
@@ -294,7 +299,7 @@ function createSpecs(datums: string[]) {
               },
             },
             "404": {
-              description: "Station not found",
+              description: "Station not found, or the station has no model to predict from",
               content: {
                 "application/json": {
                   schema: {
@@ -302,6 +307,11 @@ function createSpecs(datums: string[]) {
                   },
                 },
               },
+            },
+            "451": {
+              description:
+                "The station's source does not allow its predictions to be redistributed",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
           },
         },
@@ -411,7 +421,8 @@ function createSpecs(datums: string[]) {
           name: "id",
           in: "path",
           required: true,
-          description: "Station ID with no source prefix (e.g. 'chs-campbell-river')",
+          description:
+            "Station ID with no source prefix, or a former ID (e.g. 'chs-campbell-river')",
           schema: {
             type: "string",
           },
@@ -1073,7 +1084,8 @@ function createSpecs(datums: string[]) {
           name: "id",
           in: "path",
           required: true,
-          description: "Current station ID with no source prefix (e.g. 'chs-active-pass')",
+          description:
+            "Current station ID with no source prefix, or a former ID (e.g. 'chs-active-pass')",
           schema: {
             type: "string",
           },

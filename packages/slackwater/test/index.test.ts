@@ -196,7 +196,7 @@ describe("stationsNear", () => {
 describe("skips tide stations that can't be predicted", () => {
   // CHS tide stations carry identity only, so a location lookup right on top of
   // one must pick a station that predicts.
-  const chs = dbStations.find((s) => s.id === "chs-campbell-river")!;
+  const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const position = { latitude: chs.latitude, longitude: chs.longitude };
 
   test("nearestStation picks a station with a model", async () => {
@@ -218,6 +218,10 @@ describe("skips tide stations that can't be predicted", () => {
 
   test("findStation still finds it by id", async () => {
     expect((await findStation(chs.id)).id).toBe(chs.id);
+  });
+
+  test("findStation finds it by the id the database renamed", async () => {
+    expect((await findStation("chs-campbell-river")).id).toBe(chs.id);
   });
 });
 

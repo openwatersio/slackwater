@@ -108,12 +108,26 @@ function assertPredictable({ db }: Catalog, station: StationFields) {
   if (unavailable) throw new RefusedError(REFUSAL_STATUS[unavailable.reason], unavailable.message);
 }
 
-async function find({ unprefixedIds, binsByStation }: Catalog, req: Request): Promise<Predictor> {
+/**
+ * The current station a former id names now, or undefined. The database keeps
+ * a renamed record's earlier id (CHS's `chs-active-pass` before `chs/07527`).
+ */
+function renamedCurrent({ db, binsByStation }: Catalog, base: string): string | undefined {
+  if (binsByStation.has(base)) return undefined;
+  const station = db.byId(base);
+  return station?.kind === "current" && binsByStation.has(station.id) ? station.id : undefined;
+}
+
+async function find(catalog: Catalog, req: Request): Promise<Predictor> {
+  const { unprefixedIds, binsByStation } = catalog;
   const { source, id } = req.params as { source?: string; id: string };
-  const query = source === undefined ? id : `${source}/${id}`;
-  const { base, bin } = parseCurrentBin(query);
-  // A single segment only names stations without a source prefix, never a source-local id.
-  if (source === undefined && !unprefixedIds.has(base)) {
+  const requested = parseCurrentBin(source === undefined ? id : `${source}/${id}`);
+  const formerly = renamedCurrent(catalog, requested.base);
+  const base = formerly ?? requested.base;
+  const { bin } = requested;
+  const query = bin === undefined ? base : `${base}@${bin}`;
+  // A single segment only names stations without a source prefix, or a former id, never a source-local id.
+  if (source === undefined && formerly === undefined && !unprefixedIds.has(base)) {
     throw new RefusedError(404, `Current station not found: ${query}`);
   }
   try {
@@ -282,11 +296,12 @@ export function createCurrentRoutes(options: RouterOptions = {}) {
       assertPredictable(catalog, station);
       res.json(timeline(catalog, station, span));
     };
-    // Ids without a source prefix (the curated CHS and Boundary Pass records) are a single path segment. Anything else
-    // falls through to the source/id routes, which share the two-segment shape.
+    // Ids without a source prefix (the Boundary Pass records, and former ids such as CHS's `chs-active-pass`) are a
+    // single path segment. Anything else falls through to the source/id routes, which share the two-segment shape.
     const unprefixedOnly: RequestHandler = async (req, _res, next) => {
-      const { unprefixedIds } = await loadCatalog();
-      next(unprefixedIds.has(parseCurrentBin(req.params.id as string).base) ? undefined : "route");
+      const catalog = await loadCatalog();
+      const { base } = parseCurrentBin(req.params.id as string);
+      next(catalog.unprefixedIds.has(base) || renamedCurrent(catalog, base) ? undefined : "route");
     };
 
     router.get("/stations/:id", show);

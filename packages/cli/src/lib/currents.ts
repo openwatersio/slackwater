@@ -93,9 +93,12 @@ async function findById(catalog: Catalog, query: string): Promise<CurrentStation
     return await findCurrentStation(query);
   } catch (error) {
     const { base, bin } = parseCurrentBin(query);
+    // `byId` also resolves an id the database has since renamed, such as CHS's `chs-active-pass`.
+    const named = db.byId(base);
     const station =
       currentStations.find((s) => s.id === base) ??
-      currentStations.find((s) => s.source.id === base);
+      currentStations.find((s) => s.source.id === base) ??
+      currentStations.find((s) => s.id === named?.id);
     if (bin !== undefined && station) {
       const available = binsOf(catalog, station)
         .map((b) => b.id)
@@ -103,7 +106,7 @@ async function findById(catalog: Catalog, query: string): Promise<CurrentStation
       throw new Error(`${station.id} has no bin ${bin}. Available bins: ${available}`);
     }
     const tideStation = db.accepted.find(
-      (s) => s.kind === "tide" && (s.id === query || s.source.id === query),
+      (s) => s.kind === "tide" && (s.id === query || s.source.id === query || s === db.byId(query)),
     );
     if (tideStation) {
       if (tideStation.harmonic_constituents.length === 0 && tideStation.offsets === undefined) {

@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@slackwater/api": "^2.0.0-beta.0",
-    "@slackwater/database": "1.0.4-beta.20261128",
+    "@slackwater/database": "1.0.5-beta.20261213",
     "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "commander": "^15.1.0",

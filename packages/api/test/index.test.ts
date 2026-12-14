@@ -138,7 +138,7 @@ describe("GET /extremes", () => {
 
 describe("tide stations without a model", () => {
   // CHS tide stations carry identity only; a location query near one must pick a station that predicts.
-  const chs = dbStations.find((s) => s.id === "chs-campbell-river")!;
+  const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const query = {
     latitude: chs.latitude,
     longitude: chs.longitude,
@@ -185,11 +185,25 @@ describe("tide stations without a model", () => {
     expect(other).not.toHaveProperty("unavailable");
   });
 
-  test("are found by their unprefixed ID", async () => {
-    const response = await request(app).get(`/stations/${chs.id}`);
+  test.each([chs.id, "chs-campbell-river"])("are found by %s", async (id) => {
+    const response = await request(app).get(`/stations/${id}`);
 
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ id: chs.id, predictions: false, unavailable });
+  });
+
+  test.each([
+    ["extremes", {}],
+    ["timeline", {}],
+    ["extremes", { datum: "MLLW" }],
+    ["timeline", { datum: "MLLW" }],
+  ])("refuse %s predictions %o", async (route, datum) => {
+    const response = await request(app)
+      .get(`/stations/${chs.id}/${route}`)
+      .query({ start: query.start, end: query.end, ...datum });
+
+    expect(response.status).toBe(451);
+    expect(response.body.message).toEqual(unavailable);
   });
 
   test("an unknown unprefixed ID is not found", async () => {

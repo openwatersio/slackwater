@@ -59,7 +59,7 @@ function buildURL(base: string, path: string, params: object = {}): string {
 
 /**
  * A station ID as encoded path segments: "source/id" ("noaa/8722588"), or,
- * when `bare`, the one segment of a curated record ("chs-campbell-river").
+ * when `bare`, one segment: an unprefixed record or a former ID ("chs-campbell-river").
  */
 function stationPath(id: string, bare: boolean): string {
   const segments = id.split("/");
@@ -101,7 +101,7 @@ export async function fetchTimeline(
   return { ...data, timeline: data.timeline.map((e) => ({ ...e, time: new Date(e.time) })) };
 }
 
-/** Fetch a tide station. `id` is "source/id", or a bare id for curated records ("chs-campbell-river"). */
+/** Fetch a tide station. `id` is "source/id", or a former ID the API resolves ("chs-campbell-river"). */
 export async function fetchStation(baseUrl: string, id: string): Promise<Station> {
   const station = await fetchJSON<Station>(
     buildURL(baseUrl, `/tides/stations/${stationPath(id, true)}`),
@@ -123,7 +123,7 @@ export async function fetchStationExtremes(
   params: StationPredictionParams,
 ): Promise<ExtremesResponse> {
   const { id, ...rest } = params;
-  // The API serves predictions only at "source/id"; bare IDs are the unservable CHS records.
+  // The API serves tide predictions only at "source/id".
   const data = await fetchJSON<RawExtremesResponse>(
     buildURL(baseUrl, `/tides/stations/${stationPath(id, false)}/extremes`, rest),
   );
@@ -135,7 +135,7 @@ export async function fetchStationTimeline(
   params: StationPredictionParams,
 ): Promise<TimelineResponse> {
   const { id, ...rest } = params;
-  // The API serves predictions only at "source/id"; bare IDs are the unservable CHS records.
+  // The API serves tide predictions only at "source/id".
   const data = await fetchJSON<RawTimelineResponse>(
     buildURL(baseUrl, `/tides/stations/${stationPath(id, false)}/timeline`, rest),
   );
@@ -161,7 +161,7 @@ export interface CurrentPredictionParams {
 
 /**
  * Fetch a current station. `id` is "source/id", optionally with a bin
- * ("noaa/EPT0003@11"), or a bare id for curated records ("chs-active-pass").
+ * ("noaa/EPT0003@11"), or a bare id: an unprefixed record or a former ID ("chs-active-pass").
  */
 export async function fetchCurrentStation(
   baseUrl: string,

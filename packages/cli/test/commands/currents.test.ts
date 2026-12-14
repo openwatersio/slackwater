@@ -673,12 +673,12 @@ describe("slackwater currents stations", () => {
 
   test("flags stations that can't be predicted", async () => {
     const data = await json(["currents", "stations", "active pass"]);
-    const chs = data.find((s: { id: string }) => s.id === "chs-active-pass");
+    const chs = data.find((s: { id: string }) => s.id === "chs/07527");
     expect(chs.predictions).toBe(false);
     expect(chs.unavailable).toContain("Canadian Hydrographic Service");
 
     const { stdout } = await run(["currents", "stations", "active pass"]);
-    expect(stdout).toMatch(/chs-active-pass.*│\s*no\s*│/);
+    expect(stdout).toMatch(/chs\/07527.*│\s*no\s*│/);
     expect(stdout).toContain("on a station without predictions to see why");
   });
 
