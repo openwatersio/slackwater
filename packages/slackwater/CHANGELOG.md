@@ -1,5 +1,11 @@
 # slackwater
 
+## 2.0.0-beta.1
+
+### Patch Changes
+
+- Read station database 1.0.5-beta.20261213. Canadian Hydrographic Service stations are now `chs/<code>`, such as `chs/07527` for Active Pass, and listings show those IDs. A station's former ID, such as `chs-active-pass`, still finds it: `findStation`, `findCurrentStation`, the API's `/stations/:id` and `/currents/stations/:id` routes and the CLI's `-s` all resolve it to the station it became. The API's `/tides/stations/:source/:id/extremes` and `/timeline` refuse a station they can't predict, 451 for CHS and 404 for one with no model, instead of answering with a flat zero tide. ([#638](https://github.com/openwatersio/slackwater/pull/638))
+
 ## 2.0.0-beta.0
 
 ### Major Changes
