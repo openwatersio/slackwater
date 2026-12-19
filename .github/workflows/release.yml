@@ -182,7 +182,7 @@ jobs:
           if [[ -s "$RUNNER_TEMP/reader.patch" ]]; then
             git apply "$RUNNER_TEMP/reader.patch"
           fi
-      - uses: changesets/action@v2.1.2
+      - uses: changesets/action@v2.2.0
         if: steps.main.outputs.current == 'true'
         with:
           version-script: bash scripts/apply-version-patch.sh
