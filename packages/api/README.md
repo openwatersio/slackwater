@@ -150,7 +150,7 @@ Get extremes prediction for a specific station. The station ID is two path segme
 
 - `start` (optional): Start date/time in ISO 8601 format, defaults to now
 - `end` (optional): End date/time in ISO 8601 format, defaults to 7 days from now
-- `datum` (optional): Vertical datum, defaults to the station's chart datum when its `datums` include it. A station whose `datums` don't, such as `noaa/8519024` (chart datum `STND`, no datums), gives heights about mean sea level, and its response has no `datum`.
+- `datum` (optional): Vertical datum, defaults to the station's chart datum when its `datums` include it. A station whose `datums` don't, such as `noaa/8519024` (chart datum `STND`, no datums), gives heights about mean sea level, and its response has no `datum`. A datum the station has no level for, such as `datum=MLLW` there, gives 400 with an `errors` entry for `datum`.
 - `units` (optional): Units for water levels, `meters` (default) or `feet`
 
 **Example:**

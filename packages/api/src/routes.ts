@@ -1,12 +1,6 @@
 import type { Request, Response } from "express";
 import { loadStations, type Station, type StationDatabase } from "@slackwater/database";
-import {
-  getExtremesPrediction,
-  getTimelinePrediction,
-  findStation,
-  stationsNear,
-  currentStationUnavailableIn,
-} from "slackwater";
+import { nearestStation, findStation, stationsNear, currentStationUnavailableIn } from "slackwater";
 import { loadOpenapi } from "./openapi.js";
 import * as validate from "./validate.js";
 import { createApiRouter, type RouterOptions } from "./router.js";
@@ -52,6 +46,18 @@ async function predictable(req: Request, res: Response) {
   return undefined;
 }
 
+/**
+ * Refuses a datum the station has no level for. `validate.datum` accepts any
+ * datum some station has; for the rest the engine throws this same message,
+ * which would reach the client as a 500 instead of the 400 it is.
+ */
+function checkStationDatum(station: Pick<Station, "id" | "datums">, datum: string | undefined) {
+  if (datum === undefined || datum in station.datums) return;
+  const available = Object.keys(station.datums).join(", ");
+  const message = `Station ${station.id} missing ${datum} datum. Available datums: ${available}`;
+  throw new validate.ValidationError([{ path: "datum", message }]);
+}
+
 async function show(id: string, res: Response) {
   try {
     const station = await findStation(id);
@@ -65,12 +71,13 @@ async function show(id: string, res: Response) {
 export function createRoutes(options: RouterOptions = {}) {
   return createApiRouter(loadOpenapi, options, (router) => {
     router.get("/extremes", async (req: Request, res: Response) => {
-      res.json(
-        await getExtremesPrediction({
-          ...positionOptions(req, { required: true }),
-          ...(await predictionOptions(req)),
-        }),
-      );
+      const options = {
+        ...positionOptions(req, { required: true }),
+        ...(await predictionOptions(req)),
+      };
+      const station = await nearestStation(options);
+      checkStationDatum(station, options.datum);
+      res.json(station.getExtremesPrediction(options));
     });
 
     router.get("/timeline", async (req: Request, res: Response) => {
@@ -80,8 +87,10 @@ export function createRoutes(options: RouterOptions = {}) {
         ...positionOptions(req, { required: true }),
         ...(await predictionOptions(req)),
       };
+      const station = await nearestStation(options);
+      checkStationDatum(station, options.datum);
       try {
-        res.json(await getTimelinePrediction(options));
+        res.json(station.getTimelinePrediction(options));
       } catch (error) {
         res.status(400).json({ message: (error as Error).message });
       }
@@ -141,12 +150,18 @@ export function createRoutes(options: RouterOptions = {}) {
 
     router.get("/stations/:source/:id/extremes", async (req: Request, res: Response) => {
       const station = await predictable(req, res);
-      if (station) res.json(station.getExtremesPrediction(await predictionOptions(req)));
+      if (!station) return;
+      const options = await predictionOptions(req);
+      checkStationDatum(station, options.datum);
+      res.json(station.getExtremesPrediction(options));
     });
 
     router.get("/stations/:source/:id/timeline", async (req: Request, res: Response) => {
       const station = await predictable(req, res);
-      if (station) res.json(station.getTimelinePrediction(await predictionOptions(req)));
+      if (!station) return;
+      const options = await predictionOptions(req);
+      checkStationDatum(station, options.datum);
+      res.json(station.getTimelinePrediction(options));
     });
   });
 }

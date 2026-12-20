@@ -136,6 +136,24 @@ describe("GET /extremes", () => {
   });
 });
 
+test.each(["/extremes", "/timeline"])(
+  "%s returns 400 for a datum the nearest station has no level for",
+  async (route) => {
+    // At Fort Wadsworth, which has no datums.
+    const response = await request(app).get(route).query({
+      latitude: 40.6067,
+      longitude: -74.055,
+      start: "2025-12-17T00:00:00Z",
+      end: "2025-12-18T00:00:00Z",
+      datum: "MLLW",
+    });
+
+    const message = "Station noaa/8519024 missing MLLW datum. Available datums: ";
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ message, errors: [{ path: "datum", message }] });
+  },
+);
+
 describe("tide stations without a model", () => {
   // CHS tide stations carry identity only; a location query near one must pick a station that predicts.
   const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
@@ -698,6 +716,37 @@ describe("GET /stations/:source/:id/extremes", () => {
     expect(uncharted.body.station.datums).toEqual({});
     expect(uncharted.body.extremes.length).toBeGreaterThan(0);
     expect(uncharted.body).not.toHaveProperty("datum");
+  });
+
+  test.each(["extremes", "timeline"])(
+    "returns 400 for a datum the station has no level for on %s",
+    async (route) => {
+      // Fort Wadsworth has no datums, but MLLW is one the database knows.
+      const response = await request(app).get(`/stations/noaa/8519024/${route}`).query({
+        start: "2025-12-17T00:00:00Z",
+        end: "2025-12-18T00:00:00Z",
+        datum: "MLLW",
+      });
+
+      const message = "Station noaa/8519024 missing MLLW datum. Available datums: ";
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ message, errors: [{ path: "datum", message }] });
+    },
+  );
+
+  test("names the datums a station has when it lacks the one asked for", async () => {
+    const response = await request(app).get("/stations/noaa/1610367/extremes").query({
+      start: "2025-12-17T00:00:00Z",
+      end: "2025-12-18T00:00:00Z",
+      datum: "NAVD88",
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toEqual([{ path: "datum", message: response.body.message }]);
+    expect(response.body.message).toMatch(
+      /^Station noaa\/1610367 missing NAVD88 datum\. Available datums: \w+(, \w+)+$/,
+    );
+    expect(response.body.message).toContain("MLLW");
   });
 
   test("an encoded slash is one segment, so it names no station", async () => {
