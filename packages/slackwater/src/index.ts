@@ -70,7 +70,7 @@ const kindFilter =
 
 // CHS tide stations carry identity only, since CHS terms forbid re-serving its
 // predictions; picking one by location would serve a flat zero tide.
-const hasTideModel = (station: DatabaseStation) =>
+const hasTideModel = (station: { harmonic_constituents: unknown[]; offsets?: unknown }) =>
   station.harmonic_constituents.length > 0 || station.offsets !== undefined;
 
 /**
@@ -169,6 +169,8 @@ export function currentStationUnavailableIn(
 /**
  * Wrap a database tide station in an engine predictor, with the reference station a
  * subordinate's constants come from, whose latitude Foreman's corrections take.
+ * A station without a model keeps its record, and its prediction methods throw
+ * why rather than predict a flat zero tide.
  */
 function useTideStation(
   db: StationReferences,
@@ -177,7 +179,19 @@ function useTideStation(
 ): StationPredictor {
   const referenceId = station.offsets?.reference;
   const reference = referenceId ? (db.byId(referenceId) as Station | undefined) : undefined;
-  return useStation(station, distance, { reference });
+  const predictor = useStation(station, distance, { reference });
+
+  if (hasTideModel(station)) return predictor;
+  const { message } = currentStationUnavailableIn(db, station)!;
+  const refuse = () => {
+    throw new Error(message);
+  };
+  return {
+    ...predictor,
+    getExtremesPrediction: refuse,
+    getTimelinePrediction: refuse,
+    getWaterLevelAtTime: refuse,
+  };
 }
 
 /**
@@ -273,7 +287,8 @@ function renamed<S extends DatabaseStation>(
 
 /**
  * Find a specific station by its ID, source ID, or an ID the database has
- * since renamed.
+ * since renamed. A station without a model, such as a CHS port, is still
+ * found, and its prediction methods throw why.
  */
 export async function findStation(query: string): Promise<StationPredictor> {
   const db = await loadStations();
