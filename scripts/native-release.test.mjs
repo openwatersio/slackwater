@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -76,6 +84,17 @@ test("pending and archived changesets must be regular files", async (t) => {
     write("note.md", npmNote.replace("patch", "patch\n_: {pr: 632}"));
     symlinkSync(join(cwd, "note.md"), join(cwd, directory, "linked.md"));
     await assert.rejects(nativeChangesets(cwd), /Expected a regular changeset file/);
+  }
+});
+
+test("changeset directories cannot redirect the archive", async (t) => {
+  for (const directory of [".changeset", ".changeset/pre"]) {
+    const { cwd, write } = fixture(t);
+    write(".changeset/new.md", sharedNote);
+    const path = join(cwd, directory);
+    renameSync(path, join(cwd, "elsewhere"));
+    symlinkSync(join(cwd, "elsewhere"), path, "dir");
+    await assert.rejects(nativeChangesets(cwd), /Expected a changeset directory/);
   }
 });
 

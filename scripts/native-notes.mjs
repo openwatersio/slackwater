@@ -4,6 +4,10 @@ import { readChangesets } from "@changesets/read";
 import { prereleaseState, releaseNotes, verifyNativeTag } from "./release.mjs";
 
 export async function nativeChangesets(root) {
+  for (const dir of [".changeset", ".changeset/pre"]) {
+    const stat = lstatSync(join(root, dir), { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) throw new Error(`Expected a changeset directory: ${dir}`);
+  }
   const ids = new Set();
   const native = [];
   for (const { id, releases, summary } of await readChangesets(root)) {
