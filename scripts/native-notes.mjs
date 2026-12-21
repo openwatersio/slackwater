@@ -1,3 +1,5 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import { readChangesets } from "@changesets/read";
 import { prereleaseState, releaseNotes, verifyNativeTag } from "./release.mjs";
 
@@ -6,6 +8,8 @@ export async function nativeChangesets(root) {
   const native = [];
   for (const { id, releases, summary } of await readChangesets(root)) {
     const file = `.changeset/${id}.md`;
+    if (!lstatSync(join(root, file)).isFile())
+      throw new Error(`Expected a regular changeset file: ${file}`);
     const key = id.replace(/^pre\//, "");
     if (ids.has(key)) throw new Error(`Duplicate changeset ID in .changeset/ and pre/: ${key}`);
     ids.add(key);

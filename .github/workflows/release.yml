@@ -171,6 +171,7 @@ jobs:
           if [[ "${head%%[[:space:]]*}" == "$GITHUB_SHA" && -s "$RUNNER_TEMP/version.patch" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
+      # On upgrades, check the bundled reader against pending and archived _ metadata in pre and exit modes.
       - uses: changesets/action@v2.2.0
         if: steps.main.outputs.current == 'true'
         with:

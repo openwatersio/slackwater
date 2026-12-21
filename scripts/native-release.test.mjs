@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -68,6 +68,15 @@ test("empty frontmatter, missing native summaries and duplicate IDs cannot lose 
   write(".changeset/test.md", sharedNote);
   write(".changeset/pre/test.md", npmNote);
   await assert.rejects(nativeChangesets(cwd), /Duplicate changeset ID.*test/);
+});
+
+test("pending and archived changesets must be regular files", async (t) => {
+  for (const directory of [".changeset", ".changeset/pre"]) {
+    const { cwd, write } = fixture(t);
+    write("note.md", npmNote.replace("patch", "patch\n_: {pr: 632}"));
+    symlinkSync(join(cwd, "note.md"), join(cwd, directory, "linked.md"));
+    await assert.rejects(nativeChangesets(cwd), /Expected a regular changeset file/);
+  }
 });
 
 test("beta skips consumed changesets while stable rejects unconsumed native history", (t) => {
