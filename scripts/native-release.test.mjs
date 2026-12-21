@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { symlinkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -248,7 +248,7 @@ test("only a current main commit with a nonempty patch can open a version PR", (
   }
 });
 
-test("the action reads package bumps before restoring the original notes for versioning", async (t) => {
+test("the version patch preserves PR metadata in pending and archived notes", (t) => {
   const cwd = temp(t);
   const env = { ...process.env, RUNNER_TEMP: temp(t) };
   const git = (...args) => execFileSync("git", args, { cwd });
@@ -264,8 +264,6 @@ test("the action reads package bumps before restoring the original notes for ver
   writeFileSync(join(cwd, archived), old);
   writeFileSync(join(cwd, pending), current);
   git("add", ".changeset");
-  mkdirSync(join(cwd, ".changeset/examples/old.md"), { recursive: true });
-  symlinkSync(join(root, "scripts"), join(cwd, "scripts"), "dir");
   writeFileSync(
     join(cwd, "package.json"),
     JSON.stringify({
@@ -273,7 +271,7 @@ test("the action reads package bumps before restoring the original notes for ver
       scripts: { version: `git mv ${pending} ${moved}` },
     }),
   );
-  git("add", "scripts", "package.json");
+  git("add", "package.json");
   git(
     "-c",
     "user.name=Fixture",
@@ -293,19 +291,9 @@ test("the action reads package bumps before restoring the original notes for ver
   const upload = workflow
     .split("- uses: actions/upload-artifact@")
     .find((step) => step.split("if-no-files-found:")[0].includes("name: version-patch"));
-  for (const file of ["reader.patch", "version.patch"])
-    assert.ok(upload?.split("if-no-files-found:")[0].includes("${{ runner.temp }}/" + file));
+  assert.ok(upload?.split("if-no-files-found:")[0].includes("${{ runner.temp }}/version.patch"));
   // The version job starts from a fresh checkout.
   git("mv", moved, pending);
-  run("Hide PR metadata from the action's older Changesets reader");
-  const notes = await readChangesets(cwd);
-  assert.equal(notes.length, 2);
-  for (const { metadata, releases } of notes) {
-    assert.equal(metadata, undefined);
-    assert.deepEqual(releases, [{ name: "@slackwater/native", type: "patch" }]);
-  }
-  // prepareBranch resets tracked files before calling version-script.
-  git("checkout-index", "--all", "--force");
   execFileSync("bash", [join(root, "scripts/apply-version-patch.sh")], { cwd, env });
   assert.equal(readFileSync(join(cwd, archived), "utf8"), old);
   assert.equal(readFileSync(join(cwd, moved), "utf8"), current);
