@@ -132,8 +132,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # Remove when changesets/action understands "_" metadata. Upstream report pending maintainer review.
-          node scripts/changeset-reader.mjs > "$RUNNER_TEMP/reader.patch"
           pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md -print -quit)
           if [[ -n "$pending" ]] || { [[ -f .changeset/pre.json ]] && jq -e '.mode == "exit"' .changeset/pre.json >/dev/null; }; then
             npm run version
@@ -143,9 +141,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: version-patch
-          path: |
-            ${{ runner.temp }}/version.patch
-            ${{ runner.temp }}/reader.patch
+          path: ${{ runner.temp }}/version.patch
           if-no-files-found: error
           overwrite: true
 
@@ -175,14 +171,8 @@ jobs:
           if [[ "${head%%[[:space:]]*}" == "$GITHUB_SHA" && -s "$RUNNER_TEMP/version.patch" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Hide PR metadata from the action's older Changesets reader
-        if: steps.main.outputs.current == 'true'
-        run: |
-          # v2.1.2 reads these notes twice, then resets the checkout before version-script.
-          if [[ -s "$RUNNER_TEMP/reader.patch" ]]; then
-            git apply "$RUNNER_TEMP/reader.patch"
-          fi
-      - uses: changesets/action@v2.1.2
+      # On upgrades, check the bundled reader against pending and archived _ metadata in pre and exit modes.
+      - uses: changesets/action@v2.2.0
         if: steps.main.outputs.current == 'true'
         with:
           version-script: bash scripts/apply-version-patch.sh
