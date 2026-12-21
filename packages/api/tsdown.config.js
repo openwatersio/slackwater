@@ -7,5 +7,5 @@ export default defineConfig({
   sourcemap: true,
   declarationMap: true,
   platform: "node",
-  deps: { onlyBundle: false },
+  deps: { onlyBundle: false, dts: { neverBundle: [/^@types\//, "send", "qs", "range-parser"] } },
 });
