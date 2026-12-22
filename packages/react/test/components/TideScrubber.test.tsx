@@ -24,7 +24,11 @@ function fixture({ mid = 1, amp = (_h: number): number => 1, hours = 96 } = {}) 
   return { timeline, extremes };
 }
 
-function renderScrubber(props: Partial<TideScrubberProps> = {}, width = 360) {
+function renderScrubber(
+  props: Partial<TideScrubberProps> = {},
+  width = 360,
+  name = "Tide timeline",
+) {
   const view = render(
     <div style={{ width }}>
       <TideScrubber
@@ -39,7 +43,7 @@ function renderScrubber(props: Partial<TideScrubberProps> = {}, width = 360) {
       />
     </div>,
   );
-  return { ...view, slider: screen.getByRole("slider", { name: "Tide timeline" }) };
+  return { ...view, slider: screen.getByRole("slider", { name }) };
 }
 
 const value = (slider: HTMLElement) => Number(slider.getAttribute("aria-valuenow"));
@@ -363,3 +367,32 @@ test("bounded tide windows retain high and low labels near both real endpoints",
   );
   expect(container.querySelectorAll(`text[y="${G.eventTimeY}"]`)).toHaveLength(2);
 });
+
+test.each([
+  ["de-DE", "Gezeitenverlauf", "Steigend", "Hochwasser in"],
+  ["fr-CA", "Chronologie des marées", "Montante", "Marée haute dans"],
+  ["es-ES", "Cronología de mareas", "Subiendo", "Pleamar en"],
+  ["en-GB", "Tide timeline", "Rising", "High tide in"],
+])("reads the same tide and next turn in %s", async (locale, name, state, next) => {
+  const { slider } = renderScrubber({ locale }, 360, name);
+  await waitFor(() => expect(value(slider)).toBe(NOW));
+  expect(text(slider)).toContain(state);
+  expect(screen.getByRole("button", { name: new RegExp(next) })).toBeTruthy();
+});
+
+test.each([false, true])(
+  "keeps the French return button clear of the next event on phones (ahead %s)",
+  async (ahead) => {
+    const selected = NOW + (ahead ? 1 : -1) * 5 * M;
+    const { slider } = renderScrubber({ locale: "fr-CA", selected }, 335, "Chronologie des marées");
+    await waitFor(() => expect(value(slider)).toBe(selected));
+    const back = screen.getByRole("button", { name: "Revenir à maintenant" });
+    const next = screen.getByRole("button", { name: /Marée haute dans/ });
+    await waitFor(() => expect(back.textContent).toBe(""));
+    const a = back.getBoundingClientRect();
+    const b = next.getBoundingClientRect();
+    expect(ahead ? a.right <= b.left : b.right <= a.left).toBe(true);
+    fireEvent.click(back);
+    await waitFor(() => expect(value(slider)).toBe(NOW));
+  },
+);
