@@ -101,7 +101,7 @@ describe("rate colors", () => {
     expect(fastTideText(0.59, "meters")).toBeUndefined();
     expect(fastTideText(0.6, "meters", "en-US")).toBe("Rising 0.60 m/hr");
     expect(fastTideText(-1.585, "feet", "en-US")).toBe("Falling 5.2 ft/hr");
-    expect(fastTideText(0.75, "meters", "de-DE")).toBe("Rising 0,75 m/hr");
+    expect(fastTideText(0.75, "meters", "de-DE")).toBe("Steigend 0,75 m/h");
   });
 });
 

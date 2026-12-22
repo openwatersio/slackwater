@@ -1,3 +1,4 @@
+import { label } from "./labels.js";
 import type { RatePoint, TideReading } from "@slackwater/engine";
 import type { Extreme, Units } from "../types.js";
 import { TIDE_RATE_ANCHORS, rampColor, rampInk } from "./color.js";
@@ -94,7 +95,7 @@ export function fastTideText(rate: number, units: Units, locale?: string): strin
     units,
     locale,
   );
-  return `${rate < 0 ? "Falling" : "Rising"} ${value} ${heightUnit(units)}/hr`;
+  return `${label(rate < 0 ? "Falling" : "Rising", locale)} ${value} ${heightUnit(units)}/${label("hr", locale)}`;
 }
 
 /** The reading a screen reader hears: "Rising 1.2 feet, Oct 14, 4:22 PM PDT". */
@@ -113,7 +114,7 @@ export function spokenTide(
       ? fastTideText(reading.rate, units, locale)
       : undefined;
   const rate = fast
-    ? `, ${formatHeight(Math.abs(reading.rate) * (units === "feet" ? FEET_PER_METRE : 1), units, locale)} ${SPOKEN_UNIT[units]} per hour`
+    ? `, ${formatHeight(Math.abs(reading.rate) * (units === "feet" ? FEET_PER_METRE : 1), units, locale)} ${label(SPOKEN_UNIT[units], locale)} ${label("per hour", locale)}`
     : "";
-  return `${reading.state} ${value} ${SPOKEN_UNIT[units]}${rate}, ${spokenTime(time, timeZone, locale)}${live ? ", live reading" : ""}`;
+  return `${label(reading.state, locale)} ${value} ${label(SPOKEN_UNIT[units], locale)}${rate}, ${spokenTime(time, timeZone, locale)}${live ? `, ${label("live reading", locale)}` : ""}`;
 }

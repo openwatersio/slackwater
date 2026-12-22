@@ -1,3 +1,4 @@
+import { label } from "./labels.js";
 import type { Day } from "./time.js";
 
 const HOUR = 3_600_000;
@@ -187,7 +188,7 @@ export function commentary(time: number, stops: Stop[], locale?: string): Commen
   return {
     stop,
     duration: formatCountdown(stop.time - time),
-    spoken: `${SPOKEN[stop.label]} in ${spokenDuration(stop.time - time, locale)}`,
+    spoken: `${label(SPOKEN[stop.label], locale)} ${label("in", locale)} ${spokenDuration(stop.time - time, locale)}`,
   };
 }
 

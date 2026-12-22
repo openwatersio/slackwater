@@ -1,3 +1,4 @@
+import { label } from "../utils/labels.js";
 import { useMemo, type ReactNode } from "react";
 
 import { moonApsides, moonAt, moonLitPath, moonPhaseName, moonTideLabel } from "../utils/moon.js";
@@ -46,7 +47,8 @@ export function SummaryTiles({
         : days(day, nextDay(nextDay(day, timezone), timezone), timezone, latitude, longitude),
     [day, timezone, located, latitude, longitude],
   );
-  const reading = time === undefined || !apsides ? undefined : readTiles(time, apsides, solar);
+  const reading =
+    time === undefined || !apsides ? undefined : readTiles(time, apsides, solar, locale);
 
   return (
     <div className={`@container/sw-summary ${className}`}>
@@ -65,7 +67,7 @@ export function SummaryTiles({
         )}
         <div className={`grid min-w-0 gap-3 ${located ? "grid-cols-2" : ""}`}>
           <Tile
-            label="Moon"
+            label={label("Moon", locale)}
             caption={reading ? reading.moonCaption : ""}
             glyph={
               reading && <MoonGlyph fraction={reading.moon.fraction} waxing={reading.moon.waxing} />
@@ -73,17 +75,21 @@ export function SummaryTiles({
           >
             {/* Words, not a number, so a phase name fits on one line where a reading does. */}
             <span className="text-[17px] leading-[22px] font-medium">
-              {reading ? moonPhaseName(reading.moon.phase) : "—"}
+              {reading ? label(moonPhaseName(reading.moon.phase), locale) : "—"}
             </span>
           </Tile>
           {located && (
-            <Tile label="Sun" caption={reading ? reading.daylight : ""} glyph={<SunGlyph />}>
+            <Tile
+              label={label("Sun", locale)}
+              caption={reading ? reading.daylight : ""}
+              glyph={<SunGlyph />}
+            >
               {/* Two lines tall whatever it reads, so a polar day or a tile with
                   no reading yet is the size of one naming a sunrise. */}
               <span className="min-h-11 text-[17px] leading-[22px] font-medium">
                 {reading?.nextSun ? (
                   <>
-                    {reading.nextSun.label}
+                    {label(reading.nextSun.label, locale)}
                     <br />
                     {chartTime(reading.nextSun.time, timezone, locale)}
                   </>
@@ -104,6 +110,7 @@ function readTiles(
   time: number,
   apsides: ReturnType<typeof moonApsides>,
   solar: ReturnType<typeof days>,
+  locale?: string,
 ) {
   const moon = moonAt(time);
   const tide = moonTideLabel(moon.phase, time, apsides.perigee, apsides.apogee);
@@ -117,11 +124,20 @@ function readTiles(
   const today = solar[0];
   const daylight =
     today?.sunrise !== undefined && today.sunset !== undefined
-      ? `${formatCountdown(today.sunset >= today.sunrise ? today.sunset - today.sunrise : today.end - today.start - (today.sunrise - today.sunset))} daylight`
+      ? label("{value} daylight", locale).replace(
+          "{value}",
+          formatCountdown(
+            today.sunset >= today.sunrise
+              ? today.sunset - today.sunrise
+              : today.end - today.start - (today.sunrise - today.sunset),
+          ),
+        )
       : "—";
   return {
     moon,
-    moonCaption: tide ?? `${Math.round(moon.fraction * 100)}% lit`,
+    moonCaption: tide
+      ? label(tide, locale)
+      : label("{value}% lit", locale).replace("{value}", String(Math.round(moon.fraction * 100))),
     nextSun,
     daylight,
   };

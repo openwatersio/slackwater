@@ -1,3 +1,4 @@
+import { label } from "../utils/labels.js";
 import { useMemo, useState } from "react";
 import { useExtremes } from "../hooks/use-extremes.js";
 import type { Extreme, Units } from "../types.js";
@@ -70,13 +71,13 @@ export function RangeOutlook({
   const description = days
     .map(
       (d) =>
-        `${date.format(d.day)}: ${d.range === undefined ? "unavailable" : `${formatHeight(d.range, units, locale)} ${heightUnit(units)}`}`,
+        `${date.format(d.day)}: ${d.range === undefined ? label("unavailable", locale) : `${formatHeight(d.range, units, locale)} ${heightUnit(units)}`}`,
     )
     .join("; ");
   // Until its highs and lows arrive it holds its place and says nothing: there
   // is no range to speak, and its days may not be the ones it will show.
   const spoken = extremes
-    ? { role: "img", "aria-label": `Daily tide ranges: ${description}` }
+    ? { role: "img", "aria-label": `${label("Daily tide ranges", locale)}: ${description}` }
     : { "aria-hidden": true };
   return (
     <div className="flex h-[62px] w-[45%] shrink-0 items-end gap-[5px]" {...spoken}>
