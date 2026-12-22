@@ -1,5 +1,11 @@
 # @slackwater/react
 
+## 2.0.0-beta.2
+
+### Patch Changes
+
+- Use the explicit locale for German, French and Spanish tide scrubber labels, screen reader announcements, range outlooks and summary tiles. ([#651](https://github.com/openwatersio/slackwater/pull/651))
+
 ## 2.0.0-beta.1
 
 ### Patch Changes
