@@ -1004,6 +1004,10 @@ export function Scrubber({
   const home = now === undefined ? undefined : reachable(now, g.start, g.end, span, bounded);
   const awayFromNow = home !== undefined && Math.abs(selected - home) > NEAR_NOW_MS;
 
+  // A translated Now pill can cover the centered next event on phone widths.
+  const nowText = label("Now", locale);
+  const compactNow = width > 0 && width < 500 && nowText !== "Now" && !!comment;
+
   const strip = (
     <Strip
       track={track}
@@ -1130,8 +1134,9 @@ export function Scrubber({
             type="button"
             tabIndex={resting ? 0 : -1}
             className={pillButton}
-            style={{ ...pillStyle, [selected > home! ? "left" : "right"]: 16 }}
+            style={{ ...pillStyle, [selected > home! ? "left" : "right"]: compactNow ? 4 : 16 }}
             aria-label={label("Return to now", locale)}
+            title={label("Return to now", locale)}
             onClick={() => {
               const fresh = nowProp ?? Date.now();
               setClock(fresh);
@@ -1144,11 +1149,11 @@ export function Scrubber({
               {selected > home! ? (
                 <>
                   <NowChevron forward={false} />
-                  {label("Now", locale)}
+                  {!compactNow && nowText}
                 </>
               ) : (
                 <>
-                  {label("Now", locale)}
+                  {!compactNow && nowText}
                   <NowChevron forward />
                 </>
               )}

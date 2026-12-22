@@ -379,3 +379,20 @@ test.each([
   expect(text(slider)).toContain(state);
   expect(screen.getByRole("button", { name: new RegExp(next) })).toBeTruthy();
 });
+
+test.each([false, true])(
+  "keeps the French return button clear of the next event on phones (ahead %s)",
+  async (ahead) => {
+    const selected = NOW + (ahead ? 1 : -1) * 5 * M;
+    const { slider } = renderScrubber({ locale: "fr-CA", selected }, 335, "Chronologie des marées");
+    await waitFor(() => expect(value(slider)).toBe(selected));
+    const back = screen.getByRole("button", { name: "Revenir à maintenant" });
+    const next = screen.getByRole("button", { name: /Marée haute dans/ });
+    await waitFor(() => expect(back.textContent).toBe(""));
+    const a = back.getBoundingClientRect();
+    const b = next.getBoundingClientRect();
+    expect(ahead ? a.right <= b.left : b.right <= a.left).toBe(true);
+    fireEvent.click(back);
+    await waitFor(() => expect(value(slider)).toBe(NOW));
+  },
+);
