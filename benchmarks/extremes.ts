@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { createWriteStream } from "fs";
 import { join } from "path";
-import { findStation } from "slackwater";
+import { findStation, hasTideModel } from "slackwater";
 import { loadStations } from "@slackwater/database";
 
 // Every tide station's extremes over two calendar years, for the stations with a
@@ -37,11 +37,7 @@ interface Stat {
 const { accepted: db } = await loadStations();
 // Stations without a model, such as CHS ports, refuse predictions.
 const ids = db
-  .filter(
-    (station) =>
-      station.kind === "tide" &&
-      (station.harmonic_constituents.length > 0 || station.offsets !== undefined),
-  )
+  .filter((station) => station.kind === "tide" && hasTideModel(station))
   .map((station) => station.id);
 console.log(`Checking extremes alternation at ${ids.length} tide stations for ${YEAR}–${YEAR + 1}`);
 

@@ -111,8 +111,8 @@ describe("slackwater timeline", () => {
 
   test.each(["chs/08074", "chs-campbell-river"])("refuses the CHS station %s", async (id) => {
     const { error } = await run(["timeline", "--station", id]);
-    expect(error!.message).toContain("Predictions for Campbell River");
-    expect(error!.message).toContain("Canadian Hydrographic Service");
+    expect(error?.message).toContain("Predictions for Campbell River");
+    expect(error?.message).toContain("Canadian Hydrographic Service");
   });
 
   test("errors without station", async () => {
