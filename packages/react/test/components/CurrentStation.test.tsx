@@ -293,7 +293,9 @@ describe("CurrentStation", () => {
     ).toBeDefined();
 
     fireEvent.click(screen.getByText("Station details"));
+    expect(screen.getByText("Flood direction")).toBeDefined();
     expect(screen.getByText("102°")).toBeDefined();
+    expect(screen.getByText("Ebb direction")).toBeDefined();
     expect(screen.getByText("282°")).toBeDefined();
     expect(screen.getByText("Mean flow")).toBeDefined();
     expect(screen.getByText("0.6 kn toward ebb")).toBeDefined();

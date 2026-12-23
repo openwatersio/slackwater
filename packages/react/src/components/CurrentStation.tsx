@@ -202,8 +202,8 @@ function CurrentPage({
               <DetailRow label="Station" value={s.id} />
               <DetailRow label="Position" value={formatCoord(s.latitude, s.longitude)} />
               <DetailRow label="Time zone" value={s.timezone} />
-              {flood !== undefined && <DetailRow label="Flood sets" value={degrees(flood)} />}
-              {ebb !== undefined && <DetailRow label="Ebb sets" value={degrees(ebb)} />}
+              {flood !== undefined && <DetailRow label="Flood direction" value={degrees(flood)} />}
+              {ebb !== undefined && <DetailRow label="Ebb direction" value={degrees(ebb)} />}
               {s.type !== "subordinate" && meanFlow !== undefined && (
                 <>
                   <DetailRow
