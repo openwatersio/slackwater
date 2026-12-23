@@ -186,7 +186,11 @@ function useTideStation(
   const predictor = useStation(station, distance, { reference });
 
   if (hasTideModel(station)) return predictor;
-  const { message } = currentStationUnavailableIn(db, station)!;
+  const unavailable = currentStationUnavailableIn(db, station)!;
+  const message =
+    unavailable.reason === "no-model" && referenceId
+      ? `${station.name} is subordinate to ${referenceId}, which has no harmonic constituents to predict from`
+      : unavailable.message;
   const refuse = () => {
     throw new Error(message);
   };
