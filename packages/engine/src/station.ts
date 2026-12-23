@@ -107,6 +107,18 @@ export type UseStationOptions = {
   reference?: Station;
 };
 
+/** Why a station's predictions can't be given in `datum`, or undefined when they can. */
+export function datumUnavailable(
+  { id, datums }: Pick<Station, "id" | "datums">,
+  datum: string,
+): string | undefined {
+  if (typeof datums?.[datum] !== "number")
+    return `Station ${id} missing ${datum} datum. Available datums: ${Object.keys(datums).join(", ")}`;
+  if (typeof datums["MSL"] !== "number")
+    return `Station ${id} missing MSL datum, so predictions can't be given in ${datum}.`;
+  return undefined;
+}
+
 export function useStation(
   station: Station,
   distance?: number,
@@ -138,22 +150,9 @@ export function useStation(
 
   /** The offset that moves the MSL-relative harmonic sum into `datum`. */
   function mslAbove(datum: string): number {
-    const datumOffset = datums?.[datum];
-    const mslOffset = datums?.["MSL"];
-
-    if (typeof datumOffset !== "number") {
-      throw new Error(
-        `Station ${station.id} missing ${datum} datum. Available datums: ${Object.keys(datums).join(", ")}`,
-      );
-    }
-
-    if (typeof mslOffset !== "number") {
-      throw new Error(
-        `Station ${station.id} missing MSL datum, so predictions can't be given in ${datum}.`,
-      );
-    }
-
-    return mslOffset - datumOffset;
+    const unavailable = datumUnavailable(station, datum);
+    if (unavailable) throw new Error(unavailable);
+    return datums["MSL"] - datums[datum];
   }
 
   function getPredictor({ datum = defaultDatum, nodeCorrections }: StationPredictionOptions = {}) {

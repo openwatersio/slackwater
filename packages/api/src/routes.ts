@@ -1,6 +1,12 @@
 import type { Request, Response } from "express";
 import { loadStations, type Station, type StationDatabase } from "@slackwater/database";
-import { nearestStation, findStation, stationsNear, currentStationUnavailableIn } from "slackwater";
+import {
+  nearestStation,
+  findStation,
+  stationsNear,
+  currentStationUnavailableIn,
+  datumUnavailable,
+} from "slackwater";
 import { loadOpenapi } from "./openapi.js";
 import * as validate from "./validate.js";
 import { createApiRouter, type RouterOptions } from "./router.js";
@@ -47,15 +53,13 @@ async function predictable(req: Request, res: Response) {
 }
 
 /**
- * Refuses a datum the station has no level for. `validate.datum` accepts any
+ * Refuses a datum the station can't predict in. `validate.datum` accepts any
  * datum some station has; for the rest the engine throws this same message,
  * which would reach the client as a 500 instead of the 400 it is.
  */
 function checkStationDatum(station: Pick<Station, "id" | "datums">, datum: string | undefined) {
-  if (datum === undefined || datum in station.datums) return;
-  const available = Object.keys(station.datums).join(", ");
-  const message = `Station ${station.id} missing ${datum} datum. Available datums: ${available}`;
-  throw new validate.ValidationError([{ path: "datum", message }]);
+  const message = datum === undefined ? undefined : datumUnavailable(station, datum);
+  if (message) throw new validate.ValidationError([{ path: "datum", message }]);
 }
 
 async function show(id: string, res: Response) {
@@ -87,11 +91,12 @@ export function createRoutes(options: RouterOptions = {}) {
         ...positionOptions(req, { required: true }),
         ...(await predictionOptions(req)),
       };
-      const station = await nearestStation(options);
-      checkStationDatum(station, options.datum);
       try {
+        const station = await nearestStation(options);
+        checkStationDatum(station, options.datum);
         res.json(station.getTimelinePrediction(options));
       } catch (error) {
+        if (error instanceof validate.ValidationError) throw error;
         res.status(400).json({ message: (error as Error).message });
       }
     });

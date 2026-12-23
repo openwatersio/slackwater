@@ -3,6 +3,7 @@ import express from "express";
 import request from "supertest";
 import { middleware as openApiValidator } from "express-openapi-validator";
 import { loadStations } from "@slackwater/database";
+import { nearestStation } from "slackwater";
 import { createApp, createRoutes, loadOpenapi } from "../src/index.js";
 
 const { accepted: dbStations } = await loadStations();
@@ -139,16 +140,20 @@ describe("GET /extremes", () => {
 test.each(["/extremes", "/timeline"])(
   "%s returns 400 for a datum the nearest station has no level for",
   async (route) => {
-    // At Fort Wadsworth, which has no datums.
-    const response = await request(app).get(route).query({
-      latitude: 40.6067,
-      longitude: -74.055,
-      start: "2025-12-17T00:00:00Z",
-      end: "2025-12-18T00:00:00Z",
-      datum: "MLLW",
-    });
+    // Beside Fort Wadsworth, which has no datums.
+    const position = { latitude: 40.6067, longitude: -74.055 };
+    const nearest = await nearestStation(position);
+    expect(nearest.datums).not.toHaveProperty("MLLW");
+    const response = await request(app)
+      .get(route)
+      .query({
+        ...position,
+        start: "2025-12-17T00:00:00Z",
+        end: "2025-12-18T00:00:00Z",
+        datum: "MLLW",
+      });
 
-    const message = "Station noaa/8519024 missing MLLW datum. Available datums: ";
+    const message = `Station ${nearest.id} missing MLLW datum. Available datums: ${Object.keys(nearest.datums).join(", ")}`;
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ message, errors: [{ path: "datum", message }] });
   },
