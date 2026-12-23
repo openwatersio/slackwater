@@ -382,10 +382,10 @@ function CurrentStrip({
                   {reading.direction !== undefined ? (
                     <>
                       <SetArrow direction={reading.direction} size={13} />
-                      Set {formatSet(reading.direction, resolvedSetFormat)}
+                      Direction {formatSet(reading.direction, resolvedSetFormat)}
                     </>
                   ) : (
-                    "Set —"
+                    "Direction —"
                   )}
                 </span>
               </div>

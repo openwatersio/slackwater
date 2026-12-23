@@ -30,13 +30,13 @@ const events: CurrentEvent[] = [
   { time: new Date(t0 + 9 * H), speed: -3, kind: "maxEbb", direction: 225 },
 ];
 
-test("Set defaults to compass and degree readings wrap and pad without a true suffix", () => {
+test("direction defaults to compass and degree readings wrap and pad without a true suffix", () => {
   expect(formatSet(225)).toBe("SW");
   expect(formatSet(5, "degrees")).toBe("005°");
   expect(formatSet(359.8, "degrees")).toBe("000°");
   expect(formatSet(-1, "degrees")).toBe("359°");
-  expect(spokenSet(225)).toBe("set southwest");
-  expect(spokenSet(5, "degrees")).toBe("set 5 degrees");
+  expect(spokenSet(225)).toBe("direction southwest");
+  expect(spokenSet(5, "degrees")).toBe("direction 5 degrees");
 });
 
 test.each([
@@ -57,7 +57,7 @@ test.each([
   [315, "northwest"],
   [337.5, "north-northwest"],
 ])("speaks compass bearing %s as %s", (bearing, name) => {
-  expect(spokenSet(Number(bearing))).toBe(`set ${name}`);
+  expect(spokenSet(Number(bearing))).toBe(`direction ${name}`);
 });
 
 describe("speedColor", () => {
@@ -201,7 +201,7 @@ test("formatSpeed: one decimal in the locale, no negative zero", () => {
   expect(formatSpeed(2.25, "de-DE")).toBe("2,3");
 });
 
-test("spokenReading: state, speed, set when known, then dated clock and zone", () => {
+test("spokenReading: state, speed, direction when known, then dated clock and zone", () => {
   const t = Date.parse("2026-10-14T23:22:00Z");
   expect(
     spokenReading(
@@ -210,7 +210,7 @@ test("spokenReading: state, speed, set when known, then dated clock and zone", (
       "America/Los_Angeles",
       "en-US",
     ),
-  ).toMatch(/^2\.4 knots, set northeast, Oct 14, 4:22\sPM PDT$/);
+  ).toMatch(/^2\.4 knots, direction northeast, Oct 14, 4:22\sPM PDT$/);
   expect(
     spokenReading({ state: "Slack", speed: 0, magnitude: 0 }, t, "America/Los_Angeles", "en-US"),
   ).toMatch(/^0\.0 knots, Oct 14/);

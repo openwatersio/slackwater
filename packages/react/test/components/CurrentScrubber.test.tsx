@@ -131,7 +131,7 @@ afterEach(() => {
 });
 
 describe("CurrentScrubber", () => {
-  test("shows full speed and Set at an axis zero while keeping the signed graph", async () => {
+  test("shows full speed and direction at an axis zero while keeping the signed graph", async () => {
     const timeline = fixture(t0).timeline.map((point) => ({
       ...point,
       magnitude: 2,
@@ -139,8 +139,8 @@ describe("CurrentScrubber", () => {
     }));
     const { slider, container } = renderScrubber({ timeline, now: t0 + 24 * H });
     await restsOn(slider, t0 + 24 * H);
-    expect(text(slider)).toMatch(/^2\.0 knots, set east,/);
-    expect(screen.getByText("Set E")).toBeDefined();
+    expect(text(slider)).toMatch(/^2\.0 knots, direction east,/);
+    expect(screen.getByText("Direction E")).toBeDefined();
     expect(screen.getByText("kn")).toBeDefined();
     expect(screen.queryByText("Slack")).toBeNull();
     const curve = container.querySelector('path[stroke^="url("]')!;
@@ -155,19 +155,19 @@ describe("CurrentScrubber", () => {
     render(scrubber(), { wrapper: createTestWrapper({ setFormat: "degrees" }) });
     const slider = screen.getByRole("slider", { name: "Current timeline" });
     await restsOn(slider, NOW);
-    expect(screen.getByText("Set 045°")).toBeDefined();
-    expect(text(slider)).toMatch(/^1\.5 knots, set 45 degrees,/);
+    expect(screen.getByText("Direction 045°")).toBeDefined();
+    expect(text(slider)).toMatch(/^1\.5 knots, direction 45 degrees,/);
   });
 
-  test("uses the chosen degree format for visible and spoken Set", async () => {
+  test("uses the chosen degree format for visible and spoken direction", async () => {
     const { slider, rerender } = renderScrubber({ setFormat: "degrees" });
     await restsOn(slider, NOW);
-    expect(screen.getByText("Set 045°")).toBeDefined();
-    expect(text(slider)).toMatch(/^1\.5 knots, set 45 degrees,/);
+    expect(screen.getByText("Direction 045°")).toBeDefined();
+    expect(text(slider)).toMatch(/^1\.5 knots, direction 45 degrees,/);
     expect(text(slider)).not.toContain("true");
     rerender(scrubber({ setFormat: "compass" }));
-    expect(screen.getByText("Set NE")).toBeDefined();
-    expect(text(slider)).toMatch(/^1\.5 knots, set northeast,/);
+    expect(screen.getByText("Direction NE")).toBeDefined();
+    expect(text(slider)).toMatch(/^1\.5 knots, direction northeast,/);
   });
 
   test("glides open onto now and reads the current there", async () => {
@@ -175,7 +175,7 @@ describe("CurrentScrubber", () => {
 
     expect(value(slider)).toBeLessThan(NOW);
     await restsOn(slider, NOW);
-    expect(text(slider)).toBe("1.5 knots, set northeast, Oct 11, 1:00 AM UTC");
+    expect(text(slider)).toBe("1.5 knots, direction northeast, Oct 11, 1:00 AM UTC");
     expect(commentaryPill().ariaLabel).toBe("Maximum flood current in 2 hours");
     expect(commentaryPill().textContent).toBe("Max flood 2h 0m");
     expect(nowPill()).toBeNull();
@@ -234,7 +234,7 @@ describe("CurrentScrubber", () => {
 
     key(slider, "ArrowRight", true);
     expect(value(slider)).toBe(t0 + 27 * H);
-    expect(text(slider)).toMatch(/^3\.0 knots, set northeast/);
+    expect(text(slider)).toMatch(/^3\.0 knots, direction northeast/);
     expect(nowPill()!.textContent).toBe("Now");
 
     key(slider, "ArrowLeft", true);

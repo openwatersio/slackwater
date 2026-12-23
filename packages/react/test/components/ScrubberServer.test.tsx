@@ -176,7 +176,7 @@ describe("a selected moment", () => {
   test("renders a current's reading on the server and hydrates it", async () => {
     const element = current(NOW);
     const html = built(element);
-    expect(lead(html)).toMatch(/^1\.5 knots, set northeast, Oct 11, 1:00\sAM UTC$/);
+    expect(lead(html)).toMatch(/^1\.5 knots, direction northeast, Oct 11, 1:00\sAM UTC$/);
     expect(html).not.toContain("Return to now");
     const { errors, slider } = await hydrate(element, html);
     expect(errors).toEqual([]);

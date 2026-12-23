@@ -229,7 +229,7 @@ describe("CurrentStation", () => {
         wrapper: createTestWrapper({ setFormat: "degrees" }),
       },
     );
-    await screen.findByText(/^Set \d{3}°$/, undefined, { timeout: 10000 });
+    await screen.findByText(/^Direction \d{3}°$/, undefined, { timeout: 10000 });
     await screen.findAllByRole(
       "img",
       { name: /^Published (?:flood|ebb) bearing \d+ degrees$/ },
@@ -246,7 +246,9 @@ describe("CurrentStation", () => {
         row.closest(".sw-card")!.getBoundingClientRect().right,
       );
     }
-    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toMatch(/set \d+ degrees,/);
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toMatch(
+      /direction \d+ degrees,/,
+    );
   });
 
   test("lists the week's extrema and says where they come from", async () => {
@@ -286,7 +288,7 @@ describe("CurrentStation", () => {
     expect(rows.some((r) => /\d kn(WNW|W)Ebb$/.test(r))).toBe(true);
     expect(
       screen.getByText(
-        "NOAA harmonic current prediction. Flood bearing 102°. Bearings are measured from true north. The reading shows full predicted speed and Set, the direction water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; Set uses them when rotation data is unavailable.",
+        "NOAA harmonic current prediction. Flood bearing 102°. Bearings are measured from true north. The reading shows full predicted speed and direction, which is where the water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; the direction uses them when rotation data is unavailable.",
       ),
     ).toBeDefined();
 
@@ -304,7 +306,7 @@ describe("CurrentStation", () => {
 
     expect(
       await screen.findByText(
-        /^NOAA subordinate station: .+'s slacks, maxima, and minima, corrected by published offsets\. Flood bearing 210°\. Bearings are measured from true north\. The reading shows full predicted speed and Set, the direction water flows toward\. The graph and extrema follow flood and ebb\. Slack windows use the full current speed\. Schedule headings use published flood\/ebb bearings; Set uses them when rotation data is unavailable\.$/,
+        /^NOAA subordinate station: .+'s slacks, maxima, and minima, corrected by published offsets\. Flood bearing 210°\. Bearings are measured from true north\. The reading shows full predicted speed and direction, which is where the water flows toward\. The graph and extrema follow flood and ebb\. Slack windows use the full current speed\. Schedule headings use published flood\/ebb bearings; the direction uses them when rotation data is unavailable\.$/,
         undefined,
         { timeout: 10000 },
       ),
@@ -342,7 +344,7 @@ describe("CurrentStation", () => {
 
     expect(
       await screen.findByText(
-        "Harmonic constants from Test Survey. Bearings are measured from true north. The reading shows full predicted speed and Set, the direction water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; Set uses them when rotation data is unavailable.",
+        "Harmonic constants from Test Survey. Bearings are measured from true north. The reading shows full predicted speed and direction, which is where the water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; the direction uses them when rotation data is unavailable.",
       ),
     ).toBeDefined();
     fireEvent.click(screen.getByText("Station details"));

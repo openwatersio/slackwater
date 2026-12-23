@@ -88,7 +88,7 @@ describe("StationCard", () => {
     expect(graph.querySelector('line[stroke-dasharray="1 3"]')).toBeNull();
   });
 
-  test("shows crossing flow and Set on the card at a flood/ebb zero", () => {
+  test("shows crossing flow and direction on the card at a flood/ebb zero", () => {
     const reading = readCurrentCard(
       [
         { time: new Date(NOW), speed: 0, magnitude: 2, direction: 90 },
@@ -99,9 +99,9 @@ describe("StationCard", () => {
       NOW,
     )!;
     render(<CurrentReading reading={reading} locale="en-US" />);
-    expect(screen.getByText("2.0 knots, set east")).toBeDefined();
+    expect(screen.getByText("2.0 knots, direction east")).toBeDefined();
     expect(screen.getByText("2.0")).toBeDefined();
-    expect(screen.getByText("Set E")).toBeDefined();
+    expect(screen.getByText("Direction E")).toBeDefined();
     expect(screen.queryByText(/slack/i)).toBeNull();
   });
 
@@ -113,12 +113,12 @@ describe("StationCard", () => {
         setFormat="degrees"
       />,
     );
-    expect(screen.getByText("Set 005°")).toBeDefined();
-    expect(screen.getByText("2.0 knots, set 5 degrees")).toBeDefined();
+    expect(screen.getByText("Direction 005°")).toBeDefined();
+    expect(screen.getByText("2.0 knots, direction 5 degrees")).toBeDefined();
     expect(screen.queryByText(/°T/)).toBeNull();
   });
 
-  test("a zero vector has no Set on the card", () => {
+  test("a zero vector has no direction on the card", () => {
     const reading = readCurrentCard(
       [{ time: new Date(NOW), speed: 0, magnitude: 0 }],
       [],
@@ -127,24 +127,24 @@ describe("StationCard", () => {
     )!;
     render(<CurrentReading reading={reading} locale="en-US" />);
     expect(screen.getByText("0.0 knots")).toBeDefined();
-    expect(screen.getByText("Set —")).toBeDefined();
+    expect(screen.getByText("Direction —")).toBeDefined();
     expect(screen.queryByRole("img")).toBeNull();
   });
 
-  test("reads a current's speed, state, and set", async () => {
+  test("reads a current's speed, state, and direction", async () => {
     render(<StationCard station={deceptionPass} now={NOW} />, { wrapper: createTestWrapper() });
 
     await curve();
-    expect(screen.getByText(/^\d+\.\d knots, set [a-z-]+$/)).toBeDefined();
+    expect(screen.getByText(/^\d+\.\d knots, direction [a-z-]+$/)).toBeDefined();
   });
 
-  test("takes the Set preference from its provider", async () => {
+  test("takes the direction preference from its provider", async () => {
     render(<StationCard station={deceptionPass} now={NOW} />, {
       wrapper: createTestWrapper({ setFormat: "degrees" }),
     });
     await curve();
-    expect(screen.getByText(/^Set \d{3}°$/)).toBeDefined();
-    expect(screen.getByText(/^\d+\.\d knots, set \d+ degrees$/)).toBeDefined();
+    expect(screen.getByText(/^Direction \d{3}°$/)).toBeDefined();
+    expect(screen.getByText(/^\d+\.\d knots, direction \d+ degrees$/)).toBeDefined();
     expect(screen.queryByText(/°T/)).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe("StationCard", () => {
       wrapper: createTestWrapper(),
     });
     await curve();
-    expect(screen.getByText(/^\d+\.\d knots, set [a-z-]+$/)).toBeDefined();
+    expect(screen.getByText(/^\d+\.\d knots, direction [a-z-]+$/)).toBeDefined();
     expect(screen.queryByText("Slack")).toBeNull();
   });
 
@@ -176,7 +176,7 @@ describe("StationCard", () => {
     });
 
     await curve();
-    expect(screen.getByText(/^\d+\.\d knots(?:, set [a-z-]+)?$/)).toBeDefined();
+    expect(screen.getByText(/^\d+\.\d knots(?:, direction [a-z-]+)?$/)).toBeDefined();
     expect(screen.queryByText("Slack")).toBeNull();
   });
 
