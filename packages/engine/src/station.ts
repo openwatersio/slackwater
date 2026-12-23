@@ -107,7 +107,7 @@ export type UseStationOptions = {
   reference?: Station;
 };
 
-/** Why a station's predictions can't be given in `datum`, or undefined when they can. */
+/** Why a station's levels can't be given in `datum`, or undefined when it has a level for `datum` and for MSL. */
 export function datumUnavailable(
   { id, datums }: Pick<Station, "id" | "datums">,
   datum: string,

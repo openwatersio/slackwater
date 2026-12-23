@@ -85,8 +85,8 @@ export function createRoutes(options: RouterOptions = {}) {
     });
 
     router.get("/timeline", async (req: Request, res: Response) => {
-      // Validate before the try so bad params surface as 400 {message, errors}
-      // via the error handler, not the predictor's plain 400.
+      // Bad params surface as 400 {message, errors} via the error handler, not
+      // the predictor's plain 400.
       const options = {
         ...positionOptions(req, { required: true }),
         ...(await predictionOptions(req)),
