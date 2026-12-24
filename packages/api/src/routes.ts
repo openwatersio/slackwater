@@ -1,11 +1,11 @@
 import type { Request, Response } from "express";
 import { loadStations, type Station, type StationDatabase } from "@slackwater/database";
 import {
-  getExtremesPrediction,
-  getTimelinePrediction,
+  nearestStation,
   findStation,
   stationsNear,
   currentStationUnavailableIn,
+  datumUnavailable,
 } from "slackwater";
 import { loadOpenapi } from "./openapi.js";
 import * as validate from "./validate.js";
@@ -52,6 +52,16 @@ async function predictable(req: Request, res: Response) {
   return undefined;
 }
 
+/**
+ * Refuses a datum the station can't predict in. `validate.datum` accepts any
+ * datum some station has; for the rest the engine throws this same message,
+ * which would reach the client as a 500 instead of the 400 it is.
+ */
+function checkStationDatum(station: Pick<Station, "id" | "datums">, datum: string | undefined) {
+  const message = datum === undefined ? undefined : datumUnavailable(station, datum);
+  if (message) throw new validate.ValidationError([{ path: "datum", message }]);
+}
+
 async function show(id: string, res: Response) {
   try {
     const station = await findStation(id);
@@ -65,24 +75,28 @@ async function show(id: string, res: Response) {
 export function createRoutes(options: RouterOptions = {}) {
   return createApiRouter(loadOpenapi, options, (router) => {
     router.get("/extremes", async (req: Request, res: Response) => {
-      res.json(
-        await getExtremesPrediction({
-          ...positionOptions(req, { required: true }),
-          ...(await predictionOptions(req)),
-        }),
-      );
+      const options = {
+        ...positionOptions(req, { required: true }),
+        ...(await predictionOptions(req)),
+      };
+      const station = await nearestStation(options);
+      checkStationDatum(station, options.datum);
+      res.json(station.getExtremesPrediction(options));
     });
 
     router.get("/timeline", async (req: Request, res: Response) => {
-      // Validate before the try so bad params surface as 400 {message, errors}
-      // via the error handler, not the predictor's plain 400.
+      // Bad params surface as 400 {message, errors} via the error handler, not
+      // the predictor's plain 400.
       const options = {
         ...positionOptions(req, { required: true }),
         ...(await predictionOptions(req)),
       };
       try {
-        res.json(await getTimelinePrediction(options));
+        const station = await nearestStation(options);
+        checkStationDatum(station, options.datum);
+        res.json(station.getTimelinePrediction(options));
       } catch (error) {
+        if (error instanceof validate.ValidationError) throw error;
         res.status(400).json({ message: (error as Error).message });
       }
     });
@@ -141,12 +155,18 @@ export function createRoutes(options: RouterOptions = {}) {
 
     router.get("/stations/:source/:id/extremes", async (req: Request, res: Response) => {
       const station = await predictable(req, res);
-      if (station) res.json(station.getExtremesPrediction(await predictionOptions(req)));
+      if (!station) return;
+      const options = await predictionOptions(req);
+      checkStationDatum(station, options.datum);
+      res.json(station.getExtremesPrediction(options));
     });
 
     router.get("/stations/:source/:id/timeline", async (req: Request, res: Response) => {
       const station = await predictable(req, res);
-      if (station) res.json(station.getTimelinePrediction(await predictionOptions(req)));
+      if (!station) return;
+      const options = await predictionOptions(req);
+      checkStationDatum(station, options.datum);
+      res.json(station.getTimelinePrediction(options));
     });
   });
 }

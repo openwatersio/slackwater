@@ -63,7 +63,7 @@ The API package (`packages/api`) exposes tide and tidal current predictions via 
 - **Routes** (`src/routes.ts`) - Handles Express request/response for all endpoints
 - **OpenAPI specification** (`src/openapi.ts`) - Full 3.0.3 schema with validation middleware, built from the database's datums by `loadOpenapi()` and `loadCurrentsOpenapi()`
 - **Request validation** - Uses `express-openapi-validator` to enforce OpenAPI schema for all requests/responses
-- **Wrapper integration** - Calls `slackwater` package functions (`getExtremesPrediction`, `getTimelinePrediction`, `findStation`, `stationsNear`, and `findCurrentStation`, `parseCurrentBin`, `currentStationUnavailableIn` for currents) to perform predictions
+- **Wrapper integration** - Calls `slackwater` package functions (`nearestStation`, `findStation`, `stationsNear`, `datumUnavailable`, and `findCurrentStation`, `parseCurrentBin`, `currentStationUnavailableIn` for currents) to perform predictions
 
 **Endpoints:**
 
