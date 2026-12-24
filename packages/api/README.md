@@ -67,6 +67,8 @@ app.use("/api/currents", createCurrentRoutes());
 
 Get high and low tide predictions for the nearest station to given coordinates.
 
+When the nearest port is a Canadian Hydrographic Service one, whose terms don't allow its predictions to be redistributed, the answer comes from a station within 2 km of that port. If there is none, the response is **451** with a link to the official CHS predictions.
+
 **Query Parameters:**
 
 - `latitude` (required): Latitude (-90 to 90)
@@ -84,7 +86,7 @@ curl "http://localhost:3000/tides/extremes?latitude=26.772&longitude=-80.05&star
 
 ### GET /tides/timeline
 
-Get water level predictions at regular intervals for the nearest station.
+Get water level predictions at regular intervals for the nearest station. It picks the station, and returns 451, as `/extremes` does.
 
 **Query Parameters:** Same as `/extremes`
 

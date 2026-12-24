@@ -2,6 +2,7 @@ import {
   getExtremesPrediction,
   nearestStation,
   findStation,
+  hasTideModel,
   getTimelinePrediction,
   getWaterLevelAtTime,
   stationsNear,
@@ -199,12 +200,6 @@ describe("skips tide stations that can't be predicted", () => {
   const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const position = { latitude: chs.latitude, longitude: chs.longitude };
 
-  test("nearestStation picks a station with a model", async () => {
-    const station = await nearestStation(position);
-    expect(station.id).not.toBe(chs.id);
-    expect(station.harmonic_constituents.length).toBeGreaterThan(0);
-  });
-
   test("stationsNear leaves it out", async () => {
     const nearby = await stationsNear({ ...position, maxResults: 10 });
     expect(nearby.length).toBeGreaterThan(0);
@@ -237,6 +232,61 @@ describe("skips tide stations that can't be predicted", () => {
       expect(() => station.getWaterLevelAtTime({ time: start })).toThrow(reason);
     },
   );
+});
+
+describe("nearestStation at a port that can't be predicted", () => {
+  const port = (id: string) => {
+    const { latitude, longitude } = dbStations.find((s) => s.id === id)!;
+    return { latitude, longitude };
+  };
+  const named = (name: string) =>
+    dbStations.find((s) => s.kind === "tide" && s.name === name && !hasTideModel(s))!;
+  const span = { start: new Date("2026-06-01T00:00:00Z"), end: new Date("2026-06-02T00:00:00Z") };
+
+  test("uses a modeled station in the same harbor", async () => {
+    // TICON's Halifax record is under 1 km from CHS's.
+    const station = await nearestStation(port(named("Halifax").id));
+    expect(station.id).toBe("ticon/halifax-275-can-uhslc_fd");
+    expect(station.distance).toBeLessThan(2);
+  });
+
+  test("refuses to predict when the closest modeled station is a different place", async () => {
+    // The closest modeled station to Abbotts Harbour is Yarmouth, 30 km away.
+    const chs = named("Abbotts Harbour");
+    const position = port(chs.id);
+    const reason = "Predictions for Abbotts Harbour are published by the Canadian";
+    const station = await nearestStation(position);
+    expect(station.id).toBe(chs.id);
+    expect(station.distance).toBeCloseTo(0);
+    expect(() => station.getExtremesPrediction(span)).toThrow(reason);
+    await expect(getExtremesPrediction({ ...position, ...span })).rejects.toThrow(reason);
+    await expect(getTimelinePrediction({ ...position, ...span })).rejects.toThrow(reason);
+    await expect(getWaterLevelAtTime({ ...position, time: span.start })).rejects.toThrow(reason);
+  });
+
+  test("measures the limit from the port, not the position asked for", async () => {
+    // 0.02° of latitude, about 2.2 km, south of the port.
+    const { latitude, longitude } = port(named("Halifax").id);
+    const station = await nearestStation({ latitude: latitude - 0.02, longitude });
+    expect(hasTideModel(station)).toBe(true);
+    expect(station.distance).toBeGreaterThan(2);
+  });
+
+  test("keeps the caller's maxDistance", async () => {
+    // The port is in range and its modeled neighbor is not.
+    const station = await nearestStation({ ...port(named("Halifax").id), maxDistance: 0.5 });
+    expect(station.id).toBe(named("Halifax").id);
+  });
+
+  test("still answers at every modeled station's own position", async () => {
+    const refused = [];
+    for (const { id, latitude, longitude } of dbStations.filter(
+      (s) => s.kind === "tide" && hasTideModel(s),
+    )) {
+      if (!hasTideModel(await nearestStation({ latitude, longitude }))) refused.push(id);
+    }
+    expect(refused).toEqual([]);
+  });
 });
 
 describe("excludes current stations", () => {

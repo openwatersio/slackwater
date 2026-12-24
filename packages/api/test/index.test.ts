@@ -138,6 +138,23 @@ describe("GET /extremes", () => {
 });
 
 test.each(["/extremes", "/timeline"])(
+  "%s refuses with 451 when the nearest port is CHS's and nothing modeled is beside it",
+  async (route) => {
+    const port = dbStations.find((s) => s.kind === "tide" && s.name === "Abbotts Harbour")!;
+    const response = await request(app).get(route).query({
+      latitude: port.latitude,
+      longitude: port.longitude,
+      start: "2025-12-17T00:00:00Z",
+      end: "2025-12-18T00:00:00Z",
+      datum: "MLLW",
+    });
+    expect(response.status).toBe(451);
+    expect(response.body.message).toContain("Abbotts Harbour");
+    expect(response.body.message).toContain("tides.gc.ca");
+  },
+);
+
+test.each(["/extremes", "/timeline"])(
   "%s returns 400 for a datum the nearest station has no level for",
   async (route) => {
     // Beside Fort Wadsworth, which has no datums.

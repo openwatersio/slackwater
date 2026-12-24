@@ -173,6 +173,8 @@ const station = await nearestStation({ lat: 26.7, lon: -80.05 });
 console.log(`${station.name} (${station.source.id})`); // Fort Lauderdale, FL (8722588)
 ```
 
+Canadian Hydrographic Service ports can't be predicted, because CHS terms don't allow its predictions to be redistributed. When one is the nearest port, `nearestStation` uses a station it can predict only if there is one within 2 km of that port. Otherwise it returns the CHS port, whose prediction methods throw the reason, rather than answering with the tide somewhere else.
+
 Once you've found a station, you can get predictions, timeline, or water level at a specific time for that station:
 
 ```typescript
