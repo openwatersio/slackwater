@@ -223,6 +223,20 @@ describe("skips tide stations that can't be predicted", () => {
   test("findStation finds it by the id the database renamed", async () => {
     expect((await findStation("chs-campbell-river")).id).toBe(chs.id);
   });
+
+  test.each([chs.id, "chs-campbell-river"])(
+    "findStation's %s refuses to predict a flat zero tide",
+    async (id) => {
+      const station = await findStation(id);
+      const start = new Date("2026-06-01T00:00:00Z");
+      const end = new Date("2026-06-02T00:00:00Z");
+      const reason = `Predictions for ${chs.name} are published by the Canadian Hydrographic Service`;
+
+      expect(() => station.getExtremesPrediction({ start, end })).toThrow(reason);
+      expect(() => station.getTimelinePrediction({ start, end })).toThrow(reason);
+      expect(() => station.getWaterLevelAtTime({ time: start })).toThrow(reason);
+    },
+  );
 });
 
 describe("excludes current stations", () => {

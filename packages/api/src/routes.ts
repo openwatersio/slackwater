@@ -5,18 +5,13 @@ import {
   findStation,
   stationsNear,
   currentStationUnavailableIn,
+  hasTideModel,
   datumUnavailable,
 } from "slackwater";
 import { loadOpenapi } from "./openapi.js";
 import * as validate from "./validate.js";
 import { createApiRouter, type RouterOptions } from "./router.js";
 import { stationsInBounds } from "./bbox.js";
-
-// CHS tide stations carry identity only, since CHS terms forbid re-serving its
-// predictions; predicting one would serve a flat zero tide.
-type ModelFields = { harmonic_constituents: unknown[]; offsets?: unknown };
-const hasTideModel = (station: ModelFields) =>
-  station.harmonic_constituents.length > 0 || station.offsets !== undefined;
 
 // The database also carries current stations, which createCurrentRoutes serves.
 // A listing only offers stations this API can predict and route to.
@@ -25,7 +20,7 @@ const tideOnly = (station: Station) => station.kind === "tide" && hasTideModel(s
 /** Whether these routes can predict the station, and why not when they can't. */
 function availability(
   db: StationDatabase,
-  station: Parameters<typeof currentStationUnavailableIn>[1] & ModelFields,
+  station: Parameters<typeof currentStationUnavailableIn>[1],
 ) {
   if (hasTideModel(station)) return { predictions: true };
   return { predictions: false, unavailable: currentStationUnavailableIn(db, station)!.message };

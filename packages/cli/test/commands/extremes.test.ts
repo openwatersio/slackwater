@@ -115,6 +115,12 @@ describe("slackwater extremes", () => {
     expect(error).not.toBeNull();
   });
 
+  test.each(["chs/08074", "chs-campbell-river"])("refuses the CHS station %s", async (id) => {
+    const { error } = await run(["extremes", "--station", id]);
+    expect(error?.message).toContain("Predictions for Campbell River");
+    expect(error?.message).toContain("Canadian Hydrographic Service");
+  });
+
   test("errors without station", async () => {
     const { error } = await run(["extremes"]);
     expect(error).not.toBeNull();

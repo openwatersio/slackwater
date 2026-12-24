@@ -1,13 +1,14 @@
 import { expect } from "vitest";
 import { createWriteStream } from "fs";
 import { join } from "path";
-import { findStation } from "slackwater";
+import { findStation, hasTideModel } from "slackwater";
 import { loadStations } from "@slackwater/database";
 
-// Every tide station's extremes over two calendar years, checked for highs and
-// lows that fail to alternate. Two years, so a station whose extremes come once
-// a year still has a pair to compare. Local only: no official data is fetched. See
-// packages/engine/docs/extremes.md for what the numbers mean.
+// Every tide station's extremes over two calendar years, for the stations with a
+// model, checked for highs and lows that fail to alternate. Two years, so a
+// station whose extremes come once a year still has a pair to compare. Local
+// only: no official data is fetched. See packages/engine/docs/extremes.md for
+// what the numbers mean.
 
 const __dirname = new URL(".", import.meta.url).pathname;
 const YEAR = Number(process.env.YEAR ?? 2025);
@@ -34,7 +35,10 @@ interface Stat {
 }
 
 const { accepted: db } = await loadStations();
-const ids = db.filter((station) => station.kind === "tide").map((station) => station.id);
+// Stations without a model, such as CHS ports, refuse predictions.
+const ids = db
+  .filter((station) => station.kind === "tide" && hasTideModel(station))
+  .map((station) => station.id);
 console.log(`Checking extremes alternation at ${ids.length} tide stations for ${YEAR}–${YEAR + 1}`);
 
 const stats: Stat[] = [];
