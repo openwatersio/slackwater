@@ -249,6 +249,19 @@ describe("tide stations without a model", () => {
     },
   );
 
+  test("a withdrawn station names its replacement", async () => {
+    const response = await request(app).get("/stations/dmi/23132");
+
+    expect(response.status).toBe(410);
+    expect(response.body).toEqual({
+      message:
+        "Station not found: dmi/23132 was withdrawn (duplicate; replaced by ticon/juelsminde-jue-dnk-cmems)",
+      reason: "duplicate",
+      issues: [],
+      redundant: "ticon/juelsminde-jue-dnk-cmems",
+    });
+  });
+
   test("a station with a model is flagged as predictable", async () => {
     const response = await request(app).get("/stations/noaa/8722588");
 
