@@ -562,7 +562,7 @@ class ReadingsTest {
             assertTrue(sameTime(actual.second.end, e.instant("end")), e.string("slack"))
         }
         val runs = slackRuns(timeline, events, threshold)
-        assertEquals(4, v.array("runs").size)
+        assertEquals(5, v.array("runs").size)
         assertEquals(v.array("runs").size, runs.size)
         for ((actual, row) in runs.zip(v.array("runs"))) {
             val e = row.obj()

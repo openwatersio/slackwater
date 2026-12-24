@@ -30,8 +30,9 @@ private func corrK1(_ N: Double) -> (Double, Double) {
     (1.006 + 0.115 * cos(N) - 0.0088 * cos(2 * N) + 6e-4 * cos(3 * N),
      -8.86 * sin(N) + 0.68 * sin(2 * N) - 0.07 * sin(3 * N))
 }
+// Annex A prints the constant as 1.1029, a transposition: Schureman's sin 2I / 0.7214 averages 1.0129.
 private func corrJ1(_ N: Double) -> (Double, Double) {
-    (1.1029 + 0.1676 * cos(N) - 0.017 * cos(2 * N) + 0.0016 * cos(3 * N),
+    (1.0129 + 0.1676 * cos(N) - 0.017 * cos(2 * N) + 0.0016 * cos(3 * N),
      -12.94 * sin(N) + 1.34 * sin(2 * N) - 0.19 * sin(3 * N))
 }
 private func corrM2(_ N: Double) -> (Double, Double) {
