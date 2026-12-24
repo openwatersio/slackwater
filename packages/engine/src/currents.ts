@@ -219,7 +219,10 @@ export function createCurrentPredictor(
       // put a little earlier: widen backward until the root is bracketed.
       let lo = hour - 1 / 3600;
       let hi = hour + 1 / 3600;
-      while (evalH(lo, params) > 0 === evalH(hi, params) > 0 && hi - lo < 1 / 60) lo -= hi - lo;
+      while (evalH(lo, params) > 0 === evalH(hi, params) > 0) {
+        if (hi - lo >= 1 / 60) return [];
+        lo -= hi - lo;
+      }
       const initial = evalH(lo, params);
       for (let i = 0; i < 40; i++) {
         const mid = (lo + hi) / 2;

@@ -85,6 +85,18 @@ class CurrentTest {
             assertTrue(abs(secondsBetween(expected.single().time, found.single().time)) < 0.5)
         }
     }
+    // The speed stays within 1e-7 kn of zero for seconds around a reversal this short, so passing the
+    // vector check doesn't show a crossing is there. The 0.4 s one is below the search's resolution and
+    // may be missed, not misplaced.
+    @Test fun aVerifiedSlackIsAtACrossing() = listOf(0.2 to 0, 3.0 to 2).forEach { (half, least) ->
+        val c = listOf(HarmonicConstituent("S2", 1.0, 75.0))
+        val mean = -kotlin.math.cos(Math.PI * half / 21600)
+        val station = CurrentStation(c, offsetKnots = mean, minorConstituents = c, minorOffsetKnots = mean)
+        val peak = Instant.parse("2026-08-25T02:30:00Z")
+        val found = station.slacks(peak.minusSeconds(1800), peak.plusSeconds(1800))
+        assertTrue(found.size >= least, "$half s: $found")
+        for (slack in found) assertTrue(abs(abs(secondsBetween(peak, slack.time)) - half) < 1, "$slack")
+    }
     // S2 has f = 1 and u = 0, so the crossings are where cos(30 degrees * t - phase) = 0.999.
     @Test fun aBriefReversalKeepsBothSlacks() {
         val midnight = Instant.parse("2026-08-25T00:00:00Z")

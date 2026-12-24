@@ -614,6 +614,28 @@ describe("slacks at UTC midnight and in brief reversals", () => {
     }
   });
 
+  // The speed stays within 1e-7 kn of zero for seconds around a reversal this
+  // short, so passing the vector check doesn't show a crossing is there. The
+  // 0.4 s one is below the search's resolution and may be missed, not misplaced.
+  test.each([
+    [200, 0],
+    [3000, 2],
+  ])("a verified slack is at a crossing (%i ms either side)", (halfMs, least) => {
+    const c = [{ name: "S2", amplitude: 1, phase: 75 }];
+    const meanFlow = -Math.cos((Math.PI * halfMs) / 21_600_000);
+    const station = createCurrentPredictor(c, {
+      meanFlow,
+      minorConstituents: c,
+      minorMeanFlow: meanFlow,
+    });
+    const peak = midnight + 2.5 * 3_600_000;
+    const found = slacksBetween(station, peak - 1_800_000, peak + 1_800_000);
+    expect(found.length).toBeGreaterThanOrEqual(least);
+    for (const { time } of found) {
+      expect(Math.abs(Math.abs(time.getTime() - peak) - halfMs)).toBeLessThan(1000);
+    }
+  });
+
   // S2 has f = 1 and u = 0, so with a mean flow of −0.999 kn the crossings are
   // where cos(30°·t − phase) = 0.999, either side of the flood peak.
   const half = ((Math.acos(0.999) * 180) / Math.PI / 30) * 3_600_000;

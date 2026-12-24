@@ -101,7 +101,10 @@ class CurrentStation @JvmOverloads constructor(
             // The day's own root is within a second of the crossing, except for one found at midnight by
             // the opening bracket, which the day's params can put a little earlier: widen backward.
             var lo = hour - 1.0 / 3600; var hi = hour + 1.0 / 3600
-            while ((evalH(lo, params) > 0) == (evalH(hi, params) > 0) && hi - lo < 1.0 / 60) lo -= hi - lo
+            while ((evalH(lo, params) > 0) == (evalH(hi, params) > 0)) {
+                if (hi - lo >= 1.0 / 60) return@mapNotNull null
+                lo -= hi - lo
+            }
             val initial = evalH(lo, params)
             repeat(40) {
                 val mid = (lo + hi) / 2
