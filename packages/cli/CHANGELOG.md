@@ -1,5 +1,14 @@
 # @slackwater/cli
 
+## 2.0.0-beta.3
+
+### Patch Changes
+
+- Refresh cached station metadata and predictions together on upgrade or rollback. If you use a React data source, include the API version from `GET /` or your local database version in its explicit `cacheKey`. In station database 1.0.5-beta.20261224, former Tubuai IDs now resolve to the REFMAR gauge in French Polynesia (Pacific/Tahiti). Fontvieille is listed under Monaco. ([#657](https://github.com/openwatersio/slackwater/pull/657))
+- Updated dependencies [[`09379a8`](https://github.com/openwatersio/slackwater/commit/09379a83a4308864892c924f74306b99ea6dd5f2)]:
+  - @slackwater/api@2.0.0-beta.3
+  - slackwater@2.0.0-beta.3
+
 ## 2.0.0-beta.2
 
 ### Patch Changes
