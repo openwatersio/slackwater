@@ -56,6 +56,58 @@ class CurrentTest {
         assertTrue(s.events(t.plusSeconds(1), t).isEmpty())
         assertTrue(s.speeds(t.plusSeconds(1), t).isEmpty())
     }
+    // Phases sweep one crossing from about 4 s before 00:00 UTC on 2026-08-25 to 4 s after it.
+    @Test fun aSlackAtUtcMidnightBelongsToOneDay() {
+        val midnight = Instant.parse("2026-08-25T00:00:00Z")
+        val from = midnight.minusSeconds(600); val to = midnight.plusSeconds(600)
+        for (step in -30..30) {
+            val phase = 342.4492 + step * 0.001
+            val station = CurrentStation(listOf(HarmonicConstituent("M2", 1.0, phase)))
+            val slack = station.slacks(from, to).also { assertEquals(1, it.size, "phase $phase: $it") }.single()
+            assertTrue(abs(secondsBetween(midnight, slack.time)) < 5)
+            assertTrue(abs(slack.speedKnots) < 1e-3)
+            // Asked for separately, the two days hold it once between them.
+            val near = station.slacks(midnight.minusSeconds(86400), midnight.minusNanos(1)) + station.slacks(midnight, midnight.plusSeconds(86399))
+            assertEquals(1, near.count { abs(secondsBetween(midnight, it.time)) < 600 }, "phase $phase, day by day: $near")
+        }
+    }
+    // Both axes reach zero together, so the vector check's own root can fall on the other side of midnight.
+    @Test fun aRotarySlackAtUtcMidnightBelongsToOneDay() {
+        val midnight = Instant.parse("2026-08-25T00:00:00Z")
+        val from = midnight.minusSeconds(600); val to = midnight.plusSeconds(600)
+        for ((name, phase) in listOf("K1" to 157.23047, "M1" to 310.69389)) for (step in -30..30) {
+            val c = listOf(HarmonicConstituent(name, 1.0, phase + step * 0.001))
+            val found = CurrentStation(c, minorConstituents = c).slacks(from, to)
+            val expected = CurrentStation(c).slacks(from, to)
+            assertEquals(1, expected.size, "$name step $step axial: $expected")
+            assertEquals(1, found.size, "$name step $step rotary: $found")
+            assertTrue(found.single().verifiedZero)
+            assertTrue(abs(secondsBetween(expected.single().time, found.single().time)) < 0.5)
+        }
+    }
+    // S2 has f = 1 and u = 0, so the crossings are where cos(30 degrees * t - phase) = 0.999.
+    @Test fun aBriefReversalKeepsBothSlacks() {
+        val midnight = Instant.parse("2026-08-25T00:00:00Z")
+        val half = Math.toDegrees(kotlin.math.acos(0.999)) / 30 * 3600
+        fun check(station: CurrentStation, from: Instant, to: Instant, vararg expected: Instant) {
+            val found = station.slacks(from, to)
+            assertEquals(expected.size, found.size, "$from to $to: $found")
+            for ((slack, time) in found.zip(expected)) assertTrue(abs(secondsBetween(time, slack.time)) < 1, "$slack not $time")
+        }
+        val station = CurrentStation(listOf(HarmonicConstituent("S2", 1.0, 75.0)), offsetKnots = -0.999)
+        val peak = midnight.plusSeconds(9000)
+        val first = shifted(peak, -half); val second = shifted(peak, half)
+        check(station, peak.minusSeconds(1800), peak, first)
+        check(station, peak, peak.plusSeconds(1800), second)
+        check(station, peak.minusSeconds(1800), peak.plusSeconds(1800), first, second)
+        assertEquals(listOf(CurrentEventKind.SLACK, CurrentEventKind.MAX_FLOOD, CurrentEventKind.SLACK),
+            station.events(peak.minusSeconds(1800), peak.plusSeconds(1800)).map { it.kind })
+        for (minutes in -10L..10L) {
+            val moved = CurrentStation(listOf(HarmonicConstituent("S2", 1.0, minutes / 2.0)), offsetKnots = -0.999)
+            val top = midnight.plusSeconds(minutes * 60)
+            check(moved, midnight.minusSeconds(1800), midnight.plusSeconds(1800), shifted(top, -half), shifted(top, half))
+        }
+    }
     @Test fun minimaRetainPhaseOffsetsAndDoNotReadOrRankAsMaxima() {
         val t = Instant.parse("2026-01-01T00:00:00Z")
         for (offset in listOf(3.0, -3.0)) {
