@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- Refresh cached station metadata and predictions together on upgrade or rollback. If you use a React data source, include the API version from `GET /` or your local database version in its explicit `cacheKey`. In station database 1.0.5-beta.20261224, former Tubuai IDs now resolve to the REFMAR gauge in French Polynesia (Pacific/Tahiti). Fontvieille is listed under Monaco. ([#657](https://github.com/openwatersio/slackwater/pull/657))
+- On upgrade or rollback, invalidate HTTP caches for station metadata, predictions and version responses, or use versioned URLs. Responses can stay fresh for an hour by default. Then change the React data source’s `cacheKey` to reflect the deployment. The API reports its version at `GET /tides/` by default and `GET /` under `slackwater serve`. To roll back, restore the previous build or run `npm ci` with its original manifests and lockfile. Downgrading the API or CLI alone can mix station databases. In station database 1.0.5-beta.20261224, former Tubuai IDs now resolve to the REFMAR gauge in French Polynesia (Pacific/Tahiti). Fontvieille is listed under Monaco. ([#657](https://github.com/openwatersio/slackwater/pull/657))
 - Updated dependencies [[`09379a8`](https://github.com/openwatersio/slackwater/commit/09379a83a4308864892c924f74306b99ea6dd5f2)]:
   - @slackwater/api@2.0.0-beta.3
   - slackwater@2.0.0-beta.3
