@@ -352,10 +352,24 @@ public struct SubordinateStation: Sendable {
     public func events(from: Date, to: Date) -> [CurrentEvent] {
         let pad = [slackBeforeFloodOffset, slackBeforeEbbOffset, floodTimeOffset, ebbTimeOffset]
             .map(abs).max()! + 3600
-        let refEvents = reference.axisEventsForReduction(from: from.addingTimeInterval(-pad),
-                                              to: to.addingTimeInterval(pad))
-        return reduce(refEvents).filter { $0.time >= from && $0.time <= to }
+        let searchTo = to.addingTimeInterval(pad)
+        // A slack takes the offset of the maximum after it, which can be past `searchTo`:
+        // look a day further until every slack that could land in the window has one.
+        var days = 0
+        while true {
+            let refEvents = reference.axisEventsForReduction(from: from.addingTimeInterval(-pad),
+                                                             to: searchTo.addingTimeInterval(Double(days) * 86_400))
+            let trailing = refEvents.reversed().prefix { !$0.kind.isMaximum }
+            let unresolved = trailing.contains { $0.kind == .slack && $0.time <= searchTo }
+            if !unresolved || days == Self.maxPhaseSearchDays {
+                return reduce(refEvents).filter { $0.time >= from && $0.time <= to }
+            }
+            days += 1
+        }
     }
+
+    /// How far past the window to look for a slack's next maximum: past the monthly cycle (MM, 27.6 d).
+    private static let maxPhaseSearchDays = 32
 
     /// The reduction alone, over reference events a caller already holds — a
     /// map full of pins hanging off one reference searches that reference once

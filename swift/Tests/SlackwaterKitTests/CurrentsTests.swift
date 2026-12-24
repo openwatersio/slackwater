@@ -316,3 +316,17 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
         }
     }
 }
+
+// The reference turns to ebb at 22:00 UTC and peaks at 01:00 the next day, past
+// the last UTC day a query ending at 22:30 covers.
+@Test func subordinateSlackKeepsItsOffsetWhenTheNextMaximumIsOnALaterDay() throws {
+    let station = SubordinateStation(
+        reference: CurrentStation(constituents: [HarmonicConstituent(name: "S2", amplitude: 1, phase: 210)]),
+        slackBeforeFloodOffset: 0, slackBeforeEbbOffset: 600, floodTimeOffset: 0, ebbTimeOffset: 0,
+        floodSpeedRatio: 1, ebbSpeedRatio: 1)
+    for end in ["2026-08-25T22:30:00Z", "2026-08-26T22:30:00Z"] {
+        let events = station.events(from: parseISO("2026-08-25T21:00:00Z"), to: parseISO(end))
+        let slack = try #require(events.first { $0.kind == .slack })
+        #expect(abs(slack.time.timeIntervalSince(parseISO("2026-08-25T22:10:00Z"))) < 1, "query to \(end): \(slack.time)")
+    }
+}

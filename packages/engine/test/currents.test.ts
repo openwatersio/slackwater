@@ -17,6 +17,27 @@ const M2_W = (Math.PI / 180) * 28.9841042;
 
 const hours = (n: number) => n * 3600 * 1000;
 
+// The reference turns to ebb at 22:00 UTC and peaks at 01:00 the next day, past
+// the last UTC day a query ending at 22:30 covers.
+test("a subordinate slack keeps its offset when the next maximum is on a later day", () => {
+  const reference = createCurrentPredictor([{ name: "S2", amplitude: 1, phase: 210 }], {});
+  const station = createSubordinateCurrentPredictor(reference, {
+    slackBeforeFloodOffset: 0,
+    slackBeforeEbbOffset: 600,
+    floodTimeOffset: 0,
+    ebbTimeOffset: 0,
+    floodSpeedRatio: 1,
+    ebbSpeedRatio: 1,
+  });
+  for (const end of ["2026-08-25T22:30:00Z", "2026-08-26T22:30:00Z"]) {
+    const [slack] = station
+      .getEventsPrediction({ start: new Date("2026-08-25T21:00:00Z"), end: new Date(end) })
+      .filter((e) => e.kind === "slack");
+    const late = slack.time.getTime() - Date.parse("2026-08-25T22:10:00Z");
+    expect(Math.abs(late), `query to ${end}`).toBeLessThan(1000);
+  }
+});
+
 describe("findSlacks", () => {
   // A pure single-M2 current: v(t) = cos(w·t + π/2). Slacks are the zeros of
   // cos, every half period T/2 ≈ 6.2103 h. Predicted independent of the engine.

@@ -430,6 +430,9 @@ export function currentSpeedAt(events: CurrentEvent[], time: Date): number {
   )[0];
 }
 
+/** How far past the window to look for a slack's next maximum: past the monthly cycle (MM, 27.6 d). */
+const MAX_PHASE_SEARCH_DAYS = 32;
+
 /**
  * A subordinate current station: no constituents of its own. Its events are
  * the reference predictor's events reduced through NOAA's Current-Tables
@@ -454,14 +457,26 @@ export function createSubordinateCurrentPredictor(
 
   function getEventsPrediction({ start, end }: TimeSpan): CurrentEvent[] {
     checkTimeSpan({ start, end });
-    const refEvents = (reference.getAxisEventsForReduction ?? reference.getEventsPrediction).call(
-      reference,
-      {
-        start: new Date(start.getTime() - eventPadMs),
-        end: new Date(end.getTime() + eventPadMs),
-      },
-    );
-    return reduceCurrentEvents(refEvents, offsets).filter((e) => e.time >= start && e.time <= end);
+    const search = reference.getAxisEventsForReduction ?? reference.getEventsPrediction;
+    const from = new Date(start.getTime() - eventPadMs);
+    const to = end.getTime() + eventPadMs;
+    // A slack takes the offset of the maximum after it, which can be past `to`:
+    // look a day further until every slack that could land in the window has one.
+    for (let days = 0; ; days++) {
+      const refEvents = search.call(reference, {
+        start: from,
+        end: new Date(to + days * 86_400_000),
+      });
+      const lastMax = refEvents.findLastIndex((e) => e.kind === "maxFlood" || e.kind === "maxEbb");
+      const unresolved = refEvents
+        .slice(lastMax + 1)
+        .some((e) => e.kind === "slack" && e.time.getTime() <= to);
+      if (!unresolved || days === MAX_PHASE_SEARCH_DAYS) {
+        return reduceCurrentEvents(refEvents, offsets).filter(
+          (e) => e.time >= start && e.time <= end,
+        );
+      }
+    }
   }
 
   return {
