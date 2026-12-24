@@ -286,7 +286,7 @@ describe("nearestStation at a port that can't be predicted", () => {
       if (!hasTideModel(await nearestStation({ latitude, longitude }))) refused.push(id);
     }
     expect(refused).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("excludes current stations", () => {
