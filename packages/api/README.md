@@ -141,6 +141,8 @@ These prefixed station and prediction routes resolve a redundant tide ID to its 
 
 Get extremes prediction for a specific station. The station ID is two path segments, with its slash left unencoded: `/tides/stations/noaa/8722588/extremes`. A station whose predictions can't be served is refused: 451 for CHS, whose terms forbid redistribution, and 404 for a station with no model.
 
+A station the database has withdrawn is answered with **410** here, on its `/timeline` and on `/tides/stations/:source/:id`, and by the current station routes. `issues` lists the database's reasons. A redundant station that resolves to a replacement is still served. An ID the database has never held is 404.
+
 **Path Parameters:**
 
 - `source` (required): The station's source, such as `noaa`

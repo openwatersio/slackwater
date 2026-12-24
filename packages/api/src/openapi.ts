@@ -159,6 +159,10 @@ function createSpecs(datums: string[]) {
                 },
               },
             },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
           },
         },
       },
@@ -256,6 +260,10 @@ function createSpecs(datums: string[]) {
                 },
               },
             },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
             "451": {
               description:
                 "The station's source does not allow its predictions to be redistributed",
@@ -307,6 +315,10 @@ function createSpecs(datums: string[]) {
                   },
                 },
               },
+            },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
             "451": {
               description:
@@ -767,6 +779,11 @@ function createSpecs(datums: string[]) {
                 },
               },
             },
+            issues: {
+              type: "array",
+              description: "Why the database withdrew the station",
+              items: { type: "string" },
+            },
           },
           required: ["message"],
         },
@@ -909,6 +926,10 @@ function createSpecs(datums: string[]) {
               description: "Station or bin not found",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
           },
         },
       },
@@ -956,6 +977,10 @@ function createSpecs(datums: string[]) {
             },
             "404": {
               description: "Station or bin not found, or the station has no model to predict from",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
             "451": {
@@ -1023,6 +1048,10 @@ function createSpecs(datums: string[]) {
             },
             "404": {
               description: "Station or bin not found, or the station has no model to predict from",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "410": {
+              description: "The database has withdrawn the station; `issues` says why",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
             "451": {

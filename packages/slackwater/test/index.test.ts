@@ -2,6 +2,7 @@ import {
   getExtremesPrediction,
   nearestStation,
   findStation,
+  StationWithdrawnError,
   getTimelinePrediction,
   getWaterLevelAtTime,
   stationsNear,
@@ -275,6 +276,19 @@ describe("findStation", () => {
     },
   );
 
+  test("says a rejected station was withdrawn, and why", async () => {
+    const id = "ticon/alpena_mi-9075065-usa-noaa";
+    const { issues } = (await loadStations()).byId(id)!.quality!;
+    expect(issues).toContain("Modeled tidal range 0.60cm < 2cm threshold");
+
+    for (const query of [id, "alpena_mi-9075065-usa-noaa"]) {
+      const error = await findStation(query).catch((e) => e);
+      expect(error).toBeInstanceOf(StationWithdrawnError);
+      expect(error).toMatchObject({ id, issues });
+      expect(error.message).toBe(`Station withdrawn: ${id} (${issues!.join("; ")})`);
+    }
+  });
+
   test("still refuses rejected tide models without an accepted replacement", async () => {
     const db = await loadStations();
     const accepted = new Set(db.accepted.map((station) => station.id));
@@ -283,7 +297,7 @@ describe("findStation", () => {
         station.kind === "tide" && !accepted.has(station.id) && !station.quality?.redundant,
     );
     expect(rejected).toBeDefined();
-    await expect(findStation(rejected!.id)).rejects.toThrow("Station not found");
+    await expect(findStation(rejected!.id)).rejects.toThrow(`Station withdrawn: ${rejected!.id}`);
   });
 
   test("raises error for unknown station", async () => {

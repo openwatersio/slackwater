@@ -7,6 +7,7 @@ import {
   currentStationUnavailableIn,
   hasTideModel,
   datumUnavailable,
+  StationWithdrawnError,
 } from "slackwater";
 import { loadOpenapi } from "./openapi.js";
 import * as validate from "./validate.js";
@@ -38,6 +39,7 @@ async function predictable(req: Request, res: Response) {
   try {
     station = await findStation(`${req.params.source}/${req.params.id}`);
   } catch (error) {
+    if (error instanceof StationWithdrawnError) throw error;
     res.status(404).json({ message: (error as Error).message });
     return undefined;
   }
@@ -62,6 +64,7 @@ async function show(id: string, res: Response) {
     const station = await findStation(id);
     return res.json({ ...station, ...availability(await loadStations(), station) });
   } catch (error) {
+    if (error instanceof StationWithdrawnError) throw error;
     return res.status(404).json({ message: (error as Error).message });
   }
 }
