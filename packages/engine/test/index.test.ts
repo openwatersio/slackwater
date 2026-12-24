@@ -96,9 +96,9 @@ describe("Tidal station", () => {
       end: endDate,
     });
     expect(results.length).toBe(37);
-    expect(results[0].level).toBeCloseTo(-1.3441486, 3);
+    expect(results[0].level).toBeCloseTo(-1.3396624, 3);
     const lastResult = results.pop();
-    expect(lastResult?.level).toBeCloseTo(2.8541587, 3);
+    expect(lastResult?.level).toBeCloseTo(2.8471354, 3);
   });
 
   it("it predicts the tides in a timeline with time fidelity", () => {
@@ -108,9 +108,9 @@ describe("Tidal station", () => {
       timeFidelity: 60,
     });
     expect(results.length).toBe(361);
-    expect(results[0].level).toBeCloseTo(-1.3441486, 3);
+    expect(results[0].level).toBeCloseTo(-1.3396624, 3);
     const lastResult = results.pop();
-    expect(lastResult?.level).toBeCloseTo(2.8541587, 3);
+    expect(lastResult?.level).toBeCloseTo(2.8471354, 3);
   });
 
   it("it predicts the tidal extremes", () => {
@@ -118,14 +118,14 @@ describe("Tidal station", () => {
       start: startDate,
       end: endDate,
     });
-    expect(results[0].level).toBeCloseTo(-1.56182198, 4);
+    expect(results[0].level).toBeCloseTo(-1.55875041, 4);
   });
 
   it("it fetches a single water level", () => {
     const result = createTidePredictor(mockConstituents).getWaterLevelAtTime({
       time: startDate,
     });
-    expect(result.level).toBeCloseTo(-1.3441678, 4);
+    expect(result.level).toBeCloseTo(-1.3396815, 4);
   });
 
   describe("water level between timeline steps", () => {
@@ -143,7 +143,7 @@ describe("Tidal station", () => {
       const predictor = createTidePredictor([{ name: "M2", amplitude: 1, phase: 0 }]);
       const result = predictor.getWaterLevelAtTime({ time });
       expect(result.time).toEqual(time);
-      expect(result.level).toBeCloseTo(0.234, 3);
+      expect(result.level).toBeCloseTo(0.2334, 3);
       expect(result.level).toBeCloseTo(levelAt(predictor), 6);
     });
 
@@ -164,7 +164,7 @@ describe("Tidal station", () => {
       offset: 3,
     }).getExtremesPrediction({ start: startDate, end: endDate });
 
-    expect(results[0].level).toBeCloseTo(1.43817802, 4);
+    expect(results[0].level).toBeCloseTo(1.44124959, 4);
   });
 
   it("equivalent instants in different timezones yield identical extremes", () => {

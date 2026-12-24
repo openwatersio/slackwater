@@ -30,7 +30,7 @@ public enum ChsCurrentFit {
     /// factor or 0.01° in phase, or when a change moves the golden gate's predicted velocity by 1e-4 kn or more, a slack or
     /// peak by 30 seconds or more, or a peak's speed by 0.001 kn or more. Store it with every
     /// fitted model.
-    public static let stamp = "46d5b8ac4338"
+    public static let stamp = "48f95712b65b"
 
     /// Signed velocity along the gate's flood axis: speed · cos(direction −
     /// floodDirection), positive on the flood. The projection is linear, so

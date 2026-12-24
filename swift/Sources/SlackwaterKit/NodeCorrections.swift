@@ -18,12 +18,13 @@ private func fromSinCos(_ fsinU: Double, _ fcosU: Double) -> (f: Double, u: Doub
 private func corrMm(_ N: Double, _ p: Double) -> (Double, Double) {
     (1 - 0.1311 * cos(N) + 0.0538 * cos(2 * p) + 0.0205 * cos(2 * p - N), 0)
 }
+// Mf, O1, J1 and M2: Annex A's f series are wrong, see packages/engine/docs/nodal-corrections.md.
 private func corrMf(_ N: Double) -> (Double, Double) {
-    (1.084 + 0.415 * cos(N) + 0.039 * cos(2 * N),
+    (1.043 + 0.414 * cos(N) - 0.004 * cos(2 * N),
      -23.7 * sin(N) + 2.7 * sin(2 * N) - 0.4 * sin(3 * N))
 }
 private func corrO1(_ N: Double) -> (Double, Double) {
-    (1.0176 + 0.1871 * cos(N) - 0.0147 * cos(2 * N),
+    (1.0089 + 0.1871 * cos(N) - 0.0147 * cos(2 * N),
      10.8 * sin(N) - 1.34 * sin(2 * N) + 0.19 * sin(3 * N))
 }
 private func corrK1(_ N: Double) -> (Double, Double) {
@@ -36,7 +37,7 @@ private func corrJ1(_ N: Double) -> (Double, Double) {
      -12.94 * sin(N) + 1.34 * sin(2 * N) - 0.19 * sin(3 * N))
 }
 private func corrM2(_ N: Double) -> (Double, Double) {
-    (1.0007 - 0.0373 * cos(N) + 2e-4 * cos(2 * N), -2.14 * sin(N))
+    (1.0003 - 0.0373 * cos(N) + 2e-4 * cos(2 * N), -2.14 * sin(N))
 }
 private func corrK2(_ N: Double) -> (Double, Double) {
     (1.0246 + 0.2863 * cos(N) + 0.0083 * cos(2 * N) - 0.0015 * cos(3 * N),

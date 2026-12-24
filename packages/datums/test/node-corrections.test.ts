@@ -25,6 +25,8 @@ const longPeriod = [
   { name: "Mm", amplitude: 0.3, phase: 0 },
   { name: "M2", amplitude: 0.05, phase: 0 },
 ];
+const fortnightly = longPeriod.filter((c) => c.name !== "Mm");
+const monthly = longPeriod.filter((c) => c.name !== "Mf");
 const sets: NodeCorrections[] = ["iho", "schureman"];
 
 // Each synthesis covers the whole epoch, so compute each set once per constituent list.
@@ -60,14 +62,18 @@ describe("computeDatums under each set of nodal corrections", () => {
       expect(difference(semidiurnal, datum)).toBe(0);
   });
 
-  test("moves the astronomical bounds of a diurnal tide", () => {
-    expect(difference(diurnal, "HAT")).toBeLessThan(-0.003);
-    expect(difference(diurnal, "LAT")).toBeGreaterThan(0.003);
+  test.each([
+    ["a diurnal", diurnal],
+    ["an Mf", fortnightly],
+  ])("gives %s tide the same astronomical bounds within 2 mm", (_, constituents) => {
+    for (const datum of ["HAT", "LAT"])
+      expect(Math.abs(difference(constituents, datum))).toBeLessThan(0.0025);
   });
 
-  test("moves the astronomical bounds of a long-period tide by centimetres", () => {
-    expect(difference(longPeriod, "HAT")).toBeLessThan(-0.05);
-    expect(difference(longPeriod, "LAT")).toBeGreaterThan(0.02);
+  // IHO's Mm factor follows the perigee as well as the node; Schureman's follows only the node.
+  test("moves the astronomical bounds of an Mm tide by about a centimetre", () => {
+    expect(difference(monthly, "HAT")).toBeLessThan(-0.005);
+    expect(difference(monthly, "LAT")).toBeGreaterThan(0.005);
   });
 
   test.each(sets)("takes HAT and LAT from %s's own prediction over the epoch", (set) => {

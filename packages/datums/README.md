@@ -116,7 +116,7 @@ This port departs from TADC in a few places. TADC filters the observations at th
 
 ## Nodal corrections
 
-Every prediction, in both the harmonic and the observed paths, uses the corrections passed in, IHO's by default. The sets give different datums from the same constants. Between IHO's and Schureman's, a solar tide is unaffected and an M2 tide gives the same datums to the millimetre, but the diurnal and long-period constituents move HAT and LAT by millimetres to centimetres. Foreman's set takes the site's `latitude`, and the engine refuses Sa, S1 and OQ2 under it.
+Every prediction, in both the harmonic and the observed paths, uses the corrections passed in, IHO's by default. The sets give different datums from the same constants. Between IHO's and Schureman's, a solar tide is unaffected, and M2, K1, O1 and Mf give the same HAT and LAT within about 0.3% of the constituent's amplitude, but Mm can move them by about a centimetre. Foreman's set takes the site's `latitude`, and the engine refuses Sa, S1 and OQ2 under it.
 
 ## Known limitations
 

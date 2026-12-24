@@ -72,7 +72,7 @@ export const chsCurrentFit = {
   days: [60, 210],
   sampleMinutes: 15,
   provisionalSlackMaxMinutes: 45,
-  stamp: "46d5b8ac4338",
+  stamp: "48f95712b65b",
 } as const satisfies {
   speedSeries: string;
   directionSeries: string;
