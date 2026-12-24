@@ -189,7 +189,7 @@ function useTideStation(
   const unavailable = currentStationUnavailableIn(db, station)!;
   const message =
     unavailable.reason === "no-model" && referenceId
-      ? `${station.name} is subordinate to ${referenceId}, which has no harmonic constituents to predict from`
+      ? `${station.name} has no harmonic constituents to predict from (reference: ${referenceId})`
       : unavailable.message;
   const refuse = () => {
     throw new Error(message);
