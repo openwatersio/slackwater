@@ -47,13 +47,13 @@ describe("Base constituent definitions", () => {
   it("computes IHO nodal corrections for M2", () => {
     const correction = constituents.M2.correction(testAstro);
     expect(correction.u).toBeCloseTo(-2.085704074, 4);
-    expect(correction.f).toBeCloseTo(1.00886892009, 4);
+    expect(correction.f).toBeCloseTo(1.00846892009, 4);
   });
 
   it("computes IHO nodal corrections for M3", () => {
     const correction = constituents.M3.correction(testAstro);
     expect(correction.u).toBeCloseTo(-3.128556111, 4);
-    expect(correction.f).toBeCloseTo(1.01333283333, 4);
+    expect(correction.f).toBeCloseTo(1.01273023826, 4);
   });
 
   it("has correct properties for LAMBDA2 (alias of LAM2)", () => {

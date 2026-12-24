@@ -29,6 +29,8 @@ const fundamentals: Fundamentals = {
 export default fundamentals;
 
 // ─── Fundamental constituent formulas (IHO TWCWG Annex A) ────────────────────
+// The f series of Mf, O1, J1 and M2 differ from the printed ones, which are wrong: see
+// docs/nodal-corrections.md.
 
 function corrMm(N: number, p: number) {
   return {
@@ -39,14 +41,14 @@ function corrMm(N: number, p: number) {
 
 function corrMf(N: number) {
   return {
-    f: 1.084 + 0.415 * Math.cos(N) + 0.039 * Math.cos(2 * N),
+    f: 1.043 + 0.414 * Math.cos(N) - 0.004 * Math.cos(2 * N),
     u: -23.7 * Math.sin(N) + 2.7 * Math.sin(2 * N) - 0.4 * Math.sin(3 * N),
   };
 }
 
 function corrO1(N: number) {
   return {
-    f: 1.0176 + 0.1871 * Math.cos(N) - 0.0147 * Math.cos(2 * N),
+    f: 1.0089 + 0.1871 * Math.cos(N) - 0.0147 * Math.cos(2 * N),
     u: 10.8 * Math.sin(N) - 1.34 * Math.sin(2 * N) + 0.19 * Math.sin(3 * N),
   };
 }
@@ -68,7 +70,7 @@ function corrJ1(N: number) {
 
 function corrM2(N: number) {
   return {
-    f: 1.0007 - 0.0373 * Math.cos(N) + 0.0002 * Math.cos(2 * N),
+    f: 1.0003 - 0.0373 * Math.cos(N) + 0.0002 * Math.cos(2 * N),
     u: -2.14 * Math.sin(N),
   };
 }

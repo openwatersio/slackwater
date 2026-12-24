@@ -35,7 +35,7 @@ object ChsCurrentFit {
      * slack or peak by 30 seconds or more, or a peak's speed by 0.001 kn or more. Store it with
      * every fitted model.
      */
-    const val STAMP = "46d5b8ac4338"
+    const val STAMP = "48f95712b65b"
 
     /**
      * Signed velocity along the gate's flood axis: speed · cos(direction −

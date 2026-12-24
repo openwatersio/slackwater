@@ -202,7 +202,7 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
 // two searches where the current crosses zero slowly. NOAA KOD0901 bin 29
 // (Kodiak, majorPhaseGMT and majorMeanSpeed from CO-OPS harcon.json) is weak and
 // mixed; with corrections taken from the window's start, a search opening 30 min
-// before its 09:39 UTC slack on 2026-08-25 doesn't list it within a minute.
+// before its 09:40 UTC slack on 2026-08-25 doesn't list it within a minute.
 @Test func slackTimesDoNotDependOnSearchWindow() throws {
     let major: [(String, Double, Double)] = [
         ("M2", 0.114, 190.4), ("S2", 0.024, 234.2), ("N2", 0.028, 179.6), ("K1", 0.036, 359.5),
@@ -217,7 +217,7 @@ private struct CurrentMinimumOffsetsFixture: Decodable {
         offset: 0.103)
     let day = parseISO("2026-08-25T00:00:00Z")
     let byDay = station.eventsByDay(from: day, to: day.addingTimeInterval(86_399)).filter { $0.kind == .slack }
-    let slack = try #require(byDay.first { abs($0.time.timeIntervalSince(parseISO("2026-08-25T09:39:45Z"))) < 60 })
+    let slack = try #require(byDay.first { abs($0.time.timeIntervalSince(parseISO("2026-08-25T09:40:50Z"))) < 60 })
 
     let windows: [(TimeInterval, TimeInterval)] = [(1800, 86_400), (3 * 3600, 3 * 3600), (12 * 3600, 600), (600, 600)]
     for (before, after) in windows {

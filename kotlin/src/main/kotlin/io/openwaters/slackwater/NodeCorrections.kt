@@ -15,8 +15,9 @@ internal fun ihoCorrection(name: String, a: Astro, perigeeTurns: Double, epochPe
     val pp = a["pp"] * D2R
     return when (name) {
         "Mm" -> NodeCorrection(1 - 0.1311 * cos(n) + 0.0538 * cos(2 * p) + 0.0205 * cos(2 * p - n), 0.0)
-        "Mf" -> NodeCorrection(1.084 + 0.415 * cos(n) + 0.039 * cos(2 * n), -23.7 * sin(n) + 2.7 * sin(2 * n) - 0.4 * sin(3 * n))
-        "O1" -> NodeCorrection(1.0176 + 0.1871 * cos(n) - 0.0147 * cos(2 * n), 10.8 * sin(n) - 1.34 * sin(2 * n) + 0.19 * sin(3 * n))
+        // Mf, O1, J1 and M2: Annex A's f series are wrong, see packages/engine/docs/nodal-corrections.md.
+        "Mf" -> NodeCorrection(1.043 + 0.414 * cos(n) - 0.004 * cos(2 * n), -23.7 * sin(n) + 2.7 * sin(2 * n) - 0.4 * sin(3 * n))
+        "O1" -> NodeCorrection(1.0089 + 0.1871 * cos(n) - 0.0147 * cos(2 * n), 10.8 * sin(n) - 1.34 * sin(2 * n) + 0.19 * sin(3 * n))
         "K1" -> NodeCorrection(1.006 + 0.115 * cos(n) - 0.0088 * cos(2 * n) + 6e-4 * cos(3 * n), -8.86 * sin(n) + 0.68 * sin(2 * n) - 0.07 * sin(3 * n))
         // Annex A prints the constant as 1.1029, a transposition: Schureman's sin 2I / 0.7214 averages 1.0129.
         "J1" -> NodeCorrection(1.0129 + 0.1676 * cos(n) - 0.017 * cos(2 * n) + 0.0016 * cos(3 * n), -12.94 * sin(n) + 1.34 * sin(2 * n) - 0.19 * sin(3 * n))
@@ -25,9 +26,9 @@ internal fun ihoCorrection(name: String, a: Astro, perigeeTurns: Double, epochPe
         "M1C", "M1" -> fromSinCos(sin(p) + 0.2 * sin(p - n), 2 * (cos(p) + 0.2 * cos(p - n)))
             .let { it.copy(uDegrees = wrapDegrees(it.uDegrees - perigeeTurns * (epochPerigee ?: a["p"]))) }
         "M1A" -> fromSinCos(-0.3593 * sin(2 * p) - 0.2 * sin(n) - 0.066 * sin(2 * p - n), 1 + 0.3593 * cos(2 * p) + 0.2 * cos(n) + 0.066 * cos(2 * p - n))
-        "M2" -> NodeCorrection(1.0007 - 0.0373 * cos(n) + 2e-4 * cos(2 * n), -2.14 * sin(n))
+        "M2" -> NodeCorrection(1.0003 - 0.0373 * cos(n) + 2e-4 * cos(2 * n), -2.14 * sin(n))
         "K2" -> NodeCorrection(1.0246 + 0.2863 * cos(n) + 0.0083 * cos(2 * n) - 0.0015 * cos(3 * n), -17.74 * sin(n) + 0.68 * sin(2 * n) - 0.04 * sin(3 * n))
-        "M3" -> NodeCorrection((1.0007 - 0.0373 * cos(n) + 2e-4 * cos(2 * n)).pow(1.5), -3.21 * sin(n))
+        "M3" -> NodeCorrection((1.0003 - 0.0373 * cos(n) + 2e-4 * cos(2 * n)).pow(1.5), -3.21 * sin(n))
         "L2" -> fromSinCos(-0.2505 * sin(2 * p) - 0.1102 * sin(2 * p - n) - 0.0156 * sin(2 * p - 2 * n) - 0.037 * sin(n), 1 - 0.2505 * cos(2 * p) - 0.1102 * cos(2 * p - n) - 0.0156 * cos(2 * p - 2 * n) - 0.037 * cos(n))
         "gamma2" -> fromSinCos(0.147 * sin(2 * (n - p)), 1 + 0.147 * cos(2 * (n - p)))
         "alpha2" -> fromSinCos(-0.0446 * sin(p - pp), 1 - 0.0446 * cos(p - pp))

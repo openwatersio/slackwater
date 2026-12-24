@@ -602,11 +602,17 @@ $$u_{\text{Mf}} = -23.7 \sin N + 2.7 \sin 2N - 0.4 \sin 3N$$
 
 $$f_{\text{Mf}} = 1.084 + 0.415 \cos N + 0.039 \cos 2N$$
 
+> [!NOTE]
+> This is the series the original PDF prints. Slackwater uses 1.043 + 0.414 cos N − 0.004 cos 2N. See [errors in the IHO list](https://github.com/openwatersio/slackwater/blob/main/packages/engine/docs/nodal-corrections.md#errors-in-the-iho-list).
+
 **O1:**
 
 $$u_{\text{O1}} = 10.80 \sin N - 1.34 \sin 2N + 0.19 \sin 3N$$
 
 $$f_{\text{O1}} = 1.0176 + 0.1871 \cos N - 0.0147 \cos 2N$$
+
+> [!NOTE]
+> This is the series the original PDF prints. Slackwater uses 1.0089 as the constant. See [errors in the IHO list](https://github.com/openwatersio/slackwater/blob/main/packages/engine/docs/nodal-corrections.md#errors-in-the-iho-list).
 
 **K1:**
 
@@ -628,6 +634,9 @@ $$f_{\text{J1}} = 1.1029 + 0.1676 \cos N - 0.0170 \cos 2N + 0.0016 \cos 3N$$
 $$u_{\text{M2}} = -2.14 \sin N$$
 
 $$f_{\text{M2}} = 1.0007 - 0.0373 \cos N + 0.0002 \cos 2N$$
+
+> [!NOTE]
+> This is the series the original PDF prints. Slackwater uses 1.0003 as the constant. See [errors in the IHO list](https://github.com/openwatersio/slackwater/blob/main/packages/engine/docs/nodal-corrections.md#errors-in-the-iho-list).
 
 **K2:**
 
