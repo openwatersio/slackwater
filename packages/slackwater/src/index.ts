@@ -282,18 +282,29 @@ export async function stationsNear(options: NearOptions) {
 
 /**
  * Thrown for a station the database still holds but has withdrawn, so its
- * predictions aren't offered any more. `issues` are the database's findings.
+ * predictions aren't offered any more. The message starts like the one for an
+ * unknown station, which callers match on.
  */
 export class StationWithdrawnError extends Error {
+  /** The withdrawn record's ID. */
   id: string;
+  /** The database's category for the withdrawal, such as `duplicate` or `range`. */
+  reason?: string;
+  /** The database's findings about the record. */
   issues: string[];
+  /** ID of the station that replaces this one, if any, whatever its license or model. */
+  redundant?: string;
 
-  constructor({ id, quality }: Pick<DatabaseStation, "id" | "quality">) {
-    const issues = quality?.issues ?? [];
-    super(`Station withdrawn: ${id}${issues.length > 0 ? ` (${issues.join("; ")})` : ""}`);
+  constructor({ id, kind, quality }: Pick<DatabaseStation, "id" | "kind" | "quality">) {
+    const { reason, issues = [], redundant } = quality ?? {};
+    const why = [reason, redundant && `replaced by ${redundant}`, ...issues].filter(Boolean);
+    const notFound = kind === "current" ? "Current station not found" : "Station not found";
+    super(`${notFound}: ${id} was withdrawn${why.length > 0 ? ` (${why.join("; ")})` : ""}`);
     this.name = "StationWithdrawnError";
     this.id = id;
+    this.reason = reason;
     this.issues = [...issues];
+    this.redundant = redundant;
   }
 }
 

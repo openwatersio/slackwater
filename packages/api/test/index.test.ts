@@ -243,7 +243,8 @@ describe("tide stations without a model", () => {
       const response = await request(app).get(`/stations/${id}${route}`);
 
       expect(response.status).toBe(410);
-      expect(response.body.message).toContain(`Station withdrawn: ${id}`);
+      expect(response.body.message).toContain(`Station not found: ${id} was withdrawn`);
+      expect(response.body.reason).toBe("range");
       expect(response.body.issues).toContain("Modeled tidal range 0.60cm < 2cm threshold");
     },
   );

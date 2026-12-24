@@ -228,7 +228,8 @@ describe("findCurrentStation", () => {
     try {
       await expect(findCurrentStation(id)).rejects.toMatchObject({
         name: "StationWithdrawnError",
-        message: "Station withdrawn: test/withdrawn (Reversed flood direction)",
+        message:
+          "Current station not found: test/withdrawn was withdrawn (Reversed flood direction)",
         id,
         issues,
       });

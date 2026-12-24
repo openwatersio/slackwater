@@ -278,14 +278,17 @@ describe("findStation", () => {
 
   test("says a rejected station was withdrawn, and why", async () => {
     const id = "ticon/alpena_mi-9075065-usa-noaa";
-    const { issues } = (await loadStations()).byId(id)!.quality!;
+    const { reason, issues } = (await loadStations()).byId(id)!.quality!;
+    expect(reason).toBe("range");
     expect(issues).toContain("Modeled tidal range 0.60cm < 2cm threshold");
 
     for (const query of [id, "alpena_mi-9075065-usa-noaa"]) {
       const error = await findStation(query).catch((e) => e);
       expect(error).toBeInstanceOf(StationWithdrawnError);
-      expect(error).toMatchObject({ id, issues });
-      expect(error.message).toBe(`Station withdrawn: ${id} (${issues!.join("; ")})`);
+      expect(error).toMatchObject({ id, reason, issues });
+      expect(error.message).toBe(
+        `Station not found: ${id} was withdrawn (range; ${issues!.join("; ")})`,
+      );
     }
   });
 
@@ -297,7 +300,24 @@ describe("findStation", () => {
         station.kind === "tide" && !accepted.has(station.id) && !station.quality?.redundant,
     );
     expect(rejected).toBeDefined();
-    await expect(findStation(rejected!.id)).rejects.toThrow(`Station withdrawn: ${rejected!.id}`);
+    await expect(findStation(rejected!.id)).rejects.toThrow(`${rejected!.id} was withdrawn`);
+  });
+
+  test("names the replacement it can't switch to", async () => {
+    // Its only replacement is noncommercial, and the database lists no issues.
+    await expect(findStation("dmi/23132")).rejects.toMatchObject({
+      message:
+        "Station not found: dmi/23132 was withdrawn (duplicate; replaced by ticon/juelsminde-jue-dnk-cmems)",
+      reason: "duplicate",
+      issues: [],
+      redundant: "ticon/juelsminde-jue-dnk-cmems",
+    });
+  });
+
+  test("says a station was withdrawn when the database gives no reason", async () => {
+    const error = new StationWithdrawnError({ id: "test/bare", kind: "tide" });
+    expect(error.message).toBe("Station not found: test/bare was withdrawn");
+    expect(error.issues).toEqual([]);
   });
 
   test("raises error for unknown station", async () => {

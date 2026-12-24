@@ -13,8 +13,8 @@ interface Spec {
 /**
  * A router for one route group: JSON parsing, `/` and `/openapi.json` for its
  * spec, the routes `define` adds, and an error handler that formats
- * `{ message, errors }` with the error's `status`, or 410 and `issues` for a
- * station the database has withdrawn.
+ * `{ message, errors }` with the error's `status`, or 410 and the
+ * reasons for a station the database has withdrawn.
  */
 export function createApiRouter(
   loadSpec: () => Promise<Spec>,
@@ -46,8 +46,10 @@ export function createApiRouter(
   router.use(((err, _req, res, _next) => {
     const message = err.message ?? "Unknown error";
     // The database still holds a withdrawn station's record, so say it's gone and why.
-    if (err instanceof StationWithdrawnError)
-      return res.status(410).json({ message, issues: err.issues });
+    if (err instanceof StationWithdrawnError) {
+      const { reason, issues, redundant } = err;
+      return res.status(410).json({ message, reason, issues, redundant });
+    }
 
     res.status(err.status ?? 500).json({ message, errors: err.errors });
   }) satisfies ErrorRequestHandler);

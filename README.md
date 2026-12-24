@@ -209,7 +209,7 @@ import { stationsNear } from "slackwater";
 
 #### Find station by ID
 
-An ID marked redundant follows its accepted replacement when that record has a tide model. A commercially usable record never automatically resolves to a noncommercial replacement; direct lookups of noncommercial records remain available. A station with no model, such as a Canadian Hydrographic Service port, is still found by id, but its prediction methods throw the reason, as `findCurrentStation`'s do. `hasTideModel(station)` tells you up front whether a tide station can be predicted.
+An ID marked redundant follows its accepted replacement when that record has a tide model. A commercially usable record never automatically resolves to a noncommercial replacement; direct lookups of noncommercial records remain available. A station with no model, such as a Canadian Hydrographic Service port, is still found by id, but its prediction methods throw the reason, as `findCurrentStation`'s do. `hasTideModel(station)` tells you up front whether a tide station can be predicted. An ID whose record the database has withdrawn throws a `StationWithdrawnError`, with the database's `reason`, its `issues` and any `redundant` replacement.
 
 ```typescript
 import { findStation } from "slackwater";

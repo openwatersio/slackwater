@@ -606,7 +606,8 @@ describe("stations whose predictions can't be served", () => {
 
         expect(response.status).toBe(410);
         expect(response.body).toEqual({
-          message: "Station withdrawn: test/withdrawn (Reversed flood direction)",
+          message:
+            "Current station not found: test/withdrawn was withdrawn (Reversed flood direction)",
           issues,
         });
       } finally {
