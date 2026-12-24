@@ -1,5 +1,18 @@
 # @slackwater/api
 
+## 2.0.0-beta.2
+
+### Patch Changes
+
+- `hasTideModel(station)` tells whether a tide station can be predicted. The API uses it in place of its own copy. ([#648](https://github.com/openwatersio/slackwater/pull/648))
+- Refit saved models that were fitted with the default IHO corrections. Nearly every model is affected, because M2, O1 and Mf correct most other lines. `fitVersion` is now 5 in TypeScript, and the `ChsCurrentFit` stamp is now `48f95712b65b`. `ChsTideFit` and saved Swift and Kotlin `fit` results have no version, so refit them all. Recompute any harmonic datums you store, such as HAT and LAT. Those in `@slackwater/database` releases built with an earlier engine can differ from new predictions by up to about a centimetre until the database is rebuilt. ([#655](https://github.com/openwatersio/slackwater/pull/655))
+
+  The IHO list's amplitude factors were too large: Mf's by up to 13%, O1's by about 0.9% and M2's by about 0.04%. Predictions and fits now use Mf = 1.043 + 0.414 cos N - 0.004 cos 2N, and constants of 1.0089 for O1 and 1.0003 for M2, which match Schureman's formulas. Stations analyzed with IHO's corrections usually move by a few millimetres, or more where Mf is unusually large, and their HAT and LAT now agree with Schureman's within about 0.3% of the amplitude for these lines. NOAA stations use Schureman's formulas and don't change.
+
+- Asking for a datum the station has no level for, such as `datum=MLLW` at Fort Wadsworth, now answers 400 with the engine's message instead of 500. This covers `/tides/stations/:source/:id/extremes` and `/timeline`, and the position-based `/tides/extremes` and `/tides/timeline` for the nearest station. All four answer `{ message, errors }` with the `datum` path, as for other invalid parameters. ([#647](https://github.com/openwatersio/slackwater/pull/647))
+- Updated dependencies [[`a4631bc`](https://github.com/openwatersio/slackwater/commit/a4631bc99832eb865291e9cac292a7094e0864eb), [`a013c07`](https://github.com/openwatersio/slackwater/commit/a013c075dd23d83c014572227e2ecb707a52c5af), [`db61ccb`](https://github.com/openwatersio/slackwater/commit/db61ccbee279a304c51d6e2308d5c71ed8ca60de), [`0f8e195`](https://github.com/openwatersio/slackwater/commit/0f8e1958ebc97d5ece9ddf07d3933b4dc40ba64b)]:
+  - slackwater@2.0.0-beta.2
+
 ## 2.0.0-beta.1
 
 ### Patch Changes
