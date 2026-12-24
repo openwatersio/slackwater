@@ -30,7 +30,7 @@ test("findStation's subordinate without constituents refuses to predict", async 
   const station = await findStation("test/bare");
   const start = new Date("2026-06-01T00:00:00Z");
   const end = new Date("2026-06-02T00:00:00Z");
-  const reason = `${station.name} is subordinate to ${station.offsets?.reference}, which has no harmonic constituents to predict from`;
+  const reason = `${station.name} has no harmonic constituents to predict from (reference: ${station.offsets?.reference})`;
 
   expect(station.offsets).toBeDefined();
   expect(() => station.getExtremesPrediction({ start, end })).toThrow(reason);
