@@ -35,6 +35,33 @@ test.each(["", "/timeline", "/extremes"])(
   },
 );
 
+test.each(["tubuai-456-fra-uhslc_fd", "tubuaitg_60minute-tub-fra-cmems"])(
+  "resolves %s to the corrected Tubuai gauge",
+  async (id) => {
+    const response = await request(app).get(`/stations/ticon/${id}`).expect(200);
+    expect(response.body).toMatchObject({
+      id: "ticon/tubuai-113-fra-refmar",
+      country: "France",
+      longitude: -149.475536,
+      timezone: "Pacific/Tahiti",
+    });
+    for (const route of ["timeline", "extremes"]) {
+      const prediction = await request(app)
+        .get(`/stations/ticon/${id}/${route}`)
+        .query({ start: "2026-06-01T00:00:00Z", end: "2026-06-02T00:00:00Z" })
+        .expect(200);
+      expect(prediction.body.station.id).toBe(response.body.id);
+    }
+  },
+);
+
+test("lists Fontvieille in Monaco", async () => {
+  const response = await request(app)
+    .get("/stations/ticon/monaco_fontvieille-22-fra-refmar")
+    .expect(200);
+  expect(response.body.country).toBe("Monaco");
+});
+
 describe("GET /", () => {
   test("returns API information", async () => {
     const response = await request(app).get("/");
