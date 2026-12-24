@@ -21,6 +21,7 @@ import {
 } from "@slackwater/engine";
 
 export {
+  datumUnavailable,
   slackWindows,
   interpolate,
   bandCrossing,

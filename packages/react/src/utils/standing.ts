@@ -1,3 +1,4 @@
+import { label } from "./labels.js";
 import { maxSpeeds, peakRank, swingRanges } from "@slackwater/engine";
 import type { CurrentEvent, Extreme, Units } from "../types.js";
 import { formatSpeed } from "./current.js";
@@ -81,23 +82,23 @@ export function rangeTile(
   units: Units,
   locale?: string,
 ): TileContent {
-  if (time === undefined) return blank("Range");
+  if (time === undefined) return blank(label("Range", locale));
   const prev = extremes.findLast((e) => e.time.getTime() <= time);
   const next = extremes.find((e) => e.time.getTime() > time);
-  if (!prev || !next) return blank("Range");
+  if (!prev || !next) return blank(label("Range", locale));
   const swing = Math.abs(next.level - prev.level);
   const rank = swings && peakRank(swing, swings);
   const marked = rank !== undefined && rank >= MARK_THRESHOLD;
   return {
-    label: "Range",
+    label: label("Range", locale),
     value: `${formatHeight(swing, units, locale)} ${heightUnit(units)}`,
     caption: !marked
       ? prev.low
-        ? "low to high"
-        : "high to low"
+        ? label("low to high", locale)
+        : label("high to low", locale)
       : rank >= 1
-        ? "the fortnight's biggest"
-        : "beyond normal here",
+        ? label("the fortnight's biggest", locale)
+        : label("beyond normal here", locale),
     marked,
   };
 }

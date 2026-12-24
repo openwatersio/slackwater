@@ -50,8 +50,8 @@
     "slackwater": "^2.0.0-beta.1"
   },
   "devDependencies": {
-    "@openwaters/almanac": "^0.15.0",
-    "@types/node": "^26.6.11",
+    "@openwaters/almanac": "^0.16.0",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.0",
     "nock": "^15.0.7"
   }

@@ -1,3 +1,4 @@
+import { label } from "./labels.js";
 import {
   DEFAULT_SUPPORTED_END,
   DEFAULT_SUPPORTED_START,
@@ -121,9 +122,9 @@ export function dayLabel(
     now === undefined
       ? undefined
       : Math.round((dayStart - startOfDay(now, timeZone)) / (24 * HOUR));
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  if (days === -1) return "Yesterday";
+  if (days === 0) return label("Today", locale);
+  if (days === 1) return label("Tomorrow", locale);
+  if (days === -1) return label("Yesterday", locale);
   return new Intl.DateTimeFormat(locale, { timeZone, weekday: "short" }).format(dayStart);
 }
 

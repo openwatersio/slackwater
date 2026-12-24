@@ -1,3 +1,4 @@
+import { label } from "../utils/labels.js";
 import {
   memo,
   useCallback,
@@ -334,7 +335,9 @@ export function nextStopComment(t: number, stops: Stop[], locale?: string): Comm
               capsule's gap would vanish between a label and a countdown with no icon.
               The space between them draws nothing in a flex row but keeps the copied
               text "Max flood 2h 14m". */}
-          <span>{c.stop.label === "Slack window closes" ? "Slack window" : c.stop.label}</span>
+          <span>
+            {c.stop.label === "Slack window closes" ? "Slack window" : label(c.stop.label, locale)}
+          </span>
           <StopIcon kind={c.stop.label} /> <span>{c.duration}</span>
         </>
       ),
@@ -1001,6 +1004,10 @@ export function Scrubber({
   const home = now === undefined ? undefined : reachable(now, g.start, g.end, span, bounded);
   const awayFromNow = home !== undefined && Math.abs(selected - home) > NEAR_NOW_MS;
 
+  // A translated Now pill can cover the centered next event on phone widths.
+  const nowText = label("Now", locale);
+  const compactNow = width > 0 && width < 500 && nowText !== "Now" && !!comment;
+
   const strip = (
     <Strip
       track={track}
@@ -1127,8 +1134,9 @@ export function Scrubber({
             type="button"
             tabIndex={resting ? 0 : -1}
             className={pillButton}
-            style={{ ...pillStyle, [selected > home! ? "left" : "right"]: 16 }}
-            aria-label="Return to now"
+            style={{ ...pillStyle, [selected > home! ? "left" : "right"]: compactNow ? 4 : 16 }}
+            aria-label={label("Return to now", locale)}
+            title={label("Return to now", locale)}
             onClick={() => {
               const fresh = nowProp ?? Date.now();
               setClock(fresh);
@@ -1141,11 +1149,11 @@ export function Scrubber({
               {selected > home! ? (
                 <>
                   <NowChevron forward={false} />
-                  Now
+                  {!compactNow && nowText}
                 </>
               ) : (
                 <>
-                  Now
+                  {!compactNow && nowText}
                   <NowChevron forward />
                 </>
               )}

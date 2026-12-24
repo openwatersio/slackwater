@@ -1,3 +1,4 @@
+import { label } from "../utils/labels.js";
 import { flowPeaks, levelAt, levelRange, readTide, tideRates } from "@slackwater/engine";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -63,7 +64,7 @@ export interface TideScrubberProps extends Pick<
   units: Units;
   /** False when the heights aren't above a chart datum (a response without `datum`), so 0 is unmarked. */
   chartDatum?: boolean;
-  /** BCP 47 locale for clocks and dates; defaults to the reader's. */
+  /** BCP 47 locale for clocks, dates and labels (de, fr, es, otherwise English); defaults to the reader's. */
   locale?: string;
   /** The current instant; defaults to the clock, read on mount. Pass it to render deterministically (prerendering). */
   now?: number;
@@ -479,7 +480,9 @@ function useRise(has: boolean, timed: boolean): number {
 export function TideScrubber(props: TideScrubberProps) {
   // The strip scales time across its first and last samples, so it needs two.
   if (props.timeline.length < 2) {
-    return <EmptyStrip message={EMPTY_TIDE_MESSAGE} className={props.className} />;
+    return (
+      <EmptyStrip message={label(EMPTY_TIDE_MESSAGE, props.locale)} className={props.className} />
+    );
   }
   return <TideStrip {...props} />;
 }
@@ -652,7 +655,7 @@ function TideStrip({
       G.plotTop + (1 - (h - (scale.mid - scale.span)) / (2 * scale.span)) * PLOT_DEPTH;
     const unit = heightUnit(units);
     return {
-      label: "Tide timeline",
+      label: label("Tide timeline", locale),
       start,
       end,
       y: (t) => y(readLevel(t) ?? scale.mid),
@@ -695,7 +698,7 @@ function TideStrip({
                     opacity: fast ? 1 : 0.85,
                   }}
                 >
-                  {fast ?? reading.state}
+                  {fast ?? label(reading.state, locale)}
                 </span>
                 <span
                   className="flex items-center"

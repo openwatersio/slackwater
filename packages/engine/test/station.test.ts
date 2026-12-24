@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { loadStations } from "@slackwater/database";
-import { useStation, useCurrentStation } from "../src/station.js";
+import { datumUnavailable, useStation, useCurrentStation } from "../src/station.js";
 import { createTidePredictor } from "../src/index.js";
 import { createCurrentPredictor } from "../src/currents.js";
 import type { ConstituentDefinition } from "../src/constituents/types.js";
@@ -339,6 +339,21 @@ describe("useStation", () => {
           datum: Object.keys(datums)[0],
         });
       }).toThrow(/missing MSL/);
+    });
+
+    test("datumUnavailable gives the reason the predictor throws", () => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { MSL: _, ...datums } = baseStation.datums;
+      const [datum] = Object.keys(datums);
+      const id = baseStation.id;
+
+      expect(datumUnavailable(baseStation, datum)).toBeUndefined();
+      expect(datumUnavailable({ id, datums: {} }, "MLLW")).toBe(
+        `Station ${id} missing MLLW datum. Available datums: `,
+      );
+      expect(datumUnavailable({ id, datums }, datum)).toBe(
+        `Station ${id} missing MSL datum, so predictions can't be given in ${datum}.`,
+      );
     });
 
     test("does not apply datums when none available", () => {
