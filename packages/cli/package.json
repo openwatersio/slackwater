@@ -1,6 +1,6 @@
 {
   "name": "@slackwater/cli",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "description": "Command line interface for tide and current predictions",
   "keywords": [
     "slackwater",
@@ -42,12 +42,12 @@
     "test": "vitest"
   },
   "dependencies": {
-    "@slackwater/api": "^2.0.0-beta.1",
+    "@slackwater/api": "^2.0.0-beta.2",
     "@slackwater/database": "1.0.5-beta.20261224",
     "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "commander": "^15.1.0",
-    "slackwater": "^2.0.0-beta.1"
+    "slackwater": "^2.0.0-beta.2"
   },
   "devDependencies": {
     "@openwaters/almanac": "^0.16.0",
