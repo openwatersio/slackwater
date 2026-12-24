@@ -28,13 +28,14 @@ object ChsCurrentFit {
 
     /**
      * Identifies this recipe. `fixtures/generate/gen-chs-current-golden.mjs` derives it from
-     * the recipe's data, each basis line's catalog definition and what the recipe predicts for a
-     * fixed synthetic gate. So it changes when a basis line's speed, argument or nodal members
-     * change, or when a change moves the golden gate's predicted velocity by 1e-4 kn or more, a
+     * the recipe's data, each basis line's catalog definition and nodal corrections, and what the
+     * recipe predicts for a fixed synthetic gate. So it changes when a basis line's speed,
+     * argument or nodal members change, when its nodal corrections move by 1e-4 in amplitude
+     * factor or 0.01° in phase, or when a change moves the golden gate's predicted velocity by 1e-4 kn or more, a
      * slack or peak by 30 seconds or more, or a peak's speed by 0.001 kn or more. Store it with
      * every fitted model.
      */
-    const val STAMP = "bb3c78ac6991"
+    const val STAMP = "46d5b8ac4338"
 
     /**
      * Signed velocity along the gate's flood axis: speed · cos(direction −

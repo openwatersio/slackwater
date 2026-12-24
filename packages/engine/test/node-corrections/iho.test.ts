@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fundamentals from "../../src/node-corrections/iho.js";
+import schureman from "../../src/node-corrections/schureman.js";
 import { astro } from "../../src/tidal-astronomy.js";
 import constituents from "../../src/constituents/index.js";
 import { computeV0 } from "../../src/constituents/definition.js";
@@ -46,6 +47,18 @@ describe("ihoFundamentals", () => {
     const result = fundamentals.J1(testAstro, turns("J1"));
     expect(result.u).not.toBe(0);
   });
+
+  // The series are fits to Schureman's closed forms, such as sin 2I / 0.7214 for J1 (equation 76).
+  it.each(["O1", "K1", "J1", "M2", "K2"])(
+    "%s: f follows Schureman's over a nodal cycle",
+    (name) => {
+      for (let day = 0; day < 19 * 366; day += 30) {
+        const a = astro(new Date(Date.UTC(2000, 0, 1 + day)));
+        const difference = fundamentals[name](a, turns(name)).f - schureman[name](a, turns(name)).f;
+        expect(Math.abs(difference), a.N.value.toFixed(1)).toBeLessThan(0.015);
+      }
+    },
+  );
 
   it("M2 correction has non-zero u", () => {
     const result = fundamentals.M2(testAstro, turns("M2"));

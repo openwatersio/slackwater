@@ -18,7 +18,8 @@ internal fun ihoCorrection(name: String, a: Astro, perigeeTurns: Double, epochPe
         "Mf" -> NodeCorrection(1.084 + 0.415 * cos(n) + 0.039 * cos(2 * n), -23.7 * sin(n) + 2.7 * sin(2 * n) - 0.4 * sin(3 * n))
         "O1" -> NodeCorrection(1.0176 + 0.1871 * cos(n) - 0.0147 * cos(2 * n), 10.8 * sin(n) - 1.34 * sin(2 * n) + 0.19 * sin(3 * n))
         "K1" -> NodeCorrection(1.006 + 0.115 * cos(n) - 0.0088 * cos(2 * n) + 6e-4 * cos(3 * n), -8.86 * sin(n) + 0.68 * sin(2 * n) - 0.07 * sin(3 * n))
-        "J1" -> NodeCorrection(1.1029 + 0.1676 * cos(n) - 0.017 * cos(2 * n) + 0.0016 * cos(3 * n), -12.94 * sin(n) + 1.34 * sin(2 * n) - 0.19 * sin(3 * n))
+        // Annex A prints the constant as 1.1029, a transposition: Schureman's sin 2I / 0.7214 averages 1.0129.
+        "J1" -> NodeCorrection(1.0129 + 0.1676 * cos(n) - 0.017 * cos(2 * n) + 0.0016 * cos(3 * n), -12.94 * sin(n) + 1.34 * sin(2 * n) - 0.19 * sin(3 * n))
         "M1B" -> fromSinCos(2.783 * sin(2 * p) + 0.558 * sin(2 * p - n) + 0.184 * sin(n), 1 + 2.783 * cos(2 * p) + 0.558 * cos(2 * p - n) + 0.184 * cos(n))
         // Annex A's M1 formula is for an argument without p (1 555 556), so u takes off the p the argument holds.
         "M1C", "M1" -> fromSinCos(sin(p) + 0.2 * sin(p - n), 2 * (cos(p) + 0.2 * cos(p - n)))

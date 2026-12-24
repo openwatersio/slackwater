@@ -58,9 +58,10 @@ function corrK1(N: number) {
   };
 }
 
+// Annex A prints the constant as 1.1029, a transposition: Schureman's sin 2I / 0.7214 averages 1.0129.
 function corrJ1(N: number) {
   return {
-    f: 1.1029 + 0.1676 * Math.cos(N) - 0.017 * Math.cos(2 * N) + 0.0016 * Math.cos(3 * N),
+    f: 1.0129 + 0.1676 * Math.cos(N) - 0.017 * Math.cos(2 * N) + 0.0016 * Math.cos(3 * N),
     u: -12.94 * Math.sin(N) + 1.34 * Math.sin(2 * N) - 0.19 * Math.sin(3 * N),
   };
 }

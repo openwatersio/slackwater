@@ -620,6 +620,9 @@ $$u_{\text{J1}} = -12.94 \sin N + 1.34 \sin 2N - 0.19 \sin 3N$$
 
 $$f_{\text{J1}} = 1.1029 + 0.1676 \cos N - 0.0170 \cos 2N + 0.0016 \cos 3N$$
 
+> [!NOTE]
+> The constant is printed as 1.1029 in the original PDF, which transposes two digits. Schureman's f(J1) = sin 2I / 0.7214 averages 1.0129 over the nodal cycle, and Slackwater uses 1.0129 ([#653](https://github.com/openwatersio/slackwater/issues/653)).
+
 **M2:**
 
 $$u_{\text{M2}} = -2.14 \sin N$$
