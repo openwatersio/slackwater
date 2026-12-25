@@ -1,6 +1,6 @@
 {
   "name": "@slackwater/datums",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0",
   "description": "Tidal datums from harmonic constants or observed water levels",
   "keywords": [
     "slackwater",
@@ -37,6 +37,6 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@slackwater/engine": "^2.0.0-beta.1"
+    "@slackwater/engine": "^2.0.0"
   }
 }

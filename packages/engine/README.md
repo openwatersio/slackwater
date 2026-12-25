@@ -12,7 +12,7 @@ The harmonic engine behind [Slackwater](https://openwaters.io/tides/slackwater/)
 # Installation
 
 ```sh
-npm install @slackwater/engine@beta
+npm install @slackwater/engine
 ```
 
 # Usage

@@ -1,11 +1,11 @@
 # @slackwater/react
 
-React components for tide and current predictions powered by [Slackwater](https://openwaters.io/tides/slackwater/). They follow the design of the Slackwater app: a dark theme, a timeline you scrub under a fixed reading line, and a week's schedule beneath it.
+React components for tide and current predictions powered by [Slackwater](https://openwaters.io/tides/slackwater/). They follow the design of the Slackwater app: a dark theme, a timeline you slide under a fixed reading line, and a week's schedule beneath it.
 
 ## Installation
 
 ```sh
-npm install @slackwater/react@beta
+npm install @slackwater/react
 ```
 
 Peer dependencies:
