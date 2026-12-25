@@ -32,12 +32,12 @@ describe("SlackwaterProvider", () => {
     });
   });
 
-  test("defaults the Set preference to compass", () => {
+  test("defaults the direction preference to compass", () => {
     const { result } = renderHook(() => useSlackwaterConfig(), { wrapper });
     expect(result.current.setFormat).toBe("compass");
   });
 
-  test("accepts degrees as an initial Set preference", () => {
+  test("accepts degrees as an initial direction preference", () => {
     const degrees = ({ children }: { children: ReactNode }) => (
       <SlackwaterProvider baseUrl="https://api.example.com" setFormat="degrees">
         {children}
@@ -47,7 +47,7 @@ describe("SlackwaterProvider", () => {
     expect(result.current.setFormat).toBe("degrees");
   });
 
-  test("persists a Set preference and restores it over the initial prop", () => {
+  test("persists a direction preference and restores it over the initial prop", () => {
     const first = renderHook(() => ({ config: useSlackwaterConfig(), update: useUpdateConfig() }), {
       wrapper,
     });
@@ -62,7 +62,7 @@ describe("SlackwaterProvider", () => {
   test.each([
     ["compass", "compass"],
     ["unknown", "degrees"],
-  ])("stored Set format %s overrides only when valid", (saved, expected) => {
+  ])("stored direction format %s overrides only when valid", (saved, expected) => {
     localStorage.setItem("slackwater-settings", JSON.stringify({ setFormat: saved }));
     const degrees = ({ children }: { children: ReactNode }) => (
       <SlackwaterProvider baseUrl="https://api.example.com" setFormat="degrees">
