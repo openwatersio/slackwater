@@ -10,7 +10,7 @@ Tide and current predictions for anywhere in the world, with the station databas
 ## Install
 
 ```sh
-npm install slackwater@beta
+npm install slackwater
 ```
 
 ## Usage

@@ -7,7 +7,7 @@ See the [Tides API reference](https://openwaters.io/api/tides/) and [Currents AP
 ## Installation
 
 ```bash
-npm install @slackwater/api@beta
+npm install @slackwater/api
 ```
 
 ## Usage

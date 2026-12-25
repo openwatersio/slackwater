@@ -34,7 +34,7 @@ Slackwater is one name for everything Open Waters publishes about tides and curr
 | Database | [`@slackwater/database`](https://github.com/openwatersio/slackwater-database) | The tide and current station database                                                                            |
 | Docs     | [openwaters.io/tides/slackwater](https://openwaters.io/tides/slackwater/)     | Developer documentation                                                                                          |
 
-The six npm packages and the [Swift and Kotlin engines](native/CHANGELOG.md) start the 2.0 beta together at `2.0.0-beta.0`. Later beta numbers can differ by package. Use `npm install slackwater@beta` for the latest library beta, or follow the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions to pin a native release.
+The six npm packages and the [Swift and Kotlin engines](native/CHANGELOG.md) start the stable 2.0 series together at `2.0.0`. Later version numbers can differ by package. Use `npm install slackwater` for the library, or follow the [Swift](swift/README.md#releases) and [Kotlin](kotlin/README.md#releases) instructions to pin a native release.
 
 The name, logo, and colors are in [brand](brand).
 
@@ -42,7 +42,7 @@ The name, logo, and colors are in [brand](brand).
 
 ### CLI
 
-Install the command line tool to get tide and current predictions from your terminal with Homebrew on macOS or Linux, or with npm (`npm install -g @slackwater/cli@beta`).
+Install the command line tool to get tide and current predictions from your terminal with Homebrew on macOS or Linux, or with npm (`npm install -g @slackwater/cli`).
 
 ```sh
 brew install openwatersio/tap/slackwater
@@ -63,7 +63,7 @@ See the [CLI README](packages/cli) for full usage and installation options.
 ### Library
 
 ```sh
-npm install slackwater@beta
+npm install slackwater
 ```
 
 ## Usage
