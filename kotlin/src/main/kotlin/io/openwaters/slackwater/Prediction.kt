@@ -55,8 +55,6 @@ internal class ParamProvider(private val catalog: Catalog, constituents: List<Ha
     private var yearStart = Double.POSITIVE_INFINITY
     private var yearEnd = Double.NEGATIVE_INFINITY
     private var prepared = if (nodal == NodalMethod.YEARLY) emptyList() else prepareDaily(0.0)
-    var generation = 0
-        private set
     fun params(hour: Double): List<PreparedParam> {
         if (nodal == NodalMethod.YEARLY) {
             val requested = epochSeconds(start) + hour * 3600
@@ -68,7 +66,6 @@ internal class ParamProvider(private val catalog: Catalog, constituents: List<Ha
                 yearEnd = epochSeconds(LocalDate.of(year + 1, 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC))
                 val argument = astro(january)
                 prepared = prepare(astro(july), argument, (epochSeconds(start) - yearStart) / 3600, argument["p"])
-                generation++
             }
             return prepared
         }
@@ -76,7 +73,6 @@ internal class ParamProvider(private val catalog: Catalog, constituents: List<Ha
         if (requested != chunk) {
             chunk = requested
             prepared = prepareDaily(chunk * 24)
-            generation++
         }
         return prepared
     }

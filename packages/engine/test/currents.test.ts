@@ -10,40 +10,35 @@ import {
   type CurrentPoint,
   type CurrentPredictor,
 } from "../src/index.js";
-import { findSlacks } from "../src/harmonics/extremes.js";
+import { daySlacks } from "../src/harmonics/extremes.js";
 
 /** M2 angular speed in radians per hour; period ≈ 12.4206 h. */
 const M2_W = (Math.PI / 180) * 28.9841042;
 
 const hours = (n: number) => n * 3600 * 1000;
 
-describe("findSlacks", () => {
-  // A pure single-M2 current: v(t) = cos(w·t + π/2). Slacks are the zeros of
-  // cos, every half period T/2 ≈ 6.2103 h. Predicted independent of the engine.
+describe("daySlacks", () => {
+  // A pure single-M2 current: v(t) = cos(w·t + π/2). Its zeros fall every half
+  // period, π/w ≈ 6.2103 h, starting at t = 0. Independent of the engine.
   test("matches an analytic single-M2 current", () => {
-    const params = [{ A: 1, w: M2_W, phi: Math.PI / 2 }];
-    const slacks = findSlacks(0, 48, { startMs: 0, getParams: () => params });
-
-    // ~48 h / (M2 half-period 6.2103 h) ≈ 7–8 zero crossings.
-    expect(slacks.length).toBeGreaterThanOrEqual(7);
-    expect(slacks.length).toBeLessThanOrEqual(9);
-    for (const slack of slacks) {
-      expect(Math.abs(slack.speed)).toBeLessThan(1e-3);
-    }
-    for (let i = 1; i < slacks.length; i++) {
-      const gap = (slacks[i].time.getTime() - slacks[i - 1].time.getTime()) / hours(1);
-      expect(gap).toBeWithin(6.2103, 0.1);
-    }
+    const params = [{ A: 1, w: M2_W, phi: Math.PI / 2 - 0.1 }];
+    const previous = [{ A: 1, w: M2_W, phi: params[0].phi - 24 * M2_W }];
+    const slacks = daySlacks(params, previous);
+    expect(slacks).toHaveLength(4);
+    slacks.forEach(({ hour, speed }, k) => {
+      expect(Math.abs(hour - (0.1 + k * Math.PI) / M2_W)).toBeLessThan(1 / 3600);
+      expect(Math.abs(speed)).toBeLessThan(1e-3);
+    });
   });
 
   test("returns nothing without constituents", () => {
-    expect(findSlacks(0, 48, { startMs: 0, getParams: () => [] })).toEqual([]);
+    expect(daySlacks([], [])).toEqual([]);
   });
 
   test("returns nothing for a constant offset alone", () => {
     // Z0 has speed 0: it shifts the level but produces no zero-crossings.
     const params = [{ A: 0.5, w: 0, phi: 0 }];
-    expect(findSlacks(0, 48, { startMs: 0, getParams: () => params })).toEqual([]);
+    expect(daySlacks(params, params)).toEqual([]);
   });
 });
 
@@ -568,5 +563,116 @@ describe("slackWindows", () => {
 
   test("an empty timeline has no windows", () => {
     expect(slackWindows([], 1)).toEqual([]);
+  });
+});
+
+describe("slacks at UTC midnight and in brief reversals", () => {
+  const midnight = Date.parse("2026-08-25T00:00:00Z");
+  const slacksBetween = (station: CurrentPredictor, from: number, to: number) =>
+    station
+      .getEventsPrediction({ start: new Date(from), end: new Date(to) })
+      .filter((e) => e.kind === "slack" && e.time.getTime() >= from && e.time.getTime() <= to);
+  const steps = Array.from({ length: 61 }, (_, i) => i - 30);
+
+  // A one-axis M2 station with Greenwich phase 342.4492° crosses zero a
+  // fraction of a second before 00:00 UTC on 2026-08-25. The sweep moves that
+  // crossing from about 4 s before midnight to 4 s after it.
+  test("a slack at midnight belongs to one day", () => {
+    for (const step of steps) {
+      const phase = 342.4492 + step * 0.001;
+      const station = createCurrentPredictor([{ name: "M2", amplitude: 1, phase }], {});
+      const found = slacksBetween(station, midnight - 600_000, midnight + 600_000);
+      expect(found, `phase ${phase}`).toHaveLength(1);
+      expect(Math.abs(found[0].time.getTime() - midnight)).toBeLessThan(5000);
+      expect(Math.abs(found[0].speed)).toBeLessThan(1e-3);
+
+      // Asked for separately, the two days hold it once between them.
+      const near = [
+        ...slacksBetween(station, midnight - 86_400_000, midnight - 1),
+        ...slacksBetween(station, midnight, midnight + 86_399_999),
+      ].filter((e) => Math.abs(e.time.getTime() - midnight) < 600_000);
+      expect(near, `phase ${phase}, day by day`).toHaveLength(1);
+    }
+  });
+
+  // Both axes reach zero together, so each slack must also pass the vector
+  // check, whose own root can fall on the other side of midnight.
+  test.each([
+    ["K1", 157.23047],
+    ["M1", 310.69389],
+  ])("a rotary %s slack at midnight belongs to one day", (name, phase0) => {
+    for (const step of steps) {
+      const c = [{ name, amplitude: 1, phase: phase0 + step * 0.001 }];
+      const rotary = createCurrentPredictor(c, { minorConstituents: c });
+      const axial = createCurrentPredictor(c, {});
+      const found = slacksBetween(rotary, midnight - 600_000, midnight + 600_000);
+      const expected = slacksBetween(axial, midnight - 600_000, midnight + 600_000);
+      expect(expected, `axial, step ${step}`).toHaveLength(1);
+      expect(found, `rotary, step ${step}`).toHaveLength(1);
+      expect(found[0].verifiedZero).toBe(true);
+      expect(Math.abs(found[0].time.getTime() - expected[0].time.getTime())).toBeLessThan(500);
+    }
+  });
+
+  // The speed stays within 1e-7 kn of zero for seconds around a reversal this
+  // short, so passing the vector check doesn't show a crossing is there. The
+  // 0.4 s one is below the search's resolution and may be missed, not misplaced.
+  test.each([
+    [200, 0],
+    [3000, 2],
+  ])("a verified slack is at a crossing (%i ms either side)", (halfMs, least) => {
+    const c = [{ name: "S2", amplitude: 1, phase: 75 }];
+    const meanFlow = -Math.cos((Math.PI * halfMs) / 21_600_000);
+    const station = createCurrentPredictor(c, {
+      meanFlow,
+      minorConstituents: c,
+      minorMeanFlow: meanFlow,
+    });
+    const peak = midnight + 2.5 * 3_600_000;
+    const found = slacksBetween(station, peak - 1_800_000, peak + 1_800_000);
+    expect(found.length).toBeGreaterThanOrEqual(least);
+    for (const { time } of found) {
+      expect(Math.abs(Math.abs(time.getTime() - peak) - halfMs)).toBeLessThan(1000);
+    }
+  });
+
+  // S2 has f = 1 and u = 0, so with a mean flow of −0.999 kn the crossings are
+  // where cos(30°·t − phase) = 0.999, either side of the flood peak.
+  const half = ((Math.acos(0.999) * 180) / Math.PI / 30) * 3_600_000;
+
+  test("a brief reversal keeps both slacks in any window", () => {
+    const station = createCurrentPredictor([{ name: "S2", amplitude: 1, phase: 75 }], {
+      meanFlow: -0.999,
+    });
+    const peak = midnight + 2.5 * 3_600_000;
+    const windows: [number, number, number[]][] = [
+      [peak - 1_800_000, peak, [peak - half]],
+      [peak, peak + 1_800_000, [peak + half]],
+      [peak - 1_800_000, peak + 1_800_000, [peak - half, peak + half]],
+    ];
+    for (const [from, to, expected] of windows) {
+      const found = slacksBetween(station, from, to);
+      expect(found).toHaveLength(expected.length);
+      found.forEach((e, i) => expect(Math.abs(e.time.getTime() - expected[i])).toBeLessThan(1000));
+    }
+    const kinds = station
+      .getEventsPrediction({ start: new Date(midnight), end: new Date(midnight + 86_399_999) })
+      .filter((e) => Math.abs(e.time.getTime() - peak) < 1_800_000)
+      .map((e) => e.kind);
+    expect(kinds).toEqual(["slack", "maxFlood", "slack"]);
+  });
+
+  test("a brief reversal across midnight keeps both slacks", () => {
+    for (let minutes = -10; minutes <= 10; minutes++) {
+      const station = createCurrentPredictor([{ name: "S2", amplitude: 1, phase: minutes / 2 }], {
+        meanFlow: -0.999,
+      });
+      const peak = midnight + minutes * 60_000;
+      const found = slacksBetween(station, midnight - 1_800_000, midnight + 1_800_000);
+      expect(found, `peak ${minutes} min from midnight`).toHaveLength(2);
+      [peak - half, peak + half].forEach((time, i) =>
+        expect(Math.abs(found[i].time.getTime() - time)).toBeLessThan(1000),
+      );
+    }
   });
 });
