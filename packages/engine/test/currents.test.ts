@@ -38,6 +38,71 @@ test("a subordinate slack keeps its offset when the next maximum is on a later d
   }
 });
 
+describe("the search for a subordinate slack's next maximum", () => {
+  const offsets = {
+    slackBeforeFloodOffset: 0,
+    slackBeforeEbbOffset: 600,
+    floodTimeOffset: 0,
+    ebbTimeOffset: 0,
+    floodSpeedRatio: 1,
+    ebbSpeedRatio: 1,
+  };
+  const start = new Date("2026-08-25T21:00:00Z");
+  const end = new Date("2026-08-25T22:30:00Z");
+  const counted = (amplitude: number) => {
+    const reference = createCurrentPredictor([{ name: "S2", amplitude, phase: 210 }], {});
+    let searches = 0;
+    return {
+      searches: () => searches,
+      reference: {
+        ...reference,
+        getAxisEventsForReduction: (span: { start: Date; end: Date }) => {
+          searches++;
+          return reference.getAxisEventsForReduction!(span);
+        },
+      },
+    };
+  };
+
+  test("reaches a maximum a season away", () => {
+    // An annual current turns to ebb at 19:10:46 UTC on 21 June and peaks in September.
+    const reference = createCurrentPredictor([{ name: "SA", amplitude: 1, phase: 0 }], {});
+    const [slack] = createSubordinateCurrentPredictor(reference, offsets).getEventsPrediction({
+      start: new Date("2026-06-21T00:00:00Z"),
+      end: new Date("2026-06-21T20:00:00Z"),
+    });
+    const late = slack.time.getTime() - Date.parse("2026-06-21T19:20:46Z");
+    expect(Math.abs(late)).toBeLessThan(2000);
+  });
+
+  test("is skipped when both slack offsets are the same", () => {
+    const { reference, searches } = counted(1);
+    const same = { ...offsets, slackBeforeEbbOffset: 0 };
+    createSubordinateCurrentPredictor(reference, same).getEventsPrediction({ start, end });
+    expect(searches()).toBe(1);
+  });
+
+  test("is skipped when neither offset puts the slack in the window", () => {
+    const { reference, searches } = counted(1);
+    const early = new Date("2026-08-25T21:30:00Z");
+    createSubordinateCurrentPredictor(reference, offsets).getEventsPrediction({
+      start,
+      end: early,
+    });
+    expect(searches()).toBe(1);
+  });
+
+  test("ends for a current too weak to have a maximum", () => {
+    const { reference, searches } = counted(0.001);
+    const events = createSubordinateCurrentPredictor(reference, offsets).getEventsPrediction({
+      start,
+      end,
+    });
+    expect(events.map((e) => e.kind)).toEqual(["slack"]);
+    expect(searches()).toBeLessThan(15);
+  });
+});
+
 describe("findSlacks", () => {
   // A pure single-M2 current: v(t) = cos(w·t + π/2). Slacks are the zeros of
   // cos, every half period T/2 ≈ 6.2103 h. Predicted independent of the engine.

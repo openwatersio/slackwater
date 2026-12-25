@@ -430,8 +430,8 @@ export function currentSpeedAt(events: CurrentEvent[], time: Date): number {
   )[0];
 }
 
-/** How far past the window to look for a slack's next maximum: past the monthly cycle (MM, 27.6 d). */
-const MAX_PHASE_SEARCH_DAYS = 32;
+/** How far past the window to look for a slack's next maximum: a year, the slowest cycle (SA) in the catalog. */
+const MAX_PHASE_SEARCH_DAYS = 366;
 
 /**
  * A subordinate current station: no constituents of its own. Its events are
@@ -460,17 +460,23 @@ export function createSubordinateCurrentPredictor(
     const search = reference.getAxisEventsForReduction ?? reference.getEventsPrediction;
     const from = new Date(start.getTime() - eventPadMs);
     const to = end.getTime() + eventPadMs;
+    const slackOffsets = [offsets.slackBeforeFloodOffset, offsets.slackBeforeEbbOffset];
+    const canLand = (time: Date) =>
+      slackOffsets.some((seconds) => {
+        const shifted = time.getTime() + seconds * 1000;
+        return shifted >= start.getTime() && shifted <= end.getTime();
+      });
     // A slack takes the offset of the maximum after it, which can be past `to`:
-    // look a day further until every slack that could land in the window has one.
-    for (let days = 0; ; days++) {
+    // look further until every slack that could land in the window has one.
+    for (let days = 0; ; days = Math.min(days * 2 || 1, MAX_PHASE_SEARCH_DAYS)) {
       const refEvents = search.call(reference, {
         start: from,
         end: new Date(to + days * 86_400_000),
       });
       const lastMax = refEvents.findLastIndex((e) => e.kind === "maxFlood" || e.kind === "maxEbb");
-      const unresolved = refEvents
-        .slice(lastMax + 1)
-        .some((e) => e.kind === "slack" && e.time.getTime() <= to);
+      const unresolved =
+        slackOffsets[0] !== slackOffsets[1] &&
+        refEvents.slice(lastMax + 1).some((e) => e.kind === "slack" && canLand(e.time));
       if (!unresolved || days === MAX_PHASE_SEARCH_DAYS) {
         return reduceCurrentEvents(refEvents, offsets).filter(
           (e) => e.time >= start && e.time <= end,
