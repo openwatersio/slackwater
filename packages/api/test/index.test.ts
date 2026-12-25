@@ -177,7 +177,7 @@ test.each(["/extremes", "/timeline"])(
 );
 
 describe("tide stations without a model", () => {
-  // CHS tide stations carry identity only; a location query near one must pick a station that predicts.
+  // CHS tide stations carry identity only. Campbell River has a station with a model within 2 km, which answers for it.
   const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const query = {
     latitude: chs.latitude,
@@ -186,7 +186,7 @@ describe("tide stations without a model", () => {
     end: "2026-06-02T00:00:00Z",
   };
 
-  test("are skipped by /extremes", async () => {
+  test("get /extremes from a station beside them", async () => {
     const response = await request(app).get("/extremes").query(query);
 
     expect(response.status).toBe(200);
@@ -194,7 +194,7 @@ describe("tide stations without a model", () => {
     expect(response.body.extremes.length).toBeGreaterThan(0);
   });
 
-  test("are skipped by /timeline", async () => {
+  test("get /timeline from a station beside them", async () => {
     const response = await request(app).get("/timeline").query(query);
 
     expect(response.status).toBe(200);

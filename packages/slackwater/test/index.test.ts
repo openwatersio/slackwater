@@ -194,9 +194,8 @@ describe("stationsNear", () => {
   });
 });
 
-describe("skips tide stations that can't be predicted", () => {
-  // CHS tide stations carry identity only, so a location lookup right on top of
-  // one must pick a station that predicts.
+describe("tide stations that can't be predicted", () => {
+  // CHS tide stations carry identity only.
   const chs = dbStations.find((s) => s.id === "chs/08074")!; // Campbell River
   const position = { latitude: chs.latitude, longitude: chs.longitude };
 
@@ -270,6 +269,29 @@ describe("nearestStation at a port that can't be predicted", () => {
     const station = await nearestStation({ latitude: latitude - 0.02, longitude });
     expect(hasTideModel(station)).toBe(true);
     expect(station.distance).toBeGreaterThan(2);
+  });
+
+  // 5 km from the CHS port at Owls Head, whose modeled neighbor is 0.5 km from
+  // it. Mill Cove is slightly closer to this position, and 7 km from the port.
+  const offOwlsHead = { latitude: 44.56528, longitude: -63.98904 };
+
+  test("never answers from a station away from the port", async () => {
+    const station = await nearestStation(offOwlsHead);
+    expect(station.id).toBe("ticon/owls_head-473-can-meds");
+    expect(station.distance).toBeCloseTo(5.11, 1);
+  });
+
+  test("refuses when only a station away from the port is within maxDistance", async () => {
+    const station = await nearestStation({ ...offOwlsHead, maxDistance: 5.1 });
+    expect(station.id).toBe("chs/00473");
+  });
+
+  test("looks beside the port among all stations with includeAll", async () => {
+    // Fredericton's TICON record is 0.4 km away and left out of the accepted stations.
+    const fredericton = { latitude: 45.966423, longitude: -66.65197 };
+    expect((await nearestStation(fredericton)).id).toBe("chs/00120");
+    const station = await nearestStation({ ...fredericton, includeAll: true });
+    expect(station.id).toBe("ticon/fredericton-120-can-meds");
   });
 
   test("keeps the caller's maxDistance", async () => {

@@ -270,11 +270,12 @@ const SAME_HARBOR_KM = 2;
  * Find the nearest station to the given position.
  *
  * Where the nearest port is one whose terms forbid re-serving its predictions,
- * such as a CHS port, this returns the nearest station with a model as long as
- * there is one within 2 km of the port. Otherwise it returns the port itself,
- * and its prediction methods throw the reason, so a prediction is never made
- * for a different place. `hasTideModel` tells the two apart. Stations that
- * merely lack constituents are data gaps and are skipped.
+ * such as a CHS port, this returns the nearest of the stations with a model
+ * within 2 km of the port. With none, it returns the port itself, and its
+ * prediction methods throw the reason, so a prediction is never made for a
+ * different place. `hasTideModel` tells the two apart. Stations that merely
+ * lack constituents are data gaps and are skipped, and so is a port that
+ * `filter` leaves out.
  */
 export async function nearestStation(options: NearestOptions) {
   const db = await loadStations();
@@ -292,11 +293,18 @@ export async function nearestStation(options: NearestOptions) {
   const [port] = nearest;
   if (hasTideModel(port)) return useTideStation(db, ...nearest);
 
-  const filter = tideFilter(options.filter);
-  const { latitude, longitude } = port;
-  const beside = db.nearest({ latitude, longitude, maxDistance: SAME_HARBOR_KM, filter });
-  const modeled = beside && db.nearest({ ...options, filter });
-  return useTideStation(db, ...(modeled ?? nearest));
+  const beside = db.near({
+    latitude: port.latitude,
+    longitude: port.longitude,
+    maxDistance: SAME_HARBOR_KM,
+    maxResults: Infinity,
+    includeAll: options.includeAll,
+    filter: tideFilter(options.filter),
+  });
+  const ids = new Set(beside.map(([station]) => station.id));
+  // Searched again from the caller's position, for its distance and maxDistance.
+  const modeled = ids.size > 0 && db.nearest({ ...options, filter: ({ id }) => ids.has(id) });
+  return useTideStation(db, ...(modeled || nearest));
 }
 
 /**

@@ -39,7 +39,7 @@ function createSpecs(datums: string[]) {
         get: {
           summary: "Get extremes prediction for a location",
           description:
-            "Returns high and low tide predictions for the nearest station to the given coordinates. Where the nearest port is one whose source forbids redistributing its predictions, a station within 2 km of that port answers for it; with none, the request is refused with 451 rather than answered for a different place.",
+            "Returns high and low tide predictions for the nearest station to the given coordinates. Where the nearest port is one whose source forbids redistributing its predictions, a station that can be predicted within 2 km of that port answers for it; with none, the request is refused with 451 rather than answered for a different place.",
           parameters: [
             { $ref: "#/components/parameters/latitude" },
             { $ref: "#/components/parameters/longitude" },
@@ -71,7 +71,7 @@ function createSpecs(datums: string[]) {
             },
             "451": {
               description:
-                "The nearest port's source does not allow its predictions to be redistributed, and no other station is within 2 km of it",
+                "The nearest port's source does not allow its predictions to be redistributed, and no station that can be predicted is within 2 km of it",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
           },
@@ -81,7 +81,7 @@ function createSpecs(datums: string[]) {
         get: {
           summary: "Get timeline prediction for a location",
           description:
-            "Returns water level predictions at regular intervals for the nearest station. Where the nearest port is one whose source forbids redistributing its predictions, a station within 2 km of that port answers for it; with none, the request is refused with 451 rather than answered for a different place.",
+            "Returns water level predictions at regular intervals for the nearest station. Where the nearest port is one whose source forbids redistributing its predictions, a station that can be predicted within 2 km of that port answers for it; with none, the request is refused with 451 rather than answered for a different place.",
           parameters: [
             { $ref: "#/components/parameters/latitude" },
             { $ref: "#/components/parameters/longitude" },
@@ -113,7 +113,7 @@ function createSpecs(datums: string[]) {
             },
             "451": {
               description:
-                "The nearest port's source does not allow its predictions to be redistributed, and no other station is within 2 km of it",
+                "The nearest port's source does not allow its predictions to be redistributed, and no station that can be predicted is within 2 km of it",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
             },
           },

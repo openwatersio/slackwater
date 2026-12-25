@@ -67,7 +67,7 @@ app.use("/api/currents", createCurrentRoutes());
 
 Get high and low tide predictions for the nearest station to given coordinates.
 
-When the nearest port is a Canadian Hydrographic Service one, whose terms don't allow its predictions to be redistributed, the answer comes from a station within 2 km of that port. If there is none, the response is **451** with a link to the official CHS predictions.
+When the nearest port is a Canadian Hydrographic Service one, whose terms don't allow its predictions to be redistributed, the answer comes from a station that can be predicted within 2 km of that port. If there is none, the response is **451** with a link to the official CHS predictions.
 
 **Query Parameters:**
 
