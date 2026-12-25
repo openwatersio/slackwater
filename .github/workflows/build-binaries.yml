@@ -281,8 +281,10 @@ jobs:
         run: |
           VERSION="${TAG##*@}"
           TARBALL="https://registry.npmjs.org/@slackwater/cli/-/cli-${VERSION}.tgz"
-          # The registry can lag a moment behind the publish that dispatched this run
-          curl -fsSL --connect-timeout 10 --max-time 60 --retry 8 --retry-max-time 300 --retry-all-errors "$TARBALL" -o cli.tgz
+          # npm finishes processing a version after `npm publish` returns and answers 404 for its
+          # tarball until then. slackwater-database's CONTRIBUTING.md records up to twenty minutes,
+          # so keep retrying every 30 seconds for about thirty.
+          curl -fsSL --connect-timeout 10 --max-time 60 --retry 60 --retry-delay 30 --retry-max-time 1800 --retry-all-errors "$TARBALL" -o cli.tgz
           SHA_NPM=$(sha256sum cli.tgz | cut -d' ' -f1)
 
           sed \
