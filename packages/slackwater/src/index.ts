@@ -79,8 +79,8 @@ export const hasTideModel = (station: { harmonic_constituents: unknown[] }) =>
   station.harmonic_constituents.length > 0;
 
 /**
- * Location lookups only pick stations that can be predicted. The rest are still
- * found by id.
+ * Tide stations that can be predicted, the only ones `stationsNear` lists. The
+ * rest are still found by id, and `nearestStation` can return one to refuse.
  */
 const tideFilter = (filter?: Filter) =>
   kindFilter("tide", (station) => hasTideModel(station) && (filter?.(station) ?? true));
@@ -260,13 +260,51 @@ export async function getWaterLevelAtTime(options: NearestOptions & StationWater
 }
 
 /**
+ * How far from a port that can't be predicted, in kilometers, a station with a
+ * model may be and still answer for it. A chosen limit, not a published one:
+ * it covers a second gauge in the same harbor, such as Halifax or Victoria.
+ */
+const SAME_HARBOR_KM = 2;
+
+/**
  * Find the nearest station to the given position.
+ *
+ * Where the nearest port is one whose terms forbid re-serving its predictions,
+ * such as a CHS port, this returns the nearest of the stations with a model
+ * within 2 km of the port. With none, it returns the port itself, and its
+ * prediction methods throw the reason, so a prediction is never made for a
+ * different place. `hasTideModel` tells the two apart. Stations that merely
+ * lack constituents are data gaps and are skipped, and so is a port that
+ * `filter` leaves out.
  */
 export async function nearestStation(options: NearestOptions) {
   const db = await loadStations();
-  const data = db.nearest({ ...options, filter: tideFilter(options.filter) });
-  if (!data) throw new Error(`No stations found with options: ${JSON.stringify(options)}`);
-  return useTideStation(db, ...data);
+  const nearest = db.nearest({
+    ...options,
+    filter: kindFilter(
+      "tide",
+      (station) =>
+        (hasTideModel(station) ||
+          currentStationUnavailableIn(db, station)?.reason === "redistribution") &&
+        (options.filter?.(station) ?? true),
+    ),
+  });
+  if (!nearest) throw new Error(`No stations found with options: ${JSON.stringify(options)}`);
+  const [port] = nearest;
+  if (hasTideModel(port)) return useTideStation(db, ...nearest);
+
+  const beside = db.near({
+    latitude: port.latitude,
+    longitude: port.longitude,
+    maxDistance: SAME_HARBOR_KM,
+    maxResults: Infinity,
+    includeAll: options.includeAll,
+    filter: tideFilter(options.filter),
+  });
+  const ids = new Set(beside.map(([station]) => station.id));
+  // Searched again from the caller's position, for its distance and maxDistance.
+  const modeled = ids.size > 0 && db.nearest({ ...options, filter: ({ id }) => ids.has(id) });
+  return useTideStation(db, ...(modeled || nearest));
 }
 
 /**

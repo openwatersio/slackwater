@@ -41,10 +41,15 @@ async function predictable(req: Request, res: Response) {
     res.status(404).json({ message: (error as Error).message });
     return undefined;
   }
-  if (hasTideModel(station)) return station;
+  return (await refused(res, station)) ? undefined : station;
+}
+
+/** Answers with the refusal, and returns true, for a station that can't be predicted. */
+async function refused(res: Response, station: Parameters<typeof currentStationUnavailableIn>[1]) {
+  if (hasTideModel(station)) return false;
   const unavailable = currentStationUnavailableIn(await loadStations(), station)!;
   res.status(REFUSAL_STATUS[unavailable.reason]).json({ message: unavailable.message });
-  return undefined;
+  return true;
 }
 
 /**
@@ -75,6 +80,7 @@ export function createRoutes(options: RouterOptions = {}) {
         ...(await predictionOptions(req)),
       };
       const station = await nearestStation(options);
+      if (await refused(res, station)) return;
       checkStationDatum(station, options.datum);
       res.json(station.getExtremesPrediction(options));
     });
@@ -88,6 +94,7 @@ export function createRoutes(options: RouterOptions = {}) {
       };
       try {
         const station = await nearestStation(options);
+        if (await refused(res, station)) return;
         checkStationDatum(station, options.datum);
         res.json(station.getTimelinePrediction(options));
       } catch (error) {

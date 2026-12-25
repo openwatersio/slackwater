@@ -88,6 +88,8 @@ Options:
 | `-u, --units <units>`   | `meters` or `feet` (default: meters)       |
 | `-f, --format <format>` | Output format: `text`, `json`              |
 
+`--near` and `--ip` fail when the nearest port is a Canadian Hydrographic Service one and no station Slackwater can predict is within 2 km of it. CHS terms don't allow its predictions to be redistributed, so the error points you to [tides.gc.ca](https://tides.gc.ca/en/tides-currents-and-water-levels). `timeline` does the same.
+
 ### Water level timeline
 
 Get a water level timeline with an ASCII chart:
