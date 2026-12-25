@@ -2,7 +2,7 @@ import { d2r } from "./tidal-astronomy.js";
 import { constituentModels } from "./constituents/index.js";
 import type { Constituent, ConstituentDefinition } from "./constituents/types.js";
 import { predictionCorrections, type NodeCorrections } from "./node-corrections/resolve.js";
-import { findExtremes, findSlacks, evalH } from "./harmonics/extremes.js";
+import { findExtremes, daySlacks, evalH, type ConstituentParam } from "./harmonics/extremes.js";
 import { createParamsFactory } from "./harmonics/params.js";
 import { getTimeline } from "./harmonics/index.js";
 import { bandCrossing } from "./readings/series.js";
@@ -86,18 +86,8 @@ export interface CurrentPredictor {
 /** Maxima below this prominence (knots) are relaxation noise, as for tides. */
 const PROMINENCE_THRESHOLD = 0.01;
 
-/** Provider windows snap to this grid, matching the default timeline step. */
-const PROVIDER_STEP_SECONDS = 600;
-
-const DAY_MS = 86_400_000;
-
-/**
- * The margin each UTC day is searched with on either side. Slacks are found
- * from the search window's own start, and a root on the window's edge is not
- * guaranteed, so the margin keeps a day's own slacks well inside its search.
- * Maxima find their own context (`findExtremes`).
- */
-const DAY_MARGIN_MS = 8 * 3_600_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
 const byTime = (a: CurrentEvent, b: CurrentEvent) => a.time.getTime() - b.time.getTime();
 
@@ -164,111 +154,102 @@ export function createCurrentPredictor(
   const minor = prepareConstituents(minorConstituents ?? [], minorMeanFlow, models);
   const hasMinor = minor.some((c) => c.amplitude !== 0);
 
-  /** Root-search setup over [from, to], snapped outward to the provider grid. */
-  function windowParams(from: Date, to: Date) {
-    const startSec =
-      Math.floor(from.getTime() / 1000 / PROVIDER_STEP_SECONDS) * PROVIDER_STEP_SECONDS;
-    const endSec = Math.ceil(to.getTime() / 1000 / PROVIDER_STEP_SECONDS) * PROVIDER_STEP_SECONDS;
-    const start = new Date(startSec * 1000);
-    const endHour = (endSec - startSec) / 3600;
-    const correctedParams = createParamsFactory({
-      constituents,
+  /** Constituent params for one UTC day, anchored at its midnight. */
+  function dayParams(dayStart: number, axis = constituents): ConstituentParam[] {
+    return createParamsFactory({
+      constituents: axis,
       constituentModels: models,
       fundamentals,
-      start,
-      endHour,
-    });
-    return { startMs: start.getTime(), endHour, correctedParams };
+      start: new Date(dayStart),
+      endHour: 24,
+    })()(0);
   }
 
   /**
-   * All events inside one search window. Velocity extrema are classified by slope and sign: same-sign lulls
-   * are minimum flood/ebb, while slacks remain velocity zero crossings.
+   * Velocity extrema in [from, to), classified by slope and sign: same-sign
+   * lulls are minimum flood or ebb.
    */
-  function eventsInWindow(from: Date, to: Date, axisOnly = false): CurrentEvent[] {
-    const { startMs, endHour, correctedParams } = windowParams(from, to);
-
-    const maxima = findExtremes(0, endHour, {
-      startMs,
+  function extrema(from: number, to: number): CurrentEvent[] {
+    // Opens an hour early so a turn the day before puts exactly on `from` is seen.
+    return findExtremes(-1, (to - from) / HOUR_MS, {
+      startMs: from,
       prominenceThreshold: PROMINENCE_THRESHOLD,
-      paramsFrom: (dayStart) =>
-        createParamsFactory({
-          constituents,
-          constituentModels: models,
-          fundamentals,
-          start: dayStart,
-          endHour: 24,
-        })(),
-    }).map(({ time, level, high }): CurrentEvent =>
-      level >= 0
-        ? {
-            time,
-            speed: level,
-            kind: high ? "maxFlood" : "minFlood",
-            ...withDirection(floodDirection),
-          }
-        : { time, speed: level, kind: high ? "minEbb" : "maxEbb", ...withDirection(ebbDirection) },
-    );
-
-    const minorParams = hasMinor
-      ? createParamsFactory({
-          constituents: minor,
-          constituentModels: models,
-          fundamentals,
-          start: new Date(startMs),
-          endHour,
-        })
-      : undefined;
-    const majorParams = correctedParams();
-    const slacks = findSlacks(0, endHour, { startMs, getParams: majorParams }).flatMap(
-      ({ time, speed }): CurrentEvent[] => {
-        if (axisOnly || !minorParams) return [{ time, speed, kind: "slack" }];
-        const hour = (time.getTime() - startMs) / 3_600_000;
-        const majorAtEvent = correctedParams()(hour);
-        const minorAtEvent = minorParams()(hour);
-        let lo = hour - 1 / 3600,
-          hi = hour + 1 / 3600;
-        const initial = evalH(lo, majorAtEvent);
-        for (let i = 0; i < 40; i++) {
-          const mid = (lo + hi) / 2;
-          if (evalH(mid, majorAtEvent) > 0 === initial > 0) lo = mid;
-          else hi = mid;
-        }
-        const root = (lo + hi) / 2;
-        return Math.abs(evalH(root, minorAtEvent)) < 1e-7
-          ? [
-              {
-                time: new Date(startMs + root * 3_600_000),
-                speed: evalH(root, majorAtEvent),
-                kind: "slack",
-                verifiedZero: true,
-              },
-            ]
-          : [];
+      paramsFrom: (dayStart) => {
+        const params = dayParams(dayStart.getTime());
+        return () => params;
       },
-    );
+    })
+      .filter(({ time }) => time.getTime() >= from && time.getTime() < to)
+      .map(({ time, level, high }) =>
+        level >= 0
+          ? {
+              time,
+              speed: level,
+              kind: high ? "maxFlood" : "minFlood",
+              ...withDirection(floodDirection),
+            }
+          : {
+              time,
+              speed: level,
+              kind: high ? "minEbb" : "maxEbb",
+              ...withDirection(ebbDirection),
+            },
+      );
+  }
 
-    return [...slacks, ...maxima].sort(byTime);
+  /** The slacks of the UTC day at `dayStart`, given its own and the day before's params. */
+  function slacksOfDay(
+    dayStart: number,
+    params: ConstituentParam[],
+    previous: ConstituentParam[],
+    axisOnly: boolean,
+  ): CurrentEvent[] {
+    const crossings = daySlacks(params, previous);
+    if (axisOnly || !hasMinor) {
+      return crossings.map(({ hour, speed }) => ({
+        time: new Date(dayStart + hour * HOUR_MS),
+        speed,
+        kind: "slack",
+      }));
+    }
+    const minorParams = dayParams(dayStart, minor);
+    return crossings.flatMap(({ hour }): CurrentEvent[] => {
+      // The day's own root is within a second of the crossing, except for one
+      // found at midnight by the opening bracket, which the day's params can
+      // put a little earlier: widen backward until the root is bracketed.
+      let lo = hour - 1 / 3600;
+      let hi = hour + 1 / 3600;
+      while (evalH(lo, params) > 0 === evalH(hi, params) > 0) {
+        if (hi - lo >= 1 / 60) return [];
+        lo -= hi - lo;
+      }
+      const initial = evalH(lo, params);
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (evalH(mid, params) > 0 === initial > 0) lo = mid;
+        else hi = mid;
+      }
+      const root = (lo + hi) / 2;
+      const speed = evalH(root, params);
+      if (Math.hypot(speed, evalH(root, minorParams)) >= 1e-7) return [];
+      // The crossing stays this day's even where its refined root falls just outside.
+      const ms = Math.min(Math.max(root * HOUR_MS, 0), DAY_MS - 1);
+      return [{ time: new Date(dayStart + ms), speed, kind: "slack", verifiedZero: true }];
+    });
   }
 
   function eventsByDay({ start, end }: TimeSpan, axisOnly: boolean): CurrentEvent[] {
     checkTimeSpan({ start, end });
-    const first = Math.floor(start.getTime() / DAY_MS);
-    const last = Math.floor(end.getTime() / DAY_MS);
-    const results: CurrentEvent[] = [];
-    for (let day = first; day <= last; day++) {
-      const dayStart = day * DAY_MS;
-      const dayEnd = dayStart + DAY_MS;
-      for (const event of eventsInWindow(
-        new Date(dayStart - DAY_MARGIN_MS),
-        new Date(dayEnd + DAY_MARGIN_MS),
-        axisOnly,
-      )) {
-        const t = event.time.getTime();
-        if (t >= dayStart && t < dayEnd) results.push(event);
-      }
+    const from = Math.floor(start.getTime() / DAY_MS) * DAY_MS;
+    const to = (Math.floor(end.getTime() / DAY_MS) + 1) * DAY_MS;
+    const slacks: CurrentEvent[] = [];
+    let previous = dayParams(from - DAY_MS);
+    for (let day = from; day < to; day += DAY_MS) {
+      const params = dayParams(day);
+      slacks.push(...slacksOfDay(day, params, previous, axisOnly));
+      previous = params;
     }
-    return results;
+    return [...slacks, ...extrema(from, to)].sort(byTime);
   }
 
   return {
@@ -320,11 +301,12 @@ export function createCurrentPredictor(
     },
 
     /**
-     * Events over whole UTC days covering [start, end], each day searched on
-     * its own with an 8 h margin either side and trimmed to the day. The list
-     * for any range is therefore a concatenation of per-day lists and never
-     * depends on the range asked for; a single-window search does, because
-     * slacks are found from the window's own start.
+     * Events over whole UTC days covering [start, end]. Each day's slacks are
+     * searched from its own midnight, the first bracket opening on the day
+     * before's params (`daySlacks`), and maxima come from the per-day search in
+     * `findExtremes`. The list for any range is therefore a concatenation of
+     * per-day lists that never depends on the range asked for, and a slack at
+     * midnight belongs to one day.
      */
     getEventsPrediction(span: TimeSpan): CurrentEvent[] {
       return eventsByDay(span, false);
@@ -430,6 +412,9 @@ export function currentSpeedAt(events: CurrentEvent[], time: Date): number {
   )[0];
 }
 
+/** How far past the window to look for a slack's next maximum: a year, the slowest cycle (SA) in the catalog. */
+const MAX_PHASE_SEARCH_DAYS = 366;
+
 /**
  * A subordinate current station: no constituents of its own. Its events are
  * the reference predictor's events reduced through NOAA's Current-Tables
@@ -454,14 +439,32 @@ export function createSubordinateCurrentPredictor(
 
   function getEventsPrediction({ start, end }: TimeSpan): CurrentEvent[] {
     checkTimeSpan({ start, end });
-    const refEvents = (reference.getAxisEventsForReduction ?? reference.getEventsPrediction).call(
-      reference,
-      {
-        start: new Date(start.getTime() - eventPadMs),
-        end: new Date(end.getTime() + eventPadMs),
-      },
-    );
-    return reduceCurrentEvents(refEvents, offsets).filter((e) => e.time >= start && e.time <= end);
+    const search = reference.getAxisEventsForReduction ?? reference.getEventsPrediction;
+    const from = new Date(start.getTime() - eventPadMs);
+    const to = end.getTime() + eventPadMs;
+    const slackOffsets = [offsets.slackBeforeFloodOffset, offsets.slackBeforeEbbOffset];
+    const canLand = (time: Date) =>
+      slackOffsets.some((seconds) => {
+        const shifted = time.getTime() + seconds * 1000;
+        return shifted >= start.getTime() && shifted <= end.getTime();
+      });
+    // A slack takes the offset of the maximum after it, which can be past `to`:
+    // look further until every slack that could land in the window has one.
+    for (let days = 0; ; days = Math.min(days * 2 || 1, MAX_PHASE_SEARCH_DAYS)) {
+      const refEvents = search.call(reference, {
+        start: from,
+        end: new Date(to + days * 86_400_000),
+      });
+      const lastMax = refEvents.findLastIndex((e) => e.kind === "maxFlood" || e.kind === "maxEbb");
+      const unresolved =
+        slackOffsets[0] !== slackOffsets[1] &&
+        refEvents.slice(lastMax + 1).some((e) => e.kind === "slack" && canLand(e.time));
+      if (!unresolved || days === MAX_PHASE_SEARCH_DAYS) {
+        return reduceCurrentEvents(refEvents, offsets).filter(
+          (e) => e.time >= start && e.time <= end,
+        );
+      }
+    }
   }
 
   return {

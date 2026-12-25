@@ -215,10 +215,10 @@ export function CurrentReading({
       </span>
       <span className="flex items-center gap-1 text-[11px]" aria-hidden="true">
         {direction === undefined ? (
-          <span className="text-(--sw-foam)/60">Set —</span>
+          <span className="text-(--sw-foam)/60">Direction —</span>
         ) : (
           <span className="flex items-center gap-1 text-(--sw-foam)/80">
-            Set {formatSet(direction, resolvedSetFormat)}
+            Direction {formatSet(direction, resolvedSetFormat)}
             <svg width={11} height={11} viewBox="-6 -6 12 12">
               <path
                 d={SET_ARROW_PATH}

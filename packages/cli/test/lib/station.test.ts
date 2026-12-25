@@ -41,6 +41,15 @@ describe("station resolution", () => {
     expect(data.station).toHaveProperty("name");
   });
 
+  test.each(["extremes", "timeline"])(
+    "%s --near refuses rather than answer for a different port",
+    async (command) => {
+      // Abbotts Harbour, whose closest modeled station is Yarmouth, 30 km away.
+      const { error } = await run([command, "--near", "43.6667,-65.8167"]);
+      expect(error?.message).toContain("Predictions for Abbotts Harbour are published by");
+    },
+  );
+
   test("resolves by --ip geolocation", async () => {
     nock("https://reallyfreegeoip.org")
       .get("/json/")

@@ -50,7 +50,7 @@ function provenance(station: CurrentStationInfo, reference: string | undefined) 
   const flood = station.current?.flood_direction;
   const sets = flood === undefined ? "" : ` Flood bearing ${degrees(flood)}.`;
   const axis =
-    " Bearings are measured from true north. The reading shows full predicted speed and Set, the direction water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; Set uses them when rotation data is unavailable.";
+    " Bearings are measured from true north. The reading shows full predicted speed and direction, which is where the water flows toward. The graph and extrema follow flood and ebb. Slack windows use the full current speed. Schedule headings use published flood/ebb bearings; the direction uses them when rotation data is unavailable.";
   if (station.type === "subordinate") {
     const whose = reference ? `${reference}'s ` : "";
     return `NOAA subordinate station: ${whose}slacks, maxima, and minima, corrected by published offsets.${sets}${axis}`;
@@ -202,8 +202,8 @@ function CurrentPage({
               <DetailRow label="Station" value={s.id} />
               <DetailRow label="Position" value={formatCoord(s.latitude, s.longitude)} />
               <DetailRow label="Time zone" value={s.timezone} />
-              {flood !== undefined && <DetailRow label="Flood sets" value={degrees(flood)} />}
-              {ebb !== undefined && <DetailRow label="Ebb sets" value={degrees(ebb)} />}
+              {flood !== undefined && <DetailRow label="Flood direction" value={degrees(flood)} />}
+              {ebb !== undefined && <DetailRow label="Ebb direction" value={degrees(ebb)} />}
               {s.type !== "subordinate" && meanFlow !== undefined && (
                 <>
                   <DetailRow

@@ -352,10 +352,29 @@ public struct SubordinateStation: Sendable {
     public func events(from: Date, to: Date) -> [CurrentEvent] {
         let pad = [slackBeforeFloodOffset, slackBeforeEbbOffset, floodTimeOffset, ebbTimeOffset]
             .map(abs).max()! + 3600
-        let refEvents = reference.axisEventsForReduction(from: from.addingTimeInterval(-pad),
-                                              to: to.addingTimeInterval(pad))
-        return reduce(refEvents).filter { $0.time >= from && $0.time <= to }
+        let searchTo = to.addingTimeInterval(pad)
+        // A slack takes the offset of the maximum after it, which can be past `searchTo`:
+        // look further until every slack that could land in the window has one.
+        let slackOffsets = [slackBeforeFloodOffset, slackBeforeEbbOffset]
+        func canLand(_ time: Date) -> Bool {
+            slackOffsets.contains { (from...max(from, to)).contains(time.addingTimeInterval($0)) }
+        }
+        var days = 0
+        while true {
+            let refEvents = reference.axisEventsForReduction(from: from.addingTimeInterval(-pad),
+                                                             to: searchTo.addingTimeInterval(Double(days) * 86_400))
+            let trailing = refEvents.reversed().prefix { !$0.kind.isMaximum }
+            let unresolved = slackBeforeFloodOffset != slackBeforeEbbOffset
+                && trailing.contains { $0.kind == .slack && canLand($0.time) }
+            if !unresolved || days == Self.maxPhaseSearchDays {
+                return reduce(refEvents).filter { $0.time >= from && $0.time <= to }
+            }
+            days = min(max(days * 2, 1), Self.maxPhaseSearchDays)
+        }
     }
+
+    /// How far past the window to look for a slack's next maximum: a year, the slowest cycle (SA) in the catalog.
+    private static let maxPhaseSearchDays = 366
 
     /// The reduction alone, over reference events a caller already holds — a
     /// map full of pins hanging off one reference searches that reference once

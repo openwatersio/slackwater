@@ -102,32 +102,28 @@ function findRoot(
 
 /** A slack instant: a value-zero of the harmonic sum h(t). */
 export interface Slack {
-  time: Date;
+  /** Hours from the searched day's midnight, in [0, 24). */
+  hour: number;
   /** Residual signed speed at the bisected root — within tolerance of zero. */
   speed: number;
 }
 
-export interface FindSlacksOptions {
-  /** Epoch milliseconds corresponding to hour=0 */
-  startMs: number;
-  /** Function returning constituent params with node corrections for a given hour */
-  getParams: (hour: number) => ConstituentParam[];
-}
-
-/**
- * Find root of h(t) in [a, b] where h(a) and h(b) have opposite signs.
- * Same bisection as `bisect`, on the value rather than the derivative.
- */
-function bisectZero(a: number, b: number, fa: number, params: ConstituentParam[]): number {
+/** Bisect to the root of `f` in [a, b], where `fa` = f(a) and f(b) have opposite signs. */
+function bisectZero(
+  a: number,
+  b: number,
+  fa: number,
+  params: ConstituentParam[],
+  f = evalH,
+): number {
   while (true) {
     const mid = (a + b) / 2;
     if (b - a < TOLERANCE_HOURS) return mid;
 
-    const fMid = evalH(mid, params);
+    const fMid = f(mid, params);
     if (fMid === 0) return mid;
 
-    const sameSign = fa > 0 ? fMid > 0 : fMid < 0;
-    if (sameSign) {
+    if (fa > 0 ? fMid > 0 : fMid < 0) {
       a = mid;
       fa = fMid;
     } else {
@@ -136,69 +132,61 @@ function bisectZero(a: number, b: number, fa: number, params: ConstituentParam[]
   }
 }
 
+/** Whether both values are nonzero and of opposite sign. */
+const opposite = (a: number, b: number) => a !== 0 && b !== 0 && a > 0 !== b > 0;
+
 /**
- * Find slack instants (value-zeros of h(t)) in [fromHour, toHour].
+ * Slacks (value-zeros of h) in one UTC day, with `params` anchored at its
+ * midnight and `previous` the day before's. Matches the Swift port.
  *
- * Mirrors the bracket-and-bisect structure of findExtremes — the same
- * quarter-period bracket of the fastest constituent guarantees at most one
- * zero-crossing per step — but roots h(t) itself instead of h'(t). No
- * prominence or temporal-gap filtering: every sign change is a real reversal.
+ * Brackets are a quarter period of the fastest constituent, as for
+ * `turningPoints`. Where h keeps its sign across a bracket but turns toward
+ * zero inside it, the turn is found, and if h crosses zero there both
+ * crossings are: a current that barely reverses can cross twice within
+ * minutes. A bracket holding more than one turn can still be missed (#362),
+ * and a root exactly on a bracket boundary is not guaranteed.
+ *
+ * The first bracket opens on the previous day's h and h' at midnight, so a
+ * crossing the two days' parameters put on opposite sides of midnight is found
+ * once, and one the previous day found before midnight is not found again.
  */
-export function findSlacks(
-  fromHour: number,
-  toHour: number,
-  { startMs, getParams }: FindSlacksOptions,
-): Slack[] {
-  const results: Slack[] = [];
-  let params = getParams(Math.max(0, fromHour));
-
-  if (params.length === 0) return results;
-
+export function daySlacks(params: ConstituentParam[], previous: ConstituentParam[]): Slack[] {
   let maxSpeed = 0;
   for (const { w } of params) {
     if (w > maxSpeed) maxSpeed = w;
   }
-  // Z0 alone is a constant offset: no zero-crossings to find.
-  if (maxSpeed === 0) return results;
+  // No constituents, or Z0 alone, which is constant: no zero-crossings to find.
+  if (maxSpeed === 0) return [];
 
   const bracket = Math.PI / (2 * maxSpeed);
+  const roots: number[] = [];
+  let tPrev = 0;
+  let vPrev = evalH(24, previous);
+  let dPrev = evalHPrime(24, previous);
 
-  let tPrev = fromHour;
-  let vPrev = evalH(tPrev, params);
-
-  for (let tNext = tPrev + bracket; tNext <= toHour + bracket; tNext += bracket) {
-    // Recompute node corrections for long spans
-    const newParams = getParams(tPrev);
-    if (newParams !== params) {
-      params = newParams;
-      vPrev = evalH(tPrev, params);
-    }
-
-    const tBound = Math.min(tNext, toHour);
+  for (let tNext = bracket; ; tNext += bracket) {
+    const tBound = Math.min(tNext, 24);
     const vNext = evalH(tBound, params);
+    const dNext = evalHPrime(tBound, params);
 
-    // A root exactly on a bracket boundary is skipped, matching findExtremes
-    // and the Swift port: emitting it from both adjacent brackets would
-    // duplicate it, an exact float zero of a real constituent sum does not
-    // occur, and CONTRACT.md documents boundary roots as not guaranteed.
-    const signChanged = vPrev !== 0 && vNext !== 0 && (vPrev > 0 ? vNext < 0 : vNext > 0);
-    if (signChanged) {
-      const tRoot = bisectZero(tPrev, tBound, vPrev, params);
-
-      if (tRoot >= fromHour && tRoot <= toHour) {
-        results.push({
-          time: new Date(startMs + tRoot * 60 * 60 * 1000),
-          speed: evalH(tRoot, params),
-        });
+    if (opposite(vPrev, vNext)) {
+      roots.push(bisectZero(tPrev, tBound, vPrev, params));
+    } else if (opposite(dPrev, dNext) && opposite(vPrev, dPrev)) {
+      const tTurn = bisectZero(tPrev, tBound, dPrev, params, evalHPrime);
+      const vTurn = evalH(tTurn, params);
+      if (opposite(vPrev, vTurn)) {
+        roots.push(bisectZero(tPrev, tTurn, vPrev, params));
+        roots.push(bisectZero(tTurn, tBound, vTurn, params));
       }
     }
 
-    if (tBound >= toHour) break;
+    if (tBound >= 24) break;
     tPrev = tBound;
     vPrev = vNext;
+    dPrev = dNext;
   }
 
-  return results;
+  return roots.map((hour) => ({ hour, speed: evalH(hour, params) }));
 }
 
 /**

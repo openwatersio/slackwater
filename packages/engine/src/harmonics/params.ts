@@ -25,9 +25,7 @@ export interface ParamsFactoryInput {
  * with node corrections evaluated near the requested hour. Node corrections
  * vary on the 18.6-year nodal cycle and change by <0.01% per day, so they are
  * recomputed at CORRECTION_INTERVAL_HOURS and held constant between. Each call
- * to the factory returns a fresh stateful closure; the closure returns a new
- * array reference when corrections are recomputed, so callers can detect
- * changes via `!==`.
+ * to the factory returns a fresh stateful closure.
  */
 export function createParamsFactory({
   constituents,

@@ -93,7 +93,7 @@ two-slack / speed-ratio offsets. `speeds(from:to:step:)` draws a half-cosine thr
 events, on the same timeline as a harmonic station's — NOAA publishes no curve for a
 subordinate, so it is a drawing of the table, not a prediction between its rows.
 
-Subordinate timeline points use absolute speed for magnitude and the subordinate's own flood or ebb direction. When sharing a reference event scan across subordinate reductions, use `axisEventsForReduction(from:to:)`; its axis crossings are reduction inputs and must not be presented as slack events at the reference station.
+Subordinate timeline points use absolute speed for magnitude and the subordinate's own flood or ebb direction. When sharing a reference event scan across subordinate reductions, use `axisEventsForReduction(from:to:)`; its axis crossings are reduction inputs and must not be presented as slack events at the reference station. Search past the end of your window, to at least the first maximum after its last slack: a slack with no later maximum in the list takes the slack-before-flood offset, which is wrong if ebb follows.
 
 Before adopting timeline directions, callers that used `metadata.floodDirection ?? 0` or `metadata.ebbDirection ?? 0` must pass the optional metadata values directly to the station initializer. Zero is a valid north bearing, so the engine cannot identify a substituted zero as missing data.
 

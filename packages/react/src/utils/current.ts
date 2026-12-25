@@ -131,10 +131,10 @@ export function spokenBearing(direction: number, format: SetFormat = "compass"):
 }
 
 export function spokenSet(direction: number, format: SetFormat = "compass"): string {
-  return `set ${spokenBearing(direction, format)}`;
+  return `direction ${spokenBearing(direction, format)}`;
 }
 
-/** One spoken reading: full speed, set when known, then the dated station clock and zone. */
+/** One spoken reading: full speed, direction when known, then the dated station clock and zone. */
 export function spokenReading(
   reading: CurrentReading,
   time: number,
