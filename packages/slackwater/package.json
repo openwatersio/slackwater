@@ -38,7 +38,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@slackwater/database": "1.0.5-beta.20261224",
+    "@slackwater/database": "1.0.6-beta.20261226",
     "@slackwater/engine": "^2.0.0"
   }
 }
