@@ -1,5 +1,11 @@
 # @slackwater/react
 
+## 2.0.1
+
+### Patch Changes
+
+- Current readings, station cards, the station help text and the spoken readings say "direction" instead of "set". ([#660](https://github.com/openwatersio/slackwater/pull/660))
+
 ## 2.0.0
 
 ### Major Changes
