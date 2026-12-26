@@ -38,7 +38,7 @@ if (import.meta.main) {
     await nativeChangesets(".");
     process.exit(0);
   }
-  const version = verifyNativeTag(expected, process.argv[3] === "--published");
+  const version = verifyNativeTag(expected);
 
   const ids = await nativeChangesets(".");
   const archived = ids.filter((id) => id.startsWith("pre/"));

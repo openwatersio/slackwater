@@ -36,34 +36,6 @@ function nativeTag(version, channel) {
   return `v${version}`;
 }
 
-// Only the 2.0 launch graduates all ports together. Later releases may be independent.
-const jointVersion = "2.0.0";
-const participant = (pkg) => pkg && (pkg.name === nativeName || !pkg.private);
-const jointBeta = (pkg) => participant(pkg) && pkg.version.startsWith(`${jointVersion}-beta.`);
-
-function verifyJointVersions(current, pre, previous) {
-  const expected = pre ? `${jointVersion}-beta.N` : jointVersion;
-  const snapshots = [current];
-  if (previous) {
-    snapshots.push(previous);
-    // A rejected removal can be several pushes old. The first beta still
-    // records every public package that must graduate with the native ports.
-    const firstBeta = `v${jointVersion}-beta.0`;
-    if (git("tag", "--list", firstBeta)) snapshots.push(workspacesAt(`refs/tags/${firstBeta}`));
-  }
-  const required = new Set();
-  for (const packages of snapshots)
-    for (const pkg of packages.values()) if (participant(pkg)) required.add(pkg.name);
-  for (const name of required) {
-    const pkg = current.get(name);
-    if (!participant(pkg)) throw new Error(`${name} is missing or private in the joint release`);
-    const { version } = pkg;
-    const actual = pre ? version.replace(/-beta\.\d+$/, "-beta.N") : version;
-    if (semver.valid(version) !== version || actual !== expected)
-      throw new Error(`${name} must target ${expected}, got ${version}`);
-  }
-}
-
 function workspacesAt(ref) {
   const read = (file) =>
     JSON.parse(ref ? git("show", `${ref}:${file}`) : readFileSync(file, "utf8"));
@@ -76,28 +48,13 @@ function workspacesAt(ref) {
   );
 }
 
-export function verifyNativeTag(tag, published) {
-  const packages = workspacesAt();
-  const native = packages.get(nativeName);
+export function verifyNativeTag(tag) {
+  const native = workspacesAt().get(nativeName);
   if (!native?.private) throw new Error(`${nativeName} must remain private`);
   const { version } = native;
   const channel = semver.prerelease(version)?.[0];
   const expected = nativeTag(version, channel);
   if (tag !== expected) throw new Error(`Expected native tag ${expected}`);
-  // A manual tag can target a commit the main release workflow rejected.
-  if (version === jointVersion || jointBeta(native)) {
-    const parent = published && git("rev-list", "--parents", "-1", "HEAD").split(" ")[1];
-    verifyJointVersions(packages, channel, parent ? workspacesAt(parent) : undefined);
-  }
-  if (published && version === jointVersion) {
-    const sha = git("rev-parse", "HEAD");
-    for (const { name, private: isPrivate } of packages.values()) {
-      if (isPrivate) continue;
-      const npmTag = `${name}@${version}`;
-      if (git("rev-parse", "--verify", `refs/tags/${npmTag}^{commit}`) !== sha)
-        throw new Error(`${npmTag} does not match the joint release commit`);
-    }
-  }
   return version;
 }
 
@@ -113,28 +70,20 @@ function candidates(selection) {
   const pre = prereleaseState(recover ? commit : "HEAD");
   const native = versioned.get(nativeName);
   if (native && !native.private) throw new Error(`${nativeName} must remain private`);
-  if (native && (native.version !== previous.get(nativeName)?.version || jointBeta(native)))
+  if (native && native.version !== previous.get(nativeName)?.version)
     nativeTag(native.version, pre?.tag);
-  const joint = [...previous.values(), ...versioned.values()].some(jointBeta);
-  if (joint) verifyJointVersions(versioned, pre, previous);
-  // A rejected partial exit may already have updated some manifests. Recheck and
-  // select the whole release on the correcting commit, including unchanged versions.
-  const graduating = joint && !pre;
   const entries = [];
   for (const { name, version, private: isPrivate } of versioned.values()) {
     const native = name === nativeName;
     const before = previous.get(name);
     if (isPrivate && !native) continue;
-    if (!graduating && before && !!before.private === !!isPrivate && before.version === version)
-      continue;
+    if (before && !!before.private === !!isPrivate && before.version === version) continue;
     const currentPackage = current.get(name);
     if (
       !currentPackage ||
       !!currentPackage.private !== !!isPrivate ||
       currentPackage.version !== version
     ) {
-      if (graduating)
-        throw new Error(`Cannot recover superseded ${name}@${version} in the joint release`);
       console.warn(`Skipping superseded ${name}@${version}`);
       continue;
     }
