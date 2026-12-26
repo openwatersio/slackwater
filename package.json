@@ -31,11 +31,11 @@
     "make-fetch-happen": "^16.0.2",
     "ml-matrix": "^6.15.1",
     "npm-run-all": "^4.1.5",
-    "oxlint": "^1.98.0",
-    "pkg-pr-new": "^0.0.95",
+    "oxlint": "^1.99.0",
+    "pkg-pr-new": "^0.0.96",
     "prettier": "3.10.3",
-    "tsdown": "^0.23.10",
-    "typescript": "^7.0.2",
+    "tsdown": "^0.23.11",
+    "typescript": "^7.1.2",
     "vitest": "^5.0.4"
   },
   "workspaces": [
