@@ -62,10 +62,10 @@
     }
   },
   "dependencies": {
-    "@noble/hashes": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
     "@openwaters/almanac": "^0.16.0",
     "@slackwater/engine": "^2.0.0",
-    "@tanstack/react-query": "^5.108.7"
+    "@tanstack/react-query": "^5.108.9"
   },
   "devDependencies": {
     "@storybook/react": "^11.0.6",
@@ -78,7 +78,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitest/browser-playwright": "^5.0.4",
     "axe-core": "^4.14.1",
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-map-gl": "^8.1.1",
