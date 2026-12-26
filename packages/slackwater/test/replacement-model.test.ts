@@ -14,7 +14,13 @@ vi.mock("@slackwater/database", async (importOriginal) => {
     id: "test/commercial",
     source: { ...sourceModel.source, id: "commercial" },
   };
-  const former = { ...model, id: "test/superseded", quality: { redundant: identity.id } };
+  const withdrawn = (redundant: string) => ({
+    accepted: false,
+    score: 0,
+    reason: "duplicate",
+    redundant,
+  });
+  const former = { ...model, id: "test/superseded", quality: withdrawn(identity.id) };
   const noncommercial = {
     ...model,
     id: "test/noncommercial",
@@ -26,14 +32,14 @@ vi.mock("@slackwater/database", async (importOriginal) => {
     id: "test/commercial-former",
     source: { ...model.source, id: "commercial-former" },
     license: { ...model.license, commercial_use: true },
-    quality: { redundant: noncommercial.id },
+    quality: withdrawn(noncommercial.id),
   };
   const noncommercialFormer = {
     ...model,
     id: "test/noncommercial-former",
     source: { ...model.source, id: "noncommercial-former" },
     license: { ...model.license, commercial_use: false },
-    quality: { redundant: model.id },
+    quality: withdrawn(model.id),
   };
   const added = [model, former, noncommercial, commercialFormer, noncommercialFormer];
   return {
@@ -56,7 +62,9 @@ test("does not replace a former tide model with an identity-only record", async 
 test.each(["test/commercial-former", "commercial-former"])(
   "does not downgrade commercial-use rights when resolving %s",
   async (id) => {
-    await expect(findStation(id)).rejects.toThrow("Station not found");
+    await expect(findStation(id)).rejects.toThrow(
+      "Station not found: test/commercial-former was withdrawn (duplicate; replaced by test/noncommercial)",
+    );
   },
 );
 

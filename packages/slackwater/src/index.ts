@@ -319,6 +319,40 @@ export async function stationsNear(options: NearOptions) {
 }
 
 /**
+ * Thrown for a station the database still holds but has withdrawn, so its
+ * predictions aren't offered any more. The message starts like the one for an
+ * unknown station, which callers match on.
+ */
+export class StationWithdrawnError extends Error {
+  /** The withdrawn record's ID. */
+  id: string;
+  /** The database's category for the withdrawal, such as `duplicate` or `range`. */
+  reason?: string;
+  /** The database's findings about the record. */
+  issues: string[];
+  /** ID of the station that replaces this one, if any, whatever its license or model. */
+  redundant?: string;
+
+  constructor({ id, kind, quality }: Pick<DatabaseStation, "id" | "kind" | "quality">) {
+    const { reason, issues = [], redundant } = quality ?? {};
+    const why = [reason, redundant && `replaced by ${redundant}`, ...issues].filter(Boolean);
+    const notFound = kind === "current" ? "Current station not found" : "Station not found";
+    super(`${notFound}: ${id} was withdrawn${why.length > 0 ? ` (${why.join("; ")})` : ""}`);
+    this.name = "StationWithdrawnError";
+    this.id = id;
+    this.reason = reason;
+    this.issues = [...issues];
+    this.redundant = redundant;
+  }
+}
+
+/** The record of a station `accepted` leaves out, by its ID, a former ID or its source ID. */
+function withdrawnStation(db: StationDatabase, kind: DatabaseStation["kind"], query: string) {
+  const station = db.byId(query) ?? db.all.find((s) => s.kind === kind && s.source.id === query);
+  return station?.kind === kind && station.quality?.accepted === false ? station : undefined;
+}
+
+/**
  * The station a former id now names, among `stations`. The database keeps a
  * renamed record's earlier id (CHS's `chs-active-pass` before `chs/07527`) and
  * `byId` resolves it.
@@ -335,7 +369,8 @@ function renamed<S extends DatabaseStation>(
 /**
  * Find a specific station by its ID, source ID, or an ID the database has
  * since renamed. A station without a model, such as a CHS port, is still
- * found, and its prediction methods throw the reason.
+ * found, and its prediction methods throw the reason. A station the database
+ * has withdrawn throws a `StationWithdrawnError`.
  */
 export async function findStation(query: string): Promise<StationPredictor> {
   const db = await loadStations();
@@ -362,6 +397,10 @@ export async function findStation(query: string): Promise<StationPredictor> {
           hasTideModel(s) &&
           (former?.license.commercial_use !== true || s.license.commercial_use === true),
       );
+  }
+  if (!found) {
+    const withdrawn = withdrawnStation(db, "tide", query);
+    if (withdrawn) throw new StationWithdrawnError(withdrawn);
   }
   if (!found) throw new Error(`Station not found: ${query}`);
   return useTideStation(db, found);
@@ -426,7 +465,7 @@ export async function currentStationsNear(options: NearOptions) {
  * Find a specific current station by its ID, source ID, or an ID the database
  * has since renamed, including secondary depth bins (`noaa/EPT0003@11`). A station that can't be predicted is still
  * found; its prediction methods throw the reason `currentStationUnavailable`
- * gives.
+ * gives. A station the database has withdrawn throws a `StationWithdrawnError`.
  */
 export async function findCurrentStation(query: string): Promise<CurrentStationPredictor> {
   const db = await loadStations();
@@ -436,6 +475,10 @@ export async function findCurrentStation(query: string): Promise<CurrentStationP
     currentStations.find((s) => s.source.id === query) ??
     renamed(db, currentStations, query);
 
-  if (!found) throw new Error(`Current station not found: ${query}`);
+  if (!found) {
+    const withdrawn = withdrawnStation(db, "current", query);
+    if (withdrawn) throw new StationWithdrawnError(withdrawn);
+    throw new Error(`Current station not found: ${query}`);
+  }
   return useCurrent(db, found);
 }

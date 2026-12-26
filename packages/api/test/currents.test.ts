@@ -588,6 +588,34 @@ describe("stations whose predictions can't be served", () => {
     expect(response.body.message).toBe("chs/07527 has no bin 1. Available: chs/07527");
   });
 
+  test.each(["", "/events", "/timeline"])(
+    "answers 410 for a withdrawn station%s",
+    async (route) => {
+      // The database rejects no current station today, so stand one in.
+      const db = await loadStations();
+      const id = "test/withdrawn";
+      const issues = ["Reversed flood direction"];
+      const withdrawn = {
+        ...db.byId("noaa/PUG1701")!,
+        id,
+        quality: { id, accepted: false, score: 0, issues },
+      };
+      const byId = vi.spyOn(db, "byId").mockReturnValue(withdrawn);
+      try {
+        const response = await request(app).get(`/currents/stations/${id}${route}`);
+
+        expect(response.status).toBe(410);
+        expect(response.body).toEqual({
+          message:
+            "Current station not found: test/withdrawn was withdrawn (Reversed flood direction)",
+          issues,
+        });
+      } finally {
+        byId.mockRestore();
+      }
+    },
+  );
+
   test("returns 404 for an unknown unprefixed id", async () => {
     const response = await request(app).get("/currents/stations/nope");
 

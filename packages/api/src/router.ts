@@ -1,4 +1,5 @@
 import { json, Router, type RequestHandler, type ErrorRequestHandler } from "express";
+import { StationWithdrawnError } from "slackwater";
 
 export interface RouterOptions {
   /** Extra middleware run before the routes, e.g. OpenAPI validation in tests. */
@@ -12,7 +13,8 @@ interface Spec {
 /**
  * A router for one route group: JSON parsing, `/` and `/openapi.json` for its
  * spec, the routes `define` adds, and an error handler that formats
- * `{ message, errors }` with the error's `status`.
+ * `{ message, errors }` with the error's `status`, or 410 and the
+ * reasons for a station the database has withdrawn.
  */
 export function createApiRouter(
   loadSpec: () => Promise<Spec>,
@@ -42,10 +44,14 @@ export function createApiRouter(
   define(router);
 
   router.use(((err, _req, res, _next) => {
-    const status = err.status ?? 500;
     const message = err.message ?? "Unknown error";
+    // The database still holds a withdrawn station's record, so say it's gone and why.
+    if (err instanceof StationWithdrawnError) {
+      const { reason, issues, redundant } = err;
+      return res.status(410).json({ message, reason, issues, redundant });
+    }
 
-    res.status(status).json({ message, errors: err.errors });
+    res.status(err.status ?? 500).json({ message, errors: err.errors });
   }) satisfies ErrorRequestHandler);
 
   return router;

@@ -1,4 +1,4 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import {
   getCurrentEventsPrediction,
   getCurrentTimelinePrediction,
@@ -215,6 +215,27 @@ describe("findCurrentStation", () => {
 
   test("throws for an unknown station", async () => {
     await expect(findCurrentStation("nope")).rejects.toThrow("Current station not found: nope");
+  });
+
+  test("says a station was withdrawn, and why", async () => {
+    // The database rejects no current station today, so stand one in.
+    const db = await loadStations();
+    const accepted = db.accepted.find((s) => s.kind === "current")!;
+    const id = "test/withdrawn";
+    const issues = ["Reversed flood direction"];
+    const withdrawn = { ...accepted, id, quality: { id, accepted: false, score: 0, issues } };
+    const byId = vi.spyOn(db, "byId").mockReturnValue(withdrawn);
+    try {
+      await expect(findCurrentStation(id)).rejects.toMatchObject({
+        name: "StationWithdrawnError",
+        message:
+          "Current station not found: test/withdrawn was withdrawn (Reversed flood direction)",
+        id,
+        issues,
+      });
+    } finally {
+      byId.mockRestore();
+    }
   });
 
   test("finds a secondary bin by its id", async () => {

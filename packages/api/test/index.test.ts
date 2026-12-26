@@ -280,6 +280,32 @@ describe("tide stations without a model", () => {
     expect(response.body.message).toContain("8722588");
   });
 
+  test.each(["", "/extremes", "/timeline"])(
+    "a withdrawn station%s is gone, with the reasons",
+    async (route) => {
+      const id = "ticon/alpena_mi-9075065-usa-noaa";
+      const response = await request(app).get(`/stations/${id}${route}`);
+
+      expect(response.status).toBe(410);
+      expect(response.body.message).toContain(`Station not found: ${id} was withdrawn`);
+      expect(response.body.reason).toBe("range");
+      expect(response.body.issues).toContain("Modeled tidal range 0.60cm < 2cm threshold");
+    },
+  );
+
+  test("a withdrawn station names its replacement", async () => {
+    const response = await request(app).get("/stations/dmi/23132");
+
+    expect(response.status).toBe(410);
+    expect(response.body).toEqual({
+      message:
+        "Station not found: dmi/23132 was withdrawn (duplicate; replaced by ticon/juelsminde-jue-dnk-cmems)",
+      reason: "duplicate",
+      issues: [],
+      redundant: "ticon/juelsminde-jue-dnk-cmems",
+    });
+  });
+
   test("a station with a model is flagged as predictable", async () => {
     const response = await request(app).get("/stations/noaa/8722588");
 

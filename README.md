@@ -211,7 +211,7 @@ import { stationsNear } from "slackwater";
 
 #### Find station by ID
 
-An ID marked redundant follows its accepted replacement when that record has a tide model. A commercially usable record never automatically resolves to a noncommercial replacement; direct lookups of noncommercial records remain available. A station with no model, such as a Canadian Hydrographic Service port, is still found by id, but its prediction methods throw the reason, as `findCurrentStation`'s do. `hasTideModel(station)` tells you up front whether a tide station can be predicted.
+An ID marked redundant follows its accepted replacement when that record has a tide model. A commercially usable record never automatically resolves to a noncommercial replacement; direct lookups of noncommercial records remain available. A station with no model, such as a Canadian Hydrographic Service port, is still found by id, but its prediction methods throw the reason, as `findCurrentStation`'s do. `hasTideModel(station)` tells you up front whether a tide station can be predicted. An ID whose record the database has withdrawn throws a `StationWithdrawnError`, with the database's `reason`, its `issues` and any `redundant` replacement.
 
 ```typescript
 import { findStation } from "slackwater";
@@ -254,7 +254,7 @@ Timeline points include nonnegative `magnitude` in knots and optional `direction
 
 Current stations can also be found with `nearestCurrentStation`, `currentStationsNear`, and `findCurrentStation`, mirroring the tide station functions. Subordinate current stations (time offsets and speed ratios against a reference station) are resolved automatically.
 
-Lookups by position only return stations that can be predicted, and only a station's primary depth bin. `findCurrentStation` also finds the rest by id: secondary bins such as `noaa/EPT0003@11`, and stations that can't be predicted, whose prediction methods throw the reason. `currentStationUnavailable(station)` gives that reason up front: `redistribution` for Canadian Hydrographic Service stations, whose terms don't allow their predictions to be redistributed (get them from [tides.gc.ca](https://tides.gc.ca/en/tides-currents-and-water-levels)), or `no-model` for a station with no constituents or offsets. `parseCurrentBin(id)` splits a bin id into its station and bin number.
+Lookups by position only return stations that can be predicted, and only a station's primary depth bin. `findCurrentStation` also finds the rest by id: secondary bins such as `noaa/EPT0003@11`, and stations that can't be predicted, whose prediction methods throw the reason. Like `findStation`, it throws a `StationWithdrawnError` for a station the database has withdrawn. `currentStationUnavailable(station)` gives that reason up front: `redistribution` for Canadian Hydrographic Service stations, whose terms don't allow their predictions to be redistributed (get them from [tides.gc.ca](https://tides.gc.ca/en/tides-currents-and-water-levels)), or `no-model` for a station with no constituents or offsets. `parseCurrentBin(id)` splits a bin id into its station and bin number.
 
 ## Accuracy & Validation
 

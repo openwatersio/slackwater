@@ -5,7 +5,12 @@ import {
   type StationDatabase,
   type Filter,
 } from "@slackwater/database";
-import { findCurrentStation, parseCurrentBin, currentStationUnavailableIn } from "slackwater";
+import {
+  findCurrentStation,
+  parseCurrentBin,
+  currentStationUnavailableIn,
+  StationWithdrawnError,
+} from "slackwater";
 import * as validate from "./validate.js";
 import { loadCurrentsOpenapi } from "./openapi.js";
 import { createApiRouter, type RouterOptions } from "./router.js";
@@ -133,6 +138,7 @@ async function find(catalog: Catalog, req: Request): Promise<Predictor> {
   try {
     return await findCurrentStation(query);
   } catch (error) {
+    if (error instanceof StationWithdrawnError) throw error;
     const bins = binsByStation.get(base);
     if (bin !== undefined && bins) {
       const available = bins.map((b) => b.id).join(", ");
