@@ -161,7 +161,7 @@ The React station pages share `Scrubber.tsx` for movement and next-event comment
 
 One Changesets workflow versions the six public npm packages and the private `@slackwater/native` workspace. The latter holds the shared Swift and Kotlin version and [changelog](native/CHANGELOG.md). Only the six public packages ship to npm.
 
-The migration sets all seven versions to `2.0.0-beta.0`. Merging that version change to `main` releases the first beta automatically once checks pass. After that, Changesets opens or updates one **Version Packages** PR on `main` with the affected versions, changelogs and workspace lockfile. Review the PR and merge it to release those versions. Run `npm run test:release` to exercise versioning, packaging and recovery locally.
+When a change with release notes reaches `main`, Changesets opens or updates one **Version Packages** PR with the affected versions, changelogs and workspace lockfile. Review the PR and merge it to release those versions once checks pass. Each package has its own version number. Run `npm run test:release` to exercise versioning, packaging and recovery locally.
 
 Before merging any version change, including a beta, follow the [Open Waters release checklist](https://github.com/openwatersio/.github/blob/main/docs/agents/releases.md). Preserve lasting guidance in maintained docs and have a maintainer review any retired specs or plans. If the bot's push to the version PR has no CI run, start one on its branch with `gh workflow run ci.yml --ref changeset-release/main`. Check the run matches the PR's current commit before merging.
 
@@ -180,15 +180,21 @@ Choose `major` for an incompatible change, `minor` for a compatible addition or 
 Tide turns at midnight UTC now appear once in both short and full-day searches.
 ```
 
-Commit the new Markdown file in `.changeset/`. Empty frontmatter loses the summary. All seven packages share the root `.changeset/pre.json`, and each affected package advances its own beta counter. Changesets moves versioned beta entries into `.changeset/pre/`. Keep them there for the stable release.
+Commit the new Markdown file in `.changeset/`. Empty frontmatter loses the summary.
 
-The release workflow checks that all seven packages target 2.0.0 during this beta and exit together. After 2.0, a package can enter another beta independently. The [station database](https://github.com/openwatersio/slackwater-database) ships separately. When changing beta series, check that its optional engine peer range includes the new prerelease and run the npm consumer rehearsal with strict peer resolution.
+After a release, check the npm versions, Git tags and [GitHub releases](https://github.com/openwatersio/slackwater/releases) for the merged commit.
 
-#### Releasing 2.0.0
+#### Betas
 
-1. Review the accumulated notes in `.changeset/pre/` for migration instructions, PR links and advice specific to earlier betas. Update the install examples from `@beta` to the stable channel in the release PR.
-2. On a branch from current `main`, run `npm run changeset -- pre exit` once at the root. Commit the change to `"mode": "exit"` in `.changeset/pre.json` and merge it through a PR.
-3. Review the generated **Version Packages** PR. Check that all seven versions move to `2.0.0` together and that the changelogs include the relevant beta notes. Merge after CI passes. Check the npm versions, Git tags and [GitHub releases](https://github.com/openwatersio/slackwater/releases) for the merged commit.
+Beta mode covers the whole repository. While `.changeset/pre.json` is present in `pre` mode, every version PR releases betas of the changed packages and the packages that depend on them. The rest keep their stable versions. Each package in the beta advances its own beta counter. Changesets moves versioned beta notes into `.changeset/pre/`. Keep them there for the stable release.
+
+To start a beta, run `npm run changeset -- pre enter beta` at the root on a branch from current `main`, commit `.changeset/pre.json` and merge it through a PR. The [station database](https://github.com/openwatersio/slackwater-database) ships separately. Check that its optional engine peer range includes the new prerelease and run the npm consumer rehearsal with strict peer resolution.
+
+To end a beta:
+
+1. Review the accumulated notes in `.changeset/pre/` for migration instructions, PR links and advice specific to earlier betas. They become the stable changelogs, so correct any that no longer match what ships.
+2. On a branch from current `main`, run `npm run changeset -- pre exit` once at the root. Commit the change to `"mode": "exit"` in `.changeset/pre.json` with any corrected notes, and merge it through a PR.
+3. Review the generated **Version Packages** PR. Check that every beta version becomes stable and that the changelogs include the relevant beta notes. If install examples use `@beta`, change them to the stable channel on the PR's branch. Do this last, because another push to `main` regenerates the branch. Merge after CI passes.
 
 #### Swift and Kotlin releases
 
@@ -206,7 +212,7 @@ Every main push runs CI, the full reference benchmarks, the npm and Actions lock
 
 Before merging a version PR, wait for it to include any new changesets, especially migration instructions. The tag includes all code on the merged commit. A late note in `.changeset/` stays queued for the next version PR even though its code ships in this release. Native notes still in `.changeset/pre/` block a stable release because Changesets must first collect that archive.
 
-Correct a partial 2.0 promotion on `main` by finishing the missing versions and notes together. The release planner selects the entire set on that correction. If the fix changes only release notes, run recovery with the original version commit. Finish recovering the joint release before merging another version PR. Recovery stops if any 2.0.0 participant has been superseded.
+Finish recovering a release before merging another version PR. If the fix changes only release notes, run recovery with the original version commit.
 
 SwiftPM can resolve the tag as soon as it is pushed. The remote consumer test needs that tag. If either native check fails, retry a transient failure on the original commit. For a source fix or a reverted release, cut a new version before tagging again.
 
