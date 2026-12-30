@@ -113,6 +113,29 @@ public final class IwlsChunkCache: Sendable {
         } catch { return }
     }
 
+    /// Forgets one week of one series, so the next request for it fetches again.
+    ///
+    /// A week with both endpoints is kept without an expiry, whatever is missing
+    /// between them. Call this when a gap inside one makes it unusable. A request
+    /// already in flight for the same week can store its answer afterwards, so
+    /// finish or cancel those first.
+    ///
+    /// Does nothing for a partial window, which is never cached and can share its
+    /// start with a complete week. Throws on an invalid request, or when a file
+    /// can't be deleted.
+    public func remove(_ code: String, stationID: String, chunk: ChsChunk, grid: IwlsSampleGrid = .fifteenMinutes) throws {
+        _ = try IwlsFetch.dataURL(code, stationID: stationID, chunk: chunk, grid: grid)
+        guard chunk.isCacheable else { return }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        var files = [url(stationID, code, chunk, grid: grid), emptyURL(stationID, code, chunk, grid: grid)]
+        // Legacy files hold the 15-minute grid, and load would migrate one back.
+        if grid == .fifteenMinutes { files.append(legacyURL(stationID, code, chunk)) }
+        for file in files where FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
     // Keep recent empty responses through a successful fit so retrying cannot immediately re-query them.
     public func purge(_ stationID: String, includingEmpty: Bool = false, now: Date = .now) {
         Self.lock.lock()

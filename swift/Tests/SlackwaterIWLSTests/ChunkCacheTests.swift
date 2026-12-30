@@ -66,6 +66,76 @@ final class ChunkCacheTests: XCTestCase {
         XCTAssertNil(cache.load(id, "wlp", partial, now: now))
     }
 
+    func testRemoveDropsOneWeekOfOneSeriesAndGrid() async throws {
+        let id = station()
+        let other = station()
+        defer { cleanup(id); cleanup(other) }
+        let next = ChsChunk(start: chunk.end, end: chunk.end.addingTimeInterval(604800))
+        let later = [ChsSample(t: 604800000, v: 1), ChsSample(t: 1209600000, v: 2)]
+        let finer = try IwlsSampleGrid(sampleMinutes: 5)
+        cache.save(samples, id, "wlp", chunk, fetchedAt: now)
+        cache.save(samples, id, "wlp", chunk, grid: finer, fetchedAt: now)
+        cache.save(later, id, "wlp", next, fetchedAt: now)
+        cache.save(samples, id, "wcsp1", chunk, fetchedAt: now)
+        cache.save(samples, other, "wlp", chunk, fetchedAt: now)
+
+        try cache.remove("wlp", stationID: id, chunk: chunk)
+
+        XCTAssertNil(cache.load(id, "wlp", chunk, now: now))
+        XCTAssertEqual(cache.load(id, "wlp", chunk, grid: finer, now: now), samples)
+        XCTAssertEqual(cache.load(id, "wlp", next, now: now), later)
+        XCTAssertEqual(cache.load(id, "wcsp1", chunk, now: now), samples)
+        XCTAssertEqual(cache.load(other, "wlp", chunk, now: now), samples)
+
+        // The next request fetches the week again, and keeps what it gets.
+        let filled = [samples[0], ChsSample(t: 302400000, v: 3), samples[1]]
+        let fetched = try await cache.samples("wlp", stationID: id, chunk: chunk) { filled }
+        XCTAssertEqual(fetched, filled)
+    }
+
+    func testRemoveDropsAnEmptyWeekAndALegacyFile() throws {
+        let id = station()
+        defer { cleanup(id) }
+        cache.save([], id, "wlp", chunk, fetchedAt: now)
+        try cache.remove("wlp", stationID: id, chunk: chunk)
+        XCTAssertNil(cache.load(id, "wlp", chunk, now: now))
+
+        try FileManager.default.createDirectory(at: cache.directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(samples).write(to: cache.legacyURL(id, "wlp", chunk))
+        try cache.remove("wlp", stationID: id, chunk: chunk, grid: try IwlsSampleGrid(sampleMinutes: 5))
+        XCTAssertEqual(cache.load(id, "wlp", chunk, now: now), samples, "a legacy file belongs to the 15-minute grid")
+        try JSONEncoder().encode(samples).write(to: cache.legacyURL(id, "wlp", chunk))
+        try cache.remove("wlp", stationID: id, chunk: chunk)
+        XCTAssertNil(cache.load(id, "wlp", chunk, now: now))
+    }
+
+    func testRemoveNeverReachesAnotherEntry() throws {
+        let id = station()
+        defer { cleanup(id) }
+        cache.save(samples, id, "wlp", chunk, fetchedAt: now)
+        // A partial window shares its start, and so its file name, with the whole week.
+        try cache.remove("wlp", stationID: id, chunk: ChsChunk(start: chunk.start, end: chunk.start.addingTimeInterval(86400)))
+        // A series that isn't one could spell another station's file.
+        let parts = id.split(separator: "-")
+        let prefix = parts.dropLast().joined(separator: "-")
+        XCTAssertThrowsError(try cache.remove("\(parts.last!)-wlp", stationID: prefix, chunk: chunk))
+        XCTAssertThrowsError(try cache.remove("wlp", stationID: "", chunk: chunk))
+        XCTAssertEqual(cache.load(id, "wlp", chunk, now: now), samples)
+    }
+
+    func testRemoveReportsAFileItCannotDelete() throws {
+        let id = station()
+        cache.save(samples, id, "wlp", chunk, fetchedAt: now)
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: cache.directory.path)
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cache.directory.path)
+            cleanup(id)
+        }
+        try XCTSkipIf(files.isWritableFile(atPath: cache.directory.path), "running as a user that ignores permissions")
+        XCTAssertThrowsError(try cache.remove("wlp", stationID: id, chunk: chunk))
+    }
+
     func testLegacyDenseArraysMigrateOnlyAfterFilteringAndEndpointValidation() throws {
         let id = station()
         defer { cleanup(id) }
