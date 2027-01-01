@@ -298,3 +298,44 @@ private struct HomeBatch: Decodable {
         #expect(points.allSatisfy { $0.speed < 0 })
     }
 }
+
+private struct LongGapFixture: Decodable {
+    let start: String; let end: String; let timeFidelity: Double; let shortWindow: Double
+    let reference: Reference
+    let slackBeforeFloodOffset: Double; let slackBeforeEbbOffset: Double
+    let floodTimeOffset: Double; let ebbTimeOffset: Double
+    let floodSpeedRatio: Double; let ebbSpeedRatio: Double
+    let timeline: [P]
+    struct Reference: Decodable { let offset: Double; let constituents: [CurrentGoldenFixture.C] }
+    struct P: Decodable { let time: String; let speed: Double }
+}
+
+/// Events here can be over 14 hours apart, further than the curve's first search reaches.
+@Test func shortSubordinateRequestMatchesLongOneBetweenDistantEvents() throws {
+    let fx = try loadFixture("currents-long-gap", as: LongGapFixture.self)
+    let sub = SubordinateStation(
+        reference: CurrentStation(
+            constituents: fx.reference.constituents.map { HarmonicConstituent(name: $0.name, amplitude: $0.amplitude, phase: $0.phase) },
+            offset: fx.reference.offset),
+        slackBeforeFloodOffset: fx.slackBeforeFloodOffset, slackBeforeEbbOffset: fx.slackBeforeEbbOffset,
+        floodTimeOffset: fx.floodTimeOffset, ebbTimeOffset: fx.ebbTimeOffset,
+        floodSpeedRatio: fx.floodSpeedRatio, ebbSpeedRatio: fx.ebbSpeedRatio)
+    let long = sub.speeds(from: parseISO(fx.start), to: parseISO(fx.end), step: fx.timeFidelity)
+    #expect(long.count == fx.timeline.count)
+    for (point, expected) in zip(long, fx.timeline) {
+        let t = parseISO(expected.time)
+        let short = try #require(sub.speeds(from: t, to: t.addingTimeInterval(fx.shortWindow)).first)
+        // Swift bisects a maximum to within a second, which moves the curve slightly from TypeScript's.
+        #expect(abs(point.speed - expected.speed) < 1e-4, "long request at \(expected.time): \(point.speed) vs \(expected.speed)")
+        #expect(abs(short.speed - point.speed) < 1e-9, "short request at \(expected.time): \(short.speed) vs \(point.speed)")
+    }
+}
+
+@Test func subordinateOfACurrentThatNeverTurnsDrawsZero() {
+    let sub = SubordinateStation(reference: CurrentStation(constituents: [], offset: 1),
+        slackBeforeFloodOffset: 0, slackBeforeEbbOffset: 0, floodTimeOffset: 0, ebbTimeOffset: 0,
+        floodSpeedRatio: 1, ebbSpeedRatio: 1)
+    let from = parseISO("2026-08-25T21:00:00Z")
+    #expect(sub.speeds(from: from, to: from.addingTimeInterval(3600)).map(\.speed) == Array(repeating: 0, count: 7))
+    #expect(sub.speeds(from: from.addingTimeInterval(3600), to: from).isEmpty)
+}

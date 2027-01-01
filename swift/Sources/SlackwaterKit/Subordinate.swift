@@ -133,8 +133,8 @@ private extension Array where Element == TideExtreme {
 
 /// Half-cosine between each pair of neighbouring knots: v(t) = mid + half·cos(π·u),
 /// u = (t − t₁)/(t₂ − t₁). It is how NOAA draws a subordinate's curve too. Outside
-/// the bracketed span (only if a caller's pad is ever too short) the nearest
-/// knot's value holds flat. `rate` is dv/dt per hour, zero where clamped.
+/// the bracketed span (a caller's knots don't reach, or there are none that do) the
+/// nearest knot's value holds flat. `rate` is dv/dt per hour, zero where clamped.
 func halfCosineCurve(through knots: [(time: Date, value: Double)], on items: [Date])
     -> [(time: Date, value: Double, rate: Double)] {
     guard knots.count >= 2 else { return items.map { ($0, knots.first?.value ?? 0, 0) } }

@@ -381,8 +381,8 @@ export function reduceCurrentEvents(
 /**
  * Half-cosine between each pair of neighbouring knots:
  * v(t) = mid + half·cos(π·u), u = (t − t₁)/(t₂ − t₁). It is how NOAA draws a
- * subordinate's curve too. Outside the bracketed span (only if a caller's pad
- * is ever too short) the nearest knot's value holds flat.
+ * subordinate's curve too. Outside the bracketed span (a caller's events don't
+ * reach, or the reference has none that do) the nearest knot's value holds flat.
  */
 function halfCosineCurve(knots: { time: Date; value: number }[], items: Date[]): number[] {
   if (knots.length < 2) return items.map(() => knots[0]?.value ?? 0);
@@ -412,8 +412,8 @@ export function currentSpeedAt(events: CurrentEvent[], time: Date): number {
   )[0];
 }
 
-/** How far past the window to look for a slack's next maximum: a year, the slowest cycle (SA) in the catalog. */
-const MAX_PHASE_SEARCH_DAYS = 366;
+/** How far past the window to look for an event: a year, the slowest cycle (SA) in the catalog. */
+const MAX_EVENT_SEARCH_DAYS = 366;
 
 /**
  * A subordinate current station: no constituents of its own. Its events are
@@ -450,7 +450,7 @@ export function createSubordinateCurrentPredictor(
       });
     // A slack takes the offset of the maximum after it, which can be past `to`:
     // look further until every slack that could land in the window has one.
-    for (let days = 0; ; days = Math.min(days * 2 || 1, MAX_PHASE_SEARCH_DAYS)) {
+    for (let days = 0; ; days = Math.min(days * 2 || 1, MAX_EVENT_SEARCH_DAYS)) {
       const refEvents = search.call(reference, {
         start: from,
         end: new Date(to + days * 86_400_000),
@@ -459,11 +459,30 @@ export function createSubordinateCurrentPredictor(
       const unresolved =
         slackOffsets[0] !== slackOffsets[1] &&
         refEvents.slice(lastMax + 1).some((e) => e.kind === "slack" && canLand(e.time));
-      if (!unresolved || days === MAX_PHASE_SEARCH_DAYS) {
+      if (!unresolved || days === MAX_EVENT_SEARCH_DAYS) {
         return reduceCurrentEvents(refEvents, offsets).filter(
           (e) => e.time >= start && e.time <= end,
         );
       }
+    }
+  }
+
+  /**
+   * Events from at or before `first` to at or after `last`. Neighbours are
+   * usually 3 to 6 h apart, but can be over 14 h where a diurnal current
+   * weakens, so widen until both sides have one. A reference with no events
+   * within a year either side has none to find.
+   */
+  function bracketingEvents(first: Date, last: Date): CurrentEvent[] {
+    const limitMs = MAX_EVENT_SEARCH_DAYS * DAY_MS;
+    for (let padMs = 8 * HOUR_MS; ; padMs = Math.min(padMs * 2, limitMs)) {
+      const events = getEventsPrediction({
+        start: new Date(first.getTime() - padMs),
+        end: new Date(last.getTime() + padMs),
+      });
+      const bracketed =
+        events.length > 0 && events[0].time <= first && events[events.length - 1].time >= last;
+      if (bracketed || padMs === limitMs) return events;
     }
   }
 
@@ -474,14 +493,9 @@ export function createSubordinateCurrentPredictor(
 
     getTimelinePrediction({ start, end, timeFidelity }: CurrentTimelineInput): CurrentPoint[] {
       checkTimeSpan({ start, end });
-      // Neighbouring events are ~3 h apart at a semidiurnal station and ~6 h
-      // at a diurnal one; 8 h always brackets the window.
-      const padMs = 8 * 3_600_000;
-      const events = getEventsPrediction({
-        start: new Date(start.getTime() - padMs),
-        end: new Date(end.getTime() + padMs),
-      });
       const timeline = getTimeline(start, end, timeFidelity);
+      if (timeline.items.length === 0) return [];
+      const events = bracketingEvents(timeline.items[0], timeline.items[timeline.items.length - 1]);
       const values = halfCosineCurve(
         events.map((e) => ({ time: e.time, value: e.speed })),
         timeline.items,

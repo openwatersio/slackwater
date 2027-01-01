@@ -33,6 +33,18 @@ class SubordinateCurrentTest {
         assertTrue(abs(wide.getValue(narrow.first().time).speedKnots - wide.getValue(narrow.last().time).speedKnots) > 0.01)
         for (point in narrow) assertEquals(wide.getValue(point.time).speedKnots, point.speedKnots, 1e-9)
     }
+    @Test fun shortRequestMatchesLongOneBetweenDistantEvents() {
+        val f = fixture("currents-long-gap")
+        val s = f.subordinate(f.getValue("reference").obj().current())
+        val long = s.speeds(f.instant("start"), f.instant("end"), f.number("timeFidelity"))
+        assertEquals(f.array("timeline").size, long.size)
+        for ((point, item) in long.zip(f.array("timeline"))) {
+            val from = item.obj().instant("time")
+            val short = s.speeds(from, from.plusSeconds(f.number("shortWindow").toLong())).first()
+            assertEquals(item.obj().number("speed"), point.speedKnots, 1e-6, "long request at $from")
+            assertEquals(item.obj().number("speed"), short.speedKnots, 1e-6, "short request at $from")
+        }
+    }
     @Test fun shortSlackQueriesRetainSlowFollowingPhase() {
         val t = Instant.parse("2026-01-01T00:00:00Z")
         val references = listOf(

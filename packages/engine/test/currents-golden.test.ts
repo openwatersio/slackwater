@@ -10,6 +10,7 @@ import {
   type CurrentEvent,
   type CurrentEventKind,
   type CurrentPredictor,
+  type SubordinateCurrentOptions,
 } from "../src/index.js";
 import {
   loadFixture,
@@ -45,6 +46,15 @@ interface SubordinateGolden {
   floodDirection: number;
   ebbDirection: number;
   events: FixtureEvent[];
+}
+
+interface LongGap extends SubordinateCurrentOptions {
+  start: string;
+  end: string;
+  timeFidelity: number;
+  shortWindow: number;
+  reference: { offset: number; constituents: FixtureConstituent[] };
+  timeline: { time: string; speed: number }[];
 }
 
 /**
@@ -441,4 +451,28 @@ test("subordinate curve is window invariant", () => {
     expect(narrow[i].time).toEqual(wide[i].time);
     expect(narrow[i].speed).toBe(wide[i].speed);
   }
+});
+
+// Events here can be over 14 hours apart, further than the curve's first search reaches.
+test("a short subordinate request matches a long one between distant events", () => {
+  const fx = loadFixture<LongGap>("currents-long-gap");
+  const reference = createCurrentPredictor(fx.reference.constituents, {
+    meanFlow: fx.reference.offset,
+  });
+  const station = createSubordinateCurrentPredictor(reference, fx);
+  const long = station.getTimelinePrediction({
+    start: new Date(fx.start),
+    end: new Date(fx.end),
+    timeFidelity: fx.timeFidelity,
+  });
+  expect(long.length).toBe(fx.timeline.length);
+  fx.timeline.forEach((expected, i) => {
+    const start = new Date(expected.time);
+    const [short] = station.getTimelinePrediction({
+      start,
+      end: new Date(start.getTime() + fx.shortWindow * 1000),
+    });
+    expect(long[i].speed, `long request at ${expected.time}`).toBeWithin(expected.speed, 1e-6);
+    expect(short.speed, `short request at ${expected.time}`).toBeWithin(expected.speed, 1e-6);
+  });
 });

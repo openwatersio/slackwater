@@ -2,8 +2,10 @@
 // (@slackwater/engine). Slackwater is the oracle: the Swift engine can gate
 // against these values with the tide-parity tolerances in docs/CONTRACT.md.
 // Constituents come from the NOAA golden fixtures so the parity set exercises
-// a real station (PUG1741 harmonic; PCT0236's reduction off SFB1201).
+// a real station (PUG1741 harmonic; PCT0236's reduction off SFB1201), except
+// the long-gap case, whose station comes from @slackwater/database.
 // Usage: node fixtures/generate/gen-currents.mjs [--check]
+import { loadStations } from "@slackwater/database";
 import { createCurrentPredictor, createSubordinateCurrentPredictor } from "@slackwater/engine";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -105,4 +107,55 @@ writeJSON(join(FIX, "currents-vector.json"), {
   unknownTimeline: createCurrentPredictor(unknownInputs.constituents, unknownInputs)
     .getTimelinePrediction(vectorSpan)
     .map(({ time, speed, magnitude, direction, magnitudeIsKnown }) => ({ time: iso(time), speed, magnitude, direction, magnitudeIsKnown }))
+});
+
+// Caillou Boca, Louisiana: its events can be more than 14 hours apart, so a short
+// request has to search a long way for the events its curve runs between.
+const { accepted } = await loadStations();
+const gulf = accepted.find((s) => s.id === "noaa/ACT8811");
+if (!gulf) throw new Error("noaa/ACT8811 is not in the station database");
+const gulfReference = accepted.find((s) => s.id === gulf.current.offsets.reference);
+// The database stores 32-bit floats; keep the precision NOAA publishes.
+const round = (value) => Number(value.toPrecision(6));
+const gulfConstituents = gulfReference.harmonic_constituents
+  .filter((c) => c.amplitude !== 0)
+  .map((c) => ({ name: c.name, amplitude: round(c.amplitude), phase: round(c.phase) }));
+const gulfOffsets = {
+  slackBeforeFloodOffset: gulf.current.offsets.slack_before_flood * 60,
+  slackBeforeEbbOffset: gulf.current.offsets.slack_before_ebb * 60,
+  floodTimeOffset: gulf.current.offsets.flood_time * 60,
+  ebbTimeOffset: gulf.current.offsets.ebb_time * 60,
+  floodSpeedRatio: round(gulf.current.offsets.flood_speed_ratio),
+  ebbSpeedRatio: round(gulf.current.offsets.ebb_speed_ratio),
+  floodDirection: gulf.current.flood_direction,
+  ebbDirection: gulf.current.ebb_direction,
+};
+const gulfMean = round(gulfReference.current.mean_flow);
+const long = { start: new Date("2026-12-18T00:00:00Z"), end: new Date("2026-12-25T00:00:00Z") };
+const gulfStation = createSubordinateCurrentPredictor(
+  createCurrentPredictor(gulfConstituents, { meanFlow: gulfMean }),
+  gulfOffsets,
+);
+const gulfTimes = gulfStation.getEventsPrediction(long).map((e) => e.time.getTime());
+const longestGap = Math.max(...gulfTimes.slice(1).map((t, i) => t - gulfTimes[i]));
+if (longestGap < 14 * 3600_000)
+  throw new Error("This week at noaa/ACT8811 no longer has a 14-hour gap; choose one that does");
+writeJSON(join(FIX, "currents-long-gap.json"), {
+  note: "Signed speeds in knots, hourly, from one 7-day TS request at a subordinate whose events can be over 14 hours apart. A shortWindow-second request starting at any of these times must give the same speed. Offsets in seconds.",
+  station: gulf.id,
+  start: iso(long.start),
+  end: iso(long.end),
+  timeFidelity: 3600,
+  shortWindow: 1800,
+  reference: {
+    station: gulfReference.id,
+    floodDirection: gulfReference.current.flood_direction,
+    ebbDirection: gulfReference.current.ebb_direction,
+    offset: gulfMean,
+    constituents: gulfConstituents,
+  },
+  ...gulfOffsets,
+  timeline: gulfStation
+    .getTimelinePrediction({ ...long, timeFidelity: 3600 })
+    .map(({ time, speed }) => ({ time: iso(time), speed })),
 });

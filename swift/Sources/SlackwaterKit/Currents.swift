@@ -366,15 +366,15 @@ public struct SubordinateStation: Sendable {
             let trailing = refEvents.reversed().prefix { !$0.kind.isMaximum }
             let unresolved = slackBeforeFloodOffset != slackBeforeEbbOffset
                 && trailing.contains { $0.kind == .slack && canLand($0.time) }
-            if !unresolved || days == Self.maxPhaseSearchDays {
+            if !unresolved || days == Self.maxEventSearchDays {
                 return reduce(refEvents).filter { $0.time >= from && $0.time <= to }
             }
-            days = min(max(days * 2, 1), Self.maxPhaseSearchDays)
+            days = min(max(days * 2, 1), Self.maxEventSearchDays)
         }
     }
 
-    /// How far past the window to look for a slack's next maximum: a year, the slowest cycle (SA) in the catalog.
-    private static let maxPhaseSearchDays = 366
+    /// How far past the window to look for an event: a year, the slowest cycle (SA) in the catalog.
+    private static let maxEventSearchDays = 366
 
     /// The reduction alone, over reference events a caller already holds — a
     /// map full of pins hanging off one reference searches that reference once
@@ -395,7 +395,9 @@ public struct SubordinateStation: Sendable {
     }
 
     /// Signed speed at one instant along reduced events that bracket it — the
-    /// same half-cosine `speeds` draws, for a caller holding the events.
+    /// same half-cosine `speeds` draws, for a caller holding the events. Hold
+    /// events on both sides of `t`: neighbours can be over 14 h apart, and past
+    /// the last one held the speed stays flat.
     public static func speed(at t: Date, along events: [CurrentEvent]) -> Double {
         halfCosineCurve(through: events.map { ($0.time, $0.speed) }, on: [t]).first?.value ?? 0
     }
@@ -405,14 +407,27 @@ public struct SubordinateStation: Sendable {
     /// publishes no curve for a subordinate, so this is a drawing of the table,
     /// not a prediction of the water between its rows.
     public func speeds(from: Date, to: Date, step: TimeInterval = 600) -> [CurrentPoint] {
-        // Neighbouring events are ~3 h apart at a semidiurnal station and ~6 h at
-        // a diurnal one; 8 h always brackets the window. Every hour of pad is a
-        // longer search over the reference, and a map full of pins pays it.
-        let pad = 8.0 * 3600
-        let ev = events(from: from.addingTimeInterval(-pad), to: to.addingTimeInterval(pad))
-        return halfCosineCurve(through: ev.map { ($0.time, $0.speed) },
-                               on: makeTimeline(from: from, to: to, step: step).items)
+        let items = makeTimeline(from: from, to: to, step: step).items
+        guard let first = items.first, let last = items.last else { return [] }
+        return halfCosineCurve(through: bracketingEvents(first: first, last: last).map { ($0.time, $0.speed) }, on: items)
             .map { CurrentPoint(time: $0.time, speed: $0.value,
                 direction: axialDirection($0.value, flood: floodBearing, ebb: ebbBearing)) }
+    }
+
+    /// Events from at or before `first` to at or after `last`. Neighbours are
+    /// usually 3 to 6 h apart, but can be over 14 h where a diurnal current
+    /// weakens, so widen until both sides have one. The first search stays short
+    /// because a map full of pins pays for every hour of it. A reference with no
+    /// events within a year either side has none to find.
+    private func bracketingEvents(first: Date, last: Date) -> [CurrentEvent] {
+        let limit = Double(Self.maxEventSearchDays) * 86_400
+        var pad = 8.0 * 3600
+        while true {
+            let found = events(from: first.addingTimeInterval(-pad), to: last.addingTimeInterval(pad))
+            if let earliest = found.first, let latest = found.last,
+               earliest.time <= first, latest.time >= last { return found }
+            if pad == limit { return found }
+            pad = min(pad * 2, limit)
+        }
     }
 }
