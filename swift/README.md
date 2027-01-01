@@ -50,7 +50,7 @@ let curve = try sub.curve(from: start, to: end)
 let height = try curve.height(at: selected)
 ```
 
-Prepare the curve once per loaded window for repeated height readings in metres. The height matches the first point of a one-second `heights` request starting at `selected`, which floors the sample time to a whole second. Prepare the curve with the first and last plotted sample times if the chart uses a snapped timeline. Both endpoints are included. An invalid window or a selection outside it throws `SubordinateTideCurveError`. Preparation searches the entire window synchronously. Timeline methods return an empty series when the step is invalid or the time grid is unrepresentable.
+Subordinate heights and rates run between the tides around the window, however short it is, and draw the reference's turns under 1 cm only between tides more than 36 hours apart. Prepare the curve once per loaded window for repeated height readings in metres. The height matches the first point of a one-second `heights` request starting at `selected`, which floors the sample time to a whole second. Prepare the curve with the first and last plotted sample times if the chart uses a snapped timeline. Both endpoints are included. An invalid window or a selection outside it throws `SubordinateTideCurveError`. Preparation searches the entire window synchronously. Timeline methods return an empty series when the step is invalid or the time grid is unrepresentable.
 
 Harmonic constants come from public sources — NOAA (public domain, bundled) and, online,
 CHS/IWLS for Canadian waters.

@@ -116,23 +116,29 @@ class ExtremesTest {
             HarmonicConstituent("O1", 0.0015, 300.0), HarmonicConstituent("S2", 0.001, 75.0)))
         val subordinate = SubordinateTideStation(reference, 0.0, 0.0, HeightOffset.Ratio(1.0, 1.0))
         val t0 = Instant.parse("2026-01-01T00:00:00Z")
-        var rawWindows = 0
         for (hour in 0 until 24 * 60 step 6) {
             val from = t0.plusSeconds(hour * 3600L)
-            val to = from.plusSeconds(24 * 3600)
-            val rates = subordinate.rates(from, to)
+            val rates = subordinate.rates(from, from.plusSeconds(24 * 3600))
             assertTrue(rates.first().rateMetresPerHour != 0.0 && rates.last().rateMetresPerHour != 0.0, "window from $from")
-            // As in Swift, kept extremes that don't surround the window within the 15-hour pad give
-            // way to the raw turning points there, and the curve turns at every one of them.
-            fun surrounds(e: List<TideExtreme>) = e.size >= 2 && e.first().time <= from && e.last().time >= to
-            val padFrom = from.minusSeconds(15 * 3600)
-            val padTo = to.plusSeconds(15 * 3600)
-            val raw = reference.extremes(padFrom, padTo, 0.0)
-            if (surrounds(subordinate.extremes(padFrom, padTo)) || !surrounds(raw)) continue
-            val turns = rates.zipWithNext().count { (a, b) -> (a.rateMetresPerHour > 0) != (b.rateMetresPerHour > 0) }
-            assertEquals(raw.count { it.time > from && it.time < to }, turns, "window from $from")
-            rawWindows++
         }
-        assertTrue(rawWindows > 0, "windows drawn from raw turning points")
+    }
+    // Kept tides here can be days apart, with the small turns between them drawn instead. Which are
+    // drawn is decided gap by gap, so a long request, a short one and a prepared curve agree.
+    @Test fun aSubordinateOfAMicroTidalReferenceDoesNotDependOnTheWindow() {
+        val reference = Station(listOf(HarmonicConstituent("M2", 0.002, 40.0), HarmonicConstituent("K1", 0.0025, 110.0),
+            HarmonicConstituent("O1", 0.0015, 300.0), HarmonicConstituent("S2", 0.001, 75.0)))
+        val subordinate = SubordinateTideStation(reference, 1800.0, -1200.0, HeightOffset.Fixed(0.5, -0.5))
+        val from = Instant.parse("2026-01-01T00:00:00Z")
+        val to = from.plusSeconds(60 * 86400)
+        val gaps = subordinate.extremes(from, to).zipWithNext { a, b -> secondsBetween(a.time, b.time) / 3600 }
+        assertTrue(gaps.any { it > 72 } && gaps.any { it < 36 })
+        val rates = subordinate.rates(from, to, 3600.0)
+        val prepared = subordinate.curve(from, to)
+        for ((point, rate) in subordinate.heights(from, to, 3600.0).zip(rates)) {
+            val end = point.time.plusSeconds(1800)
+            assertEquals(point.heightMetres, subordinate.heights(point.time, end).first().heightMetres, 1e-9, "${point.time}")
+            assertEquals(rate.rateMetresPerHour, subordinate.rates(point.time, end).first().rateMetresPerHour, 1e-9, "${point.time}")
+            assertEquals(point.heightMetres, prepared.height(point.time), 1e-9, "${point.time}")
+        }
     }
 }

@@ -95,7 +95,7 @@ Step 5 is why the datum shift can come last. The normalized reference level does
 
 Swift finds extremes differently. It searches the reference with padding of the largest time offset plus an hour, filters the corrected extremes to the requested window, and sorts them.
 
-Swift also draws a different curve between extremes: a half-cosine between neighboring corrected extremes, which is how NOAA draws a subordinate curve. Both ports pass through the same corrected extremes, but the shapes between them differ, and no parity gate compares them.
+Swift also draws a different curve between extremes: a half-cosine between neighboring corrected extremes, which is how NOAA draws a subordinate curve. Both ports pass through the same corrected extremes, but the shapes between them differ, and no parity gate compares them. Swift and Kotlin share `fixtures/subordinate-tides-long-gap.json`, which checks their half-cosine against the TypeScript engine's corrected extremes.
 
 ## Validation
 

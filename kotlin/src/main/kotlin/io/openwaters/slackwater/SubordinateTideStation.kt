@@ -57,15 +57,9 @@ class SubordinateTideStation(
         require(from <= to) { "Tide curve start must be at or before its end" }
         val first = pointTimeline(from).first()
         val last = pointTimeline(to).last()
-        val limit = TIDE_PAD + reference.phaseSearchLimitSeconds
-        var pad = TIDE_PAD
-        var raw: List<Pair<Instant, Double>>
-        while (true) {
-            raw = tideKnots(shifted(first, -pad), shifted(last, pad), 0.0)
-            if (pad >= limit || coversPointWindows(raw, first, last, pad)) break
-            pad = min(pad * 2, limit)
-        }
-        val filtered = tideKnots(shifted(first, -pad), shifted(last, pad), 0.01)
+        val reach = TIDE_REACHES.last()
+        val raw = rawKnots(first, last, ::tideKnots)
+        val filtered = tideKnots(shifted(first, -reach), shifted(last, reach), 0.01)
         return SubordinateTideCurve(from, to) { at ->
             val items = pointTimeline(at)
             val knots = selectKnots(items.first(), items.last()) { a, b, prominence ->
@@ -86,25 +80,40 @@ class SubordinateTideStation(
     private fun tideKnots(from: Instant, to: Instant, prominence: Double): List<Pair<Instant, Double>> =
         extremes(from, to, prominence).map { it.time to it.heightMetres }
 
+    /**
+     * The tides around the timeline, with every turn of the reference added wherever tides are more than 36 h
+     * apart. Turns under the threshold must not stand in for a tide within reach: the high and low corrections
+     * can move such a pair far apart. Each gap is decided by its own length, so every request draws it the same way.
+     */
     private fun selectKnots(first: Instant, last: Instant,
-        query: (Instant, Instant, Double) -> List<Pair<Instant, Double>>): List<Pair<Instant, Double>> =
-        curveKnots(first, last, TIDE_PAD, reference.phaseSearchLimitSeconds) { from, to ->
-            val filtered = query(from, to, 0.01)
-            if (filtered.size >= 2 && filtered.first().first <= first && filtered.last().first >= last) filtered
-            else query(from, to, 0.0)
+        query: (Instant, Instant, Double) -> List<Pair<Instant, Double>>): List<Pair<Instant, Double>> {
+        var tides = emptyList<Pair<Instant, Double>>()
+        for (reach in TIDE_REACHES) {
+            tides = query(shifted(first, -reach), shifted(last, reach), 0.01)
+            if (tides.size >= 2 && tides.first().first <= first && tides.last().first >= last &&
+                tides.asSequence().zipWithNext().none { (a, b) -> isWideGap(a.first, b.first) }) return tides
         }
+        val turns = rawKnots(first, last, query)
+        if (tides.isEmpty()) return turns
+        return turns.filter { it.first < tides.first().first } +
+            tides.zipWithNext().flatMap { (a, b) ->
+                listOf(a) + if (isWideGap(a.first, b.first)) turns.filter { it.first > a.first && it.first < b.first } else emptyList()
+            } + tides.last() + turns.filter { it.first > tides.last().first }
+    }
+
+    private fun rawKnots(first: Instant, last: Instant,
+        query: (Instant, Instant, Double) -> List<Pair<Instant, Double>>): List<Pair<Instant, Double>> =
+        curveKnots(first, last, TIDE_REACHES.last(), reference.phaseSearchLimitSeconds) { from, to -> query(from, to, 0.0) }
 }
 
-private const val TIDE_PAD = 15 * 3600.0
+// How far past a timeline to look for the tides its curve runs between. Most are within 15 h, but where
+// a diurnal tide weakens, neighbours can be over 21 h apart. Tides further apart than the last reach
+// have the reference's smaller turns drawn between them.
+private val TIDE_REACHES = listOf(15 * 3600.0, 36 * 3600.0)
+
+private fun isWideGap(tide: Instant, next: Instant) = epochSeconds(next) - epochSeconds(tide) > TIDE_REACHES.last()
 
 private fun pointTimeline(at: Instant) = makeTimeline(at, at.plusSeconds(1), 1.0).items
-
-private fun coversPointWindows(knots: List<Pair<Instant, Double>>, first: Instant, last: Instant, pad: Double): Boolean =
-    knots.isNotEmpty() && knots.first().first <= first && knots.last().first >= last &&
-        // Fractional instants can span two grid steps after snapping both ends outward.
-        knots.asSequence().zipWithNext().none { (a, b) ->
-            a.first < last && b.first > first && epochSeconds(b.first) - epochSeconds(a.first) > pad - 2
-        }
 
 private fun List<Pair<Instant, Double>>.between(from: Instant, to: Instant): List<Pair<Instant, Double>> {
     val start = binarySearch { if (it.first < from) -1 else 1 }.inv()

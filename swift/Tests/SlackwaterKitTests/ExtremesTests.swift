@@ -187,7 +187,7 @@ struct PredictionFixtureRef: Decodable {
 
 @Test func aSubordinateCurveSurroundsItsSnappedTimeline() throws {
     // A kept extreme just before `from`, but after the 10-minute sample `from` snaps down
-    // to, with the one before it out of reach of the 15-hour pad and the next within it.
+    // to, with the one before it out of reach of the first 15-hour search and the next within it.
     let subordinate = SubordinateTideStation(reference: subCentimetre, highTimeOffset: 0, lowTimeOffset: 0,
                                              height: .ratio(high: 1, low: 1))
     let t0 = parseISO("2026-01-01T00:00:00Z")
@@ -205,4 +205,25 @@ struct PredictionFixtureRef: Decodable {
     let rates = subordinate.rates(from: from, to: from)
     #expect(rates.first!.time < knot.time)
     #expect(rates.first!.rate != 0)
+}
+
+/// Kept tides here can be days apart, with the small turns between them drawn instead. Which are
+/// drawn is decided gap by gap, so a long request, a short one and a prepared curve agree.
+@Test func aSubordinateOfAMicroTidalReferenceDoesNotDependOnTheWindow() throws {
+    let subordinate = SubordinateTideStation(reference: subCentimetre, highTimeOffset: 1800, lowTimeOffset: -1200,
+                                             height: .fixed(high: 0.5, low: -0.5))
+    let from = parseISO("2026-01-01T00:00:00Z"), to = from.addingTimeInterval(60 * 86_400)
+    let gaps = zip(subordinate.extremes(from: from, to: to), subordinate.extremes(from: from, to: to).dropFirst())
+        .map { $1.time.timeIntervalSince($0.time) / 3600 }
+    #expect(gaps.contains { $0 > 72 } && gaps.contains { $0 < 36 })
+    let long = subordinate.heights(from: from, to: to, step: 3600), rates = subordinate.rates(from: from, to: to, step: 3600)
+    let prepared = try subordinate.curve(from: from, to: to)
+    for (point, rate) in zip(long, rates) {
+        let end = point.time.addingTimeInterval(1800)
+        let short = try #require(subordinate.heights(from: point.time, to: end).first)
+        let shortRate = try #require(subordinate.rates(from: point.time, to: end).first)
+        #expect(abs(short.height - point.height) < 1e-9, "\(point.time)")
+        #expect(abs(shortRate.rate - rate.rate) < 1e-9, "\(point.time)")
+        #expect(try abs(prepared.height(at: point.time) - point.height) < 1e-9, "\(point.time)")
+    }
 }

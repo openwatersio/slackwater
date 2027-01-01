@@ -18,7 +18,7 @@ public struct SubordinateTideCurve: Sendable {
         guard at >= from && at <= to else { throw .outsideWindow }
         let end = at.addingTimeInterval(1)
         let items = makeTimeline(from: at, to: end, step: 1).items
-        let knots = tideKnots(from: at, to: end, first: items.first!, last: items.last!) { from, to, prominence in
+        let knots = tideKnots(first: items.first!, last: items.last!) { from, to, prominence in
             let turns = prominence == 0 ? raw : filtered
             let lower = turns.firstIndexAfter { $0.time < from }
             let upper = turns.firstIndexAfter { $0.time <= to }
@@ -92,35 +92,75 @@ public struct SubordinateTideStation: Sendable {
     public func curve(from: Date, to: Date) throws(SubordinateTideCurveError) -> SubordinateTideCurve {
         guard from <= to, timelineBounds(from: from, to: to.addingTimeInterval(1), step: 1) != nil
         else { throw .invalidWindow }
-        let start = from.addingTimeInterval(-tidePad)
-        let end = to.addingTimeInterval(1).addingTimeInterval(tidePad)
+        let first = makeTimeline(from: from, to: from, step: 1).items.first!
+        let last = makeTimeline(from: to, to: to.addingTimeInterval(1), step: 1).items.last!
+        let reach = tideReaches.last!
         return SubordinateTideCurve(from: from, to: to,
-                                    filtered: extremes(from: start, to: end),
-                                    raw: extremes(from: start, to: end, prominenceThreshold: 0))
+                                    filtered: extremes(from: first.addingTimeInterval(-reach),
+                                                       to: last.addingTimeInterval(reach)),
+                                    raw: rawTurns(around: first, last, query: extremes))
     }
 
     private func curve(from: Date, to: Date, step: TimeInterval) -> [(time: Date, height: Double, rate: Double)] {
         let items = makeTimeline(from: from, to: to, step: step).items
         guard let first = items.first, let last = items.last else { return [] }
-        let knots = tideKnots(from: from, to: to, first: first, last: last, query: extremes)
+        let knots = tideKnots(first: first, last: last, query: extremes)
         return halfCosineCurve(through: knots, on: items)
             .map { (time: $0.time, height: $0.value, rate: $0.rate) }
     }
 }
 
-private let tidePad = 15.0 * 3600
+/// How far past a timeline to look for the tides its curve runs between. Most are within 15 h,
+/// but where a diurnal tide weakens, neighbours can be over 21 h apart. Tides further apart than
+/// the last reach have the reference's smaller turns drawn between them.
+private let tideReaches = [15.0 * 3600, 36.0 * 3600]
+/// How far to look for the turns of a slower tide: a year, the slowest cycle (SA) in the catalog.
+private let maxTurnReach = 366.0 * 86_400
 
-private func tideKnots(from: Date, to: Date, first: Date, last: Date,
-                       query: (Date, Date, Double) -> [TideExtreme]) -> [(time: Date, value: Double)] {
-    let start = from.addingTimeInterval(-tidePad), end = to.addingTimeInterval(tidePad)
-    var turns = query(start, end, 0.01)
-    if turns.count < 2 || turns.first!.time > first || turns.last!.time < last {
-        turns = query(start, end, 0)
+private typealias TurnQuery = (_ from: Date, _ to: Date, _ prominence: Double) -> [TideExtreme]
+
+/// The tides around `first...last`, with every turn of the reference added wherever tides are more
+/// than 36 h apart. Turns under the threshold must not stand in for a tide within reach: the high and
+/// low corrections can move such a pair far apart. Each gap is decided by its own length, so every
+/// request draws it the same way.
+private func tideKnots(first: Date, last: Date, query: TurnQuery) -> [(time: Date, value: Double)] {
+    var tides: [TideExtreme] = []
+    for reach in tideReaches {
+        tides = query(first.addingTimeInterval(-reach), last.addingTimeInterval(reach), 0.01)
+        if tides.surround(first, last), !zip(tides, tides.dropFirst()).contains(where: isWideGap) {
+            return tides.map { ($0.time, $0.height) }
+        }
     }
-    return turns.map { ($0.time, $0.height) }
+    let turns = rawTurns(around: first, last, query: query)
+    guard let start = tides.first, let end = tides.last else { return turns.map { ($0.time, $0.height) } }
+    var knots = turns.filter { $0.time < start.time }
+    for (tide, next) in zip(tides, tides.dropFirst()) {
+        knots.append(tide)
+        if isWideGap(tide, next) { knots += turns.filter { $0.time > tide.time && $0.time < next.time } }
+    }
+    knots.append(end)
+    knots += turns.filter { $0.time > end.time }
+    return knots.map { ($0.time, $0.height) }
+}
+
+private func isWideGap(_ tide: TideExtreme, _ next: TideExtreme) -> Bool {
+    next.time.timeIntervalSince(tide.time) > tideReaches.last!
+}
+
+private func rawTurns(around first: Date, _ last: Date, query: TurnQuery) -> [TideExtreme] {
+    var reach = tideReaches.last!
+    while true {
+        let turns = query(first.addingTimeInterval(-reach), last.addingTimeInterval(reach), 0)
+        if turns.surround(first, last) || reach == maxTurnReach { return turns }
+        reach = min(reach * 2, maxTurnReach)
+    }
 }
 
 private extension Array where Element == TideExtreme {
+    func surround(_ start: Date, _ end: Date) -> Bool {
+        count >= 2 && first!.time <= start && last!.time >= end
+    }
+
     func firstIndexAfter(_ precedes: (TideExtreme) -> Bool) -> Int {
         var lower = startIndex, upper = endIndex
         while lower < upper {
