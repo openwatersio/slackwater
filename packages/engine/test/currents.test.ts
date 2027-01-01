@@ -103,6 +103,40 @@ describe("the search for a subordinate slack's next maximum", () => {
   });
 });
 
+test("a subordinate of a current that never turns draws zero", () => {
+  const reference = createCurrentPredictor([], { meanFlow: 1 });
+  let searches = 0;
+  const station = createSubordinateCurrentPredictor(
+    {
+      ...reference,
+      getAxisEventsForReduction: (span) => {
+        searches++;
+        return reference.getAxisEventsForReduction!(span);
+      },
+    },
+    {
+      slackBeforeFloodOffset: 0,
+      slackBeforeEbbOffset: 0,
+      floodTimeOffset: 0,
+      ebbTimeOffset: 0,
+      floodSpeedRatio: 1,
+      ebbSpeedRatio: 1,
+    },
+  );
+  const points = station.getTimelinePrediction({
+    start: new Date("2026-08-25T21:00:00Z"),
+    end: new Date("2026-08-25T22:00:00Z"),
+  });
+  expect(points.map((p) => p.speed)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  expect(searches).toBeLessThan(15);
+  const noSamples = station.getTimelinePrediction({
+    start: new Date("2026-08-25T21:00:00Z"),
+    end: new Date("2026-08-25T22:00:00Z"),
+    timeFidelity: 0,
+  });
+  expect(noSamples).toEqual([]);
+});
+
 describe("daySlacks", () => {
   // A pure single-M2 current: v(t) = cos(w·t + π/2). Its zeros fall every half
   // period, π/w ≈ 6.2103 h, starting at t = 0. Independent of the engine.
