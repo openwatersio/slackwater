@@ -41,6 +41,35 @@ class SubordinateTideTest {
         }
     }
 
+    // Tides here can be over 15 hours apart with turns under 1 cm between them,
+    // and each week ends over 15 hours before its next tide.
+    @Test fun heightsDoNotDependOnTheWindowBetweenDistantTides() {
+        val f = fixture("subordinate-tides-long-gap")
+        assertEquals(listOf("noaa/8761557", "noaa/TPT2737"), f.array("cases").map { it.obj().string("station") })
+        for (c in f.array("cases").map { it.obj() }) {
+            val offsets = c.getValue("offsets").obj()
+            val h = offsets.getValue("height").obj()
+            val time = offsets.getValue("time").obj()
+            val height = if (h.string("type") == "ratio") HeightOffset.Ratio(h.number("high"), h.number("low")) else HeightOffset.Fixed(h.number("high"), h.number("low"))
+            val s = SubordinateTideStation(Station(c.constituents(), c.number("offset")), time.number("high") * 60, time.number("low") * 60, height)
+            val from = c.instant("start")
+            val to = c.instant("end")
+            val long = s.heights(from, to, f.number("timeFidelity"))
+            val longRates = s.rates(from, to, f.number("timeFidelity"))
+            val prepared = s.curve(from, to)
+            assertEquals(c.array("timeline").size, long.size)
+            for ((i, item) in c.array("timeline").withIndex()) {
+                val at = item.obj().instant("time")
+                val end = at.plusSeconds(f.number("shortWindow").toLong())
+                val label = "${c.string("station")} at $at"
+                assertEquals(item.obj().number("height"), long[i].heightMetres, 1e-6, "long request, $label")
+                assertEquals(long[i].heightMetres, s.heights(at, end).first().heightMetres, 1e-9, "short request, $label")
+                assertEquals(longRates[i].rateMetresPerHour, s.rates(at, end).first().rateMetresPerHour, 1e-9, "short rate, $label")
+                assertEquals(long[i].heightMetres, prepared.height(at), 1e-9, "prepared curve, $label")
+            }
+        }
+    }
+
     @Test fun shortSlowTideCurvesBracketHeightsAndRates() {
         val t = Instant.parse("2026-01-01T00:00:00Z")
         val ref = Station(listOf(HarmonicConstituent("Mm", 1.0, 0.0)))

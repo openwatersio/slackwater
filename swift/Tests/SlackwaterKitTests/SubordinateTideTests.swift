@@ -25,13 +25,18 @@ private struct SubordinateFixture: Decodable {
 }
 
 private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
+    build(c.constituents, offset: c.offset, offsets: c.offsets)
+}
+
+private func build(_ constituents: [SubordinateFixture.C], offset: Double,
+                   offsets: SubordinateFixture.Offsets) -> SubordinateTideStation {
     let ref = Station(
-        constituents: c.constituents.map { HarmonicConstituent(name: $0.name, amplitude: $0.amplitude, phase: $0.phase) },
-        offset: c.offset)
-    let h = c.offsets.height
+        constituents: constituents.map { HarmonicConstituent(name: $0.name, amplitude: $0.amplitude, phase: $0.phase) },
+        offset: offset)
+    let h = offsets.height
     return SubordinateTideStation(
         reference: ref,
-        highTimeOffset: c.offsets.time.high * 60, lowTimeOffset: c.offsets.time.low * 60,
+        highTimeOffset: offsets.time.high * 60, lowTimeOffset: offsets.time.low * 60,
         height: h.type == "ratio" ? .ratio(high: h.high, low: h.low) : .fixed(high: h.high, low: h.low))
 }
 
@@ -144,5 +149,54 @@ private func build(_ c: SubordinateFixture.Case) -> SubordinateTideStation {
             #expect(rising ? i.0.height >= prev : i.0.height <= prev, "not monotone at \(i.0.time)")
             #expect(rising ? i.1.rate >= 0 : i.1.rate <= 0, "rate sign at \(i.1.time)")
         }
+    }
+}
+
+private struct LongGapTideFixture: Decodable {
+    let timeFidelity: Double; let shortWindow: Double; let cases: [Case]
+    struct Case: Decodable {
+        let station: String; let start: String; let end: String; let offset: Double
+        let constituents: [SubordinateFixture.C]; let offsets: SubordinateFixture.Offsets; let timeline: [P]
+    }
+    struct P: Decodable { let time: String; let height: Double }
+}
+
+/// Tides here can be over 15 hours apart with turns under 1 cm between them. Each week ends
+/// over 15 hours before its next tide, so the long request needs the wider search too.
+@Test func subordinateHeightsDoNotDependOnTheWindowBetweenDistantTides() throws {
+    let fx = try loadFixture("subordinate-tides-long-gap", as: LongGapTideFixture.self)
+    #expect(fx.cases.map(\.station) == ["noaa/8761557", "noaa/TPT2737"])
+    for c in fx.cases {
+        let sub = build(c.constituents, offset: c.offset, offsets: c.offsets)
+        let from = parseISO(c.start), to = parseISO(c.end)
+        let long = sub.heights(from: from, to: to, step: fx.timeFidelity)
+        let longRates = sub.rates(from: from, to: to, step: fx.timeFidelity)
+        let prepared = try sub.curve(from: from, to: to)
+        #expect(long.count == c.timeline.count)
+        for (i, expected) in c.timeline.enumerated() {
+            let t = parseISO(expected.time), end = t.addingTimeInterval(fx.shortWindow), at = "\(c.station) at \(expected.time)"
+            let short = try #require(sub.heights(from: t, to: end).first)
+            let shortRate = try #require(sub.rates(from: t, to: end).first)
+            // Swift bisects a turn to within a second, which moves the curve slightly from TypeScript's.
+            #expect(abs(long[i].height - expected.height) < 1e-4, "long request, \(at): \(long[i].height) vs \(expected.height)")
+            #expect(abs(short.height - long[i].height) < 1e-9, "short request, \(at): \(short.height) vs \(long[i].height)")
+            #expect(abs(shortRate.rate - longRates[i].rate) < 1e-9, "short rate, \(at): \(shortRate.rate) vs \(longRates[i].rate)")
+            #expect(try abs(prepared.height(at: t) - long[i].height) < 1e-9, "prepared curve, \(at)")
+        }
+    }
+}
+
+/// A slow tide's turns are days apart, past any fixed search.
+@Test func subordinateOfASlowTideKeepsMovingInAShortRequest() throws {
+    let sub = SubordinateTideStation(reference: Station(constituents: [HarmonicConstituent(name: "Mm", amplitude: 1, phase: 0)]),
+                                     highTimeOffset: 600, lowTimeOffset: -600, height: .ratio(high: 1.5, low: 0.5))
+    let t0 = parseISO("2026-01-01T00:00:00Z"), t1 = t0.addingTimeInterval(60 * 86400)
+    let turns = sub.extremes(from: t0, to: t1)
+    let long = sub.heights(from: turns[0].time, to: turns[2].time, step: 3600)
+    let prepared = try sub.curve(from: long[0].time, to: long.last!.time)
+    for point in long.dropFirst().dropLast() {
+        let short = try #require(sub.heights(from: point.time, to: point.time.addingTimeInterval(1800)).first)
+        #expect(abs(short.height - point.height) < 1e-9, "\(point.time)")
+        #expect(try abs(prepared.height(at: point.time) - point.height) < 1e-9, "\(point.time)")
     }
 }
