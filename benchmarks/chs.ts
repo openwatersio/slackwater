@@ -1,7 +1,15 @@
 import { expect } from "vitest";
 import { checkEventCoverage, matchTideEvents, type Extreme } from "./tide-events.ts";
-import { latType, stationListing, latOffset, publishedTurns, readChs } from "./chs-data.ts";
+import {
+  chsWindow,
+  latType,
+  stationListing,
+  latOffset,
+  publishedTurns,
+  readChs,
+} from "./chs-data.ts";
 import { mkdir } from "fs/promises";
+import { finished } from "node:stream/promises";
 import { createWriteStream } from "fs";
 import { join } from "path";
 import { findStation } from "slackwater";
@@ -42,18 +50,13 @@ interface Stat {
 const stats: Stat[] = [];
 const MATCH_WINDOW = 3 * 60 * 60 * 1000; // 3 hours
 const scheme = (process.env.SCHEME ?? "iho") as "iho" | "schureman";
-const FAST = !!process.env.FAST;
-const RANGE_DAYS = FAST ? 3 : 365;
-
-// Anchor the comparison window to the start of the current UTC month so
-// cached CHS responses stay valid within a month and roll over naturally.
-const now = new Date();
-const rangeStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-const rangeEnd = new Date(rangeStart.getTime() + RANGE_DAYS * 24 * 60 * 60 * 1000);
-const stamp = rangeStart.toISOString().slice(0, 10);
+const { rangeStart, rangeEnd, days, stamp, seriesStamp } = chsWindow(
+  !!process.env.FAST,
+  new Date(),
+);
 
 console.log(
-  `Testing tide predictions against ${stations.length} CHS stations (scheme=${scheme}, days=${RANGE_DAYS})`,
+  `Testing tide predictions against ${stations.length} CHS stations (scheme=${scheme}, days=${days})`,
 );
 
 // CHS hi/lo predictions ("wlp-hilo") are referenced to chart datum, which at
@@ -105,8 +108,8 @@ for (const id of stations) {
   });
   const rows = await readChs(
     `stations/${stationID}/data?${query}`,
-    `hilo-${code}-${RANGE_DAYS}d`,
-    stamp,
+    `hilo-${code}-${days}d`,
+    seriesStamp,
     (data) => publishedTurns(data, rangeStart.getTime(), rangeEnd.getTime(), id),
   );
   if (!rows.length) {
@@ -233,6 +236,7 @@ stats.forEach((s) => {
   );
 });
 summary.end();
+await finished(summary);
 
 expect(stats.length, `scored CHS stations out of ${stations.length}`).toBeGreaterThanOrEqual(
   Math.ceil(0.75 * stations.length),

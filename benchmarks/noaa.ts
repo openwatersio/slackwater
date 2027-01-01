@@ -1,13 +1,13 @@
 import { expect } from "vitest";
-import { checkEventCoverage, matchTideEvents, type Extreme } from "./tide-events.ts";
+import {
+  checkReferenceWindow,
+  checkEventCoverage,
+  matchTideEvents,
+  type Extreme,
+} from "./tide-events.ts";
 import { gunzipSync } from "node:zlib";
 import { readFile, mkdir } from "fs/promises";
-import {
-  checkNoaaStationCoverage,
-  checkNoaaWindow,
-  loadNoaaEvents,
-  predictions,
-} from "./noaa-data.ts";
+import { checkNoaaStationCoverage, loadNoaaEvents, predictions } from "./noaa-data.ts";
 import { createWriteStream } from "fs";
 import { join } from "path";
 import { findStation } from "slackwater";
@@ -75,7 +75,7 @@ for (const id of stations) {
       : undefined
     : await loadNoaaEvents(id, datum, RANGE_DAYS, endOfRange);
   if (FAST && noaaEvents)
-    checkNoaaWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
+    checkReferenceWindow(noaaEvents, endOfRange.getTime() - 3 * 86400000, endOfRange.getTime(), id);
   if (!noaaEvents) {
     const pair = `${id} (${datum})`;
     console.log(`\nNo NOAA predictions for ${pair}.`);

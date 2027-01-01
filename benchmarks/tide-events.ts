@@ -63,6 +63,14 @@ export function checkReferenceWindow(
       `${label}: ${events.length} reference events do not cover ${new Date(start).toISOString()} to ${new Date(end).toISOString()}`,
     );
   }
+  const day = 86_400_000;
+  const dates = new Set(events.map(({ time }) => Math.floor(time / day)));
+  for (let date = Math.floor(start / day); date < end / day; date++) {
+    if (!dates.has(date))
+      throw new Error(
+        `${label}: no reference turns on ${new Date(date * day).toISOString().slice(0, 10)}`,
+      );
+  }
 }
 
 export function checkEventCoverage(

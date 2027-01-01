@@ -6,6 +6,23 @@ import { checkReferenceWindow } from "./tide-events.ts";
 const client = createClient();
 const base = "https://api-sine.dfo-mpo.gc.ca/api/v1/";
 
+export function chsWindow(fast: boolean, now: Date) {
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  // Score all seasons against the annual limits. Refresh live data monthly in both modes.
+  const rangeStart = fast ? new Date("2027-01-01T00:00:00Z") : month;
+  const days = 365;
+  const rangeEnd = new Date(rangeStart.getTime() + days * 86_400_000);
+  const stamp = month.toISOString().slice(0, 10);
+  const start = rangeStart.toISOString().slice(0, 10);
+  return {
+    rangeStart,
+    rangeEnd,
+    days,
+    stamp,
+    seriesStamp: start === stamp ? stamp : `${start}-${stamp}`,
+  };
+}
+
 export async function readChs<T>(
   path: string,
   key: string,
