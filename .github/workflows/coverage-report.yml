@@ -38,7 +38,7 @@ jobs:
           path: coverage
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
-      - uses: codecov/codecov-action@v7.1.1
+      - uses: codecov/codecov-action@v7.2.0
         if: steps.coverage.outputs.count == '1'
         with:
           use_oidc: true
