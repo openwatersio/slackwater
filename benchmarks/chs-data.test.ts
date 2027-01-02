@@ -1,9 +1,38 @@
+import { Writable } from "node:stream";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test, vi } from "vitest";
 import { createClient, Pacer } from "./iwls.ts";
-import { latType, stationListing, latOffset, publishedTurns, readChs } from "./chs-data.ts";
+import {
+  chsWindow,
+  latType,
+  stationListing,
+  latOffset,
+  publishedTurns,
+  readChs,
+} from "./chs-data.ts";
+
+test("branch runs compare the same year while main runs follow the UTC month", () => {
+  const january = new Date("2027-01-01T00:00:00Z");
+  const later = new Date("2028-03-01T01:00:00+02:00");
+  const quick = chsWindow(true, january);
+  expect(quick.rangeStart).toEqual(january);
+  expect(quick.rangeEnd).toEqual(new Date("2028-01-01T00:00:00Z"));
+  expect(quick.days).toBe(365);
+  expect(chsWindow(true, later)).toEqual({
+    ...quick,
+    stamp: "2028-02-01",
+    seriesStamp: "2027-01-01-2028-02-01",
+  });
+  expect(chsWindow(false, later)).toEqual({
+    rangeStart: new Date("2028-02-01T00:00:00Z"),
+    rangeEnd: new Date("2029-01-31T00:00:00Z"),
+    days: 365,
+    stamp: "2028-02-01",
+    seriesStamp: "2028-02-01",
+  });
+});
 
 test("only recognizes missing stations, datums and events in valid responses", () => {
   const error = { error: "service unavailable" };
@@ -143,5 +172,73 @@ test("does not retain an empty advertised series across attempts", async () => {
     expect(await readdir(dir)).toEqual(["chs-empty-2026-12-01.json"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("rejects a missing UTC day even when the gap is only 30 hours", () => {
+  const turns = [3, 9, 15, 21, 51, 57, 63, 69].map((hour) => ({
+    eventDate: new Date(hour * 3600000).toISOString().replace(".000Z", "Z"),
+    value: 1,
+  }));
+  expect(() => publishedTurns(turns, 0, 3 * 86_400_000, "station")).toThrow("1970-01-02");
+});
+
+test.each(["coverage", "accuracy", "write"])("CHS report on %s failure", async (failure) => {
+  const id = "test-1234-can-meds";
+  const source = { id };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce("LAT")
+    .mockResolvedValueOnce({ id: "test", hasHiLo: true })
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce([
+      { time: 0, level: 1 },
+      { time: 21600000, level: 0 },
+    ])
+    .mockRejectedValue(new Error("later HTTP 404"));
+  const extremes =
+    failure === "coverage"
+      ? []
+      : [
+          { time: new Date(0), level: 2, high: true },
+          { time: new Date(21600000), level: 1, high: false },
+        ];
+  const stations =
+    failure === "coverage" ? [{ source }, { source: { id: "later-5678-can-meds" } }] : [{ source }];
+  vi.resetModules();
+  vi.doMock("@slackwater/database", () => ({ loadStations: () => ({ accepted: stations }) }));
+  vi.doMock("slackwater", () => ({
+    findStation: () => ({ source, type: "reference", getExtremesPrediction: () => ({ extremes }) }),
+  }));
+  vi.doMock("./chs-data.ts", async (original) => ({
+    ...(await original<typeof import("./chs-data.ts")>()),
+    readChs: read,
+  }));
+  vi.doMock("fs/promises", () => ({ mkdir: vi.fn() }));
+  let csv = "";
+  const stream = new Writable({
+    write(chunk, _encoding, done) {
+      setImmediate(() => {
+        csv += chunk;
+        done(failure === "write" ? new Error("disk full") : undefined);
+      });
+    },
+  });
+  vi.doMock("fs", () => ({ createWriteStream: () => stream }));
+  try {
+    const error = { coverage: "matched 0", accuracy: "MAE p50", write: "disk full" }[failure];
+    await expect(import("./chs.ts")).rejects.toThrow(error);
+    if (failure === "accuracy") {
+      expect(stream.writableFinished).toBe(true);
+      const lines = csv.trim().split("\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[1].split(",")).toHaveLength(18);
+      expect(lines[1]).toContain(id);
+    }
+    expect(read).toHaveBeenCalledTimes(4);
+  } finally {
+    for (const name of ["@slackwater/database", "slackwater", "./chs-data.ts", "fs/promises", "fs"])
+      vi.doUnmock(name);
+    vi.resetModules();
   }
 });
