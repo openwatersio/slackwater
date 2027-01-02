@@ -31,7 +31,7 @@
     "dist"
   ],
   "dependencies": {
-    "@openwaters/almanac": "^0.16.0"
+    "@openwaters/almanac": "^0.16.1"
   },
   "devDependencies": {
     "@slackwater/database": "1.0.6-beta.20261226"
