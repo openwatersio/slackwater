@@ -9,6 +9,7 @@ import {
   parseCurrentBin,
   currentStationUnavailableIn,
   slackWindows,
+  StationWithdrawnError,
 } from "slackwater";
 import { resolveCoordinates } from "./station.js";
 
@@ -92,6 +93,7 @@ async function findById(catalog: Catalog, query: string): Promise<CurrentStation
   try {
     return await findCurrentStation(query);
   } catch (error) {
+    if (error instanceof StationWithdrawnError) throw error;
     const { base, bin } = parseCurrentBin(query);
     // `byId` also resolves an id the database has since renamed, such as CHS's `chs-active-pass`.
     const named = db.byId(base);

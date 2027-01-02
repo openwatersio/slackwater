@@ -282,6 +282,28 @@ describe("slackwater currents events", () => {
       expect(error!.message).toBe("Current station not found: noaa/NOPE@3");
     });
 
+    test("says a bin was withdrawn instead of listing the station's bins", async () => {
+      // The database rejects no current station today, so stand one in.
+      const db = await loadStations();
+      const id = "noaa/ACT8851@77";
+      const byId = db.byId.bind(db);
+      const spy = vi.spyOn(db, "byId").mockImplementation((query) =>
+        query === id
+          ? {
+              ...byId("noaa/ACT8851")!,
+              id,
+              quality: { id, accepted: false, score: 0, reason: "timing" },
+            }
+          : byId(query),
+      );
+      try {
+        const { error } = await run(["currents", "-s", id]);
+        expect(error!.message).toBe(`Current station not found: ${id} was withdrawn (timing)`);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     test("refuses a CHS station by id", async () => {
       const { error } = await run(["currents", "-s", "chs-active-pass"]);
       expect(error!.message).toContain("Canadian Hydrographic Service");
